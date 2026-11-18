@@ -1,0 +1,173 @@
+# Zone definitions. This file is the source of truth for geography.
+# Human-readable version: FILTERING_CRITERIA.md
+#
+# Coordinate matches only use GDELT location types listed in `coord_location_types`
+# (3 = US city, 4 = world city/landmark). Types 1 (country) and 5 (ADM1) are centroids.
+#
+# A zone with `conditional: true` only counts if the record also matches at least
+# one market or risk bucket (i.e. it would not land in bucket `other`).
+
+coord_location_types: [3, 4]
+
+# Big-city points that sit inside a zone but are almost never about the sea or port.
+# They are ignored for COORDINATE matches only: an article about them still counts
+# if its title names a zone, or a FeatureID / zone-name rule fires.
+# Matched on the first part of the GDELT location name ("Dubai, Dubayy, UAE" -> "Dubai").
+# Found on the 2026-11-14 test day (reports/test_day_2026-11-14.md).
+# Whole regions (GDELT ADM1 codes) ignored for coordinate matches, same rule as above.
+# Cairo and Giza governorates: GDELT geocodes ministries, banks, hospitals etc. there,
+# and they sit inside the red_sea line buffer.
+coord_exclude_adm1: [EG11, EG08]
+
+coord_exclude_places:
+  - Cairo        # red_sea buffer
+  - Giza
+  - Zamalek
+  - Mecca
+  - Makkah
+  - Sanaa        # red_sea buffer, 148 km from the line
+  - "Sana'a"
+  - Dubai        # gulf_of_oman + pg_jebel_ali (Jebel Ali itself is still matched)
+  - Sharjah
+  - Ajman
+  - Doha         # pg_ras_laffan, 70 km away
+  - Lusail
+  - Al Rayyan
+  - Mumbai       # as_mumbai: whole-city news
+  - Bombay
+
+# Prefilter: a raw GKG line must contain a zone name/alias OR one of these
+# FIPS country codes inside V2Locations (pattern "#CC#") to be parsed further.
+prefilter_country_codes: [IR, MU, AE, TC, SA, QA, KU, BA, IZ, YM, DJ, ER, SO, EG, SU, IN, PK, JO, IS]
+
+zone_groups:
+  hormuz: [hormuz_core, fujairah_khorfakkan, gulf_of_oman]
+  persian_gulf: [pg_general, pg_ras_tanura, pg_ras_laffan, pg_kharg, pg_jebel_ali, pg_basra_umm_qasr, pg_jubail]
+  red_sea_bab: [red_sea, bab_el_mandeb, hodeidah_rasisa, gulf_of_aden, suez_portsaid]
+  arabian_sea: [as_duqm, as_salalah, as_karachi, as_mundra, as_jamnagar, as_mumbai, arabian_sea_lane]
+
+# names: matched case-insensitively with word boundaries on location fullnames
+# and on the page title. Spaces/hyphens in a name match either.
+# feature_ids: GDELT FeatureIDs observed for these places (discovery run on 2026-11-14,
+# reports/feature_ids_2026-11-14.json). Not seen that day: Strait of Hormuz, Kharg,
+# Ras Tanura, Ras Laffan (they are matched by name / title instead);
+# a location carrying one of these IDs matches the zone regardless of type.
+zones:
+  hormuz_core:
+    circle: {lat: 26.55, lon: 56.30, radius_km: 150}
+    names: [Strait of Hormuz, Strait of Hormoz, Hormuz, Hormoz, Musandam, Khasab, Qeshm, Bandar Abbas, "Bandar-e Abbas", "Bandar 'Abbas", Abu Musa, Tunb, Tunbs]
+    feature_ids:
+      - "-788579"   # Musandam (MU07)
+      - "-787654"   # Khasab
+      - "-3055107"  # Bandar Abbas
+      - "216753"    # Abu Musa
+      - "-3080448"  # "Qeshm" - GDELT places it in Kordestan (35.44, 47.35): wrong coords, right name
+  fujairah_khorfakkan:
+    circle: {lat: 25.15, lon: 56.35, radius_km: 75}
+    names: [Fujairah, Al Fujayrah, Khor Fakkan, Khawr Fakkan]
+    feature_ids:
+      - "-782158"   # Fujairah
+      - "-783368"   # Khor Fakkan
+  gulf_of_oman:
+    circle: {lat: 24.60, lon: 58.40, radius_km: 350}
+    names: [Gulf of Oman, Sea of Oman, Jask, Chabahar, Chah Bahar]
+    feature_ids:
+      - "-3077385"  # Gulf Of Oman, Iran (General) 25.45,57.79
+      - "-788313"   # Gulf Of Oman, Oman (General) 25.0,58.0
+      - "-783875"   # Gulf Of Oman, UAE (General)
+      - "-1506411"  # Gulf Of Oman, Oceans
+      - "-3067830"  # Jask
+      - "-3055106"  # Chabahar
+  bab_el_mandeb:
+    circle: {lat: 12.65, lon: 43.40, radius_km: 150}
+    names: [Bab el-Mandeb, Bab al-Mandab, Bab el Mandab, Bab al-Mandeb]
+    feature_ids:
+      - "-3189484"  # Bab Al-Mandab / Bab El-Mandeb, Djibouti 12.58,43.35
+  hodeidah_rasisa:
+    circle: {lat: 14.80, lon: 42.95, radius_km: 100}
+    names: [Hodeidah, Hudaydah, Al Hudaydah, Hodeida, Ras Isa]
+    feature_ids:
+      - "-3183075"  # Hudaydah city (the governorate, type 5, is -3183074 and is NOT listed)
+  gulf_of_aden:
+    circle: {lat: 12.20, lon: 48.00, radius_km: 400}
+    names: [Gulf of Aden]
+    feature_ids:
+      - "-3182182"  # Gulf Of Aden, Oceans 12.0,48.0
+  red_sea:
+    line_buffer:
+      # lon, lat
+      coords: [[32.55, 29.95], [38.10, 24.10], [39.20, 21.50], [37.20, 19.60], [42.95, 14.80]]
+      radius_km: 150
+    names: [Red Sea]
+    feature_ids:
+      - "-2037160"  # Red Sea (water body), filed under Djibouti, 19.0,39.5
+    # Name-collision rule: evidence coming from Egypt's Red Sea Governorate or
+    # Sudan's Red Sea State is conditional (needs a market/risk match).
+    collision:
+      adm1_codes: [EG26, SU36]
+      location_name_contains: [Hurghada, Sharm el-Sheikh, Sharm el Sheikh, Marsa Alam, El Gouna, Safaga, Port Sudan, Suakin, Red Sea Governorate, Red Sea State]
+      title_contains: [Hurghada, Sharm el-Sheikh, Sharm el Sheikh, Marsa Alam, El Gouna, Red Sea Governorate, Red Sea State, Red Sea resort]
+  suez_portsaid:
+    circle: {lat: 31.26, lon: 32.30, radius_km: 75}
+    names: [Suez Canal]
+    feature_ids:
+      - "-303685"   # Suez Canal, As Suways 29.93,32.56 (south end; outside the Port Said circle)
+  pg_general:
+    # Name-only zone: no coordinates.
+    names: [Persian Gulf, Arabian Gulf]
+    feature_ids:
+      - "-1506414"  # Persian Gulf, Oceans 27.0,51.0
+  pg_ras_tanura:
+    circle: {lat: 26.64, lon: 50.16, radius_km: 75}
+    names: [Ras Tanura, Ras Tannurah, "Ra's Tannurah"]
+    feature_ids: []
+  pg_ras_laffan:
+    circle: {lat: 25.92, lon: 51.53, radius_km: 75}
+    names: [Ras Laffan, "Ra's Laffan"]
+    feature_ids: []
+  pg_kharg:
+    circle: {lat: 29.23, lon: 50.32, radius_km: 75}
+    names: [Kharg, Khark]
+    feature_ids: []
+  pg_jebel_ali:
+    circle: {lat: 25.01, lon: 55.06, radius_km: 75}
+    names: []
+    feature_ids: []
+  pg_basra_umm_qasr:
+    circle: {lat: 30.04, lon: 47.93, radius_km: 75}
+    names: []
+    feature_ids: []
+  pg_jubail:
+    circle: {lat: 27.00, lon: 49.66, radius_km: 75}
+    names: []
+    feature_ids: []
+  as_duqm:
+    circle: {lat: 19.67, lon: 57.70, radius_km: 75}
+    names: []
+    feature_ids: []
+  as_salalah:
+    circle: {lat: 16.95, lon: 54.00, radius_km: 75}
+    names: []
+    feature_ids: []
+  as_karachi:
+    circle: {lat: 24.85, lon: 66.98, radius_km: 50}
+    names: []
+    feature_ids: []
+  as_mundra:
+    circle: {lat: 22.74, lon: 69.70, radius_km: 50}
+    names: []
+    feature_ids: []
+  as_jamnagar:
+    circle: {lat: 22.47, lon: 70.06, radius_km: 50}
+    names: []
+    feature_ids: []
+  as_mumbai:
+    circle: {lat: 18.95, lon: 72.84, radius_km: 40}
+    names: []
+    feature_ids: []
+  arabian_sea_lane:
+    polygon: [[50, 8], [72, 8], [72, 25], [50, 25]]   # lon, lat
+    names: [Arabian Sea]
+    feature_ids:
+      - "-2089022"  # Arabian Sea, India (General) 20.0,65.0
+    conditional: true

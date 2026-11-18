@@ -1,0 +1,12 @@
+# GDELT chokepoint monitor. Install with:  crontab deploy/crontab
+# Adjust APP if the project lives elsewhere. All times UTC on the VM (set TZ=UTC or use timedatectl).
+# Optional notifier env vars go in .env (see README); they are sourced by run.sh.
+SHELL=/bin/bash
+APP=/opt/gdelt-monitor
+
+# Live ingest: GDELT publishes at :00/:15/:30/:45, a few minutes late.
+2,17,32,47 * * * *  $APP/deploy/run.sh fetch.py   >> $APP/logs/fetch.log 2>&1
+
+# Hourly: merge finished days' Parquet parts, then post alerts + health check.
+55 * * * *          $APP/deploy/run.sh compact.py >> $APP/logs/compact.log 2>&1
+57 * * * *          $APP/deploy/run.sh alerts.py  >> $APP/logs/alerts.log 2>&1

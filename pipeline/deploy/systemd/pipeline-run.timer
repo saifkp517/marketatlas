@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the marketatlas pipeline every 30 minutes
+
+[Timer]
+# 5 min after the source's 15-minute ingest slots (:02/:17/:32/:47), so each run sees fresh articles
+OnCalendar=*-*-* *:07,37:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

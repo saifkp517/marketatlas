@@ -1,0 +1,42 @@
+# Pipeline config. The pipeline only talks to the source and sampler HTTP APIs,
+# so those two services must be running (see services.sh). Its own API (api.py, :8003) is what the frontend calls.
+
+[services]
+source_url = "http://127.0.0.1:8001"
+sampler_url = "http://127.0.0.1:8002"
+request_timeout = 60        # seconds, per API call
+sampler_timeout = 1800      # seconds to wait for one sampler run to finish
+poll_seconds = 3
+
+[window]
+hours = 24                  # default window length, ending at the last 15-minute mark
+min_headlines = 20          # fewer articles than this: record the run as skipped, don't sample
+
+[selection]
+top_n = 10                  # clusters to fetch article text for (sampler's own top_n caps this)
+
+[fetch]
+per_cluster = 3             # successful article fetches wanted per cluster
+max_attempts = 8            # candidate URLs tried per cluster before giving up
+workers = 8                 # clusters fetched in parallel (one request at a time per site)
+domain_delay = 1.0          # seconds between requests to the same site
+timeout = 10                # seconds per HTTP request
+min_chars = 300             # shorter extracted text counts as a failed fetch ("too_short")
+max_bytes = 5000000         # skip bigger pages
+user_agent = "marketatlas-pipeline/1.0 (+news research; respects robots.txt)"
+
+[storage]
+dir = "data"                # relative to this folder
+
+[brief]
+enabled = true              # write a brief after each successful run (needs Anthropic credentials; a failed brief never fails the run)
+model = "claude-haiku-5-5"
+stories = 3                 # top clusters by sampler rank
+headlines_per_story = 3     # representative headlines shown per story
+max_tokens = 4000           # per story call (adaptive thinking counts toward this)
+# Trend wording is chosen in code from the sampler's velocity (same thresholds as sampler/config.toml [summary])
+momentum_surging = 2.0      # >= this multiple of its earlier share -> Escalating
+momentum_fading_fast = 0.5  # <= this multiple -> Fading fast
+
+[api]
+cors_origins = ["http://localhost:5173", "http://localhost:3000"]   # the frontend's origins

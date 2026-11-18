@@ -1,0 +1,9 @@
+[Unit]
+Description=GDELT live ingest every 15 min (2 min after publication)
+
+[Timer]
+OnCalendar=*-*-* *:02,17,32,47:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

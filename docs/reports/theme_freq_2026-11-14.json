@@ -1,0 +1,1803 @@
+{
+ "files": 192,
+ "errors": [],
+ "patterns": [
+  {
+   "bucket": "risk",
+   "pattern": "MARITIME",
+   "distinct_codes": 1,
+   "docs": 11778,
+   "top": [
+    [
+     "MARITIME",
+     11778
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "MARITIME_INCIDENT",
+   "distinct_codes": 1,
+   "docs": 6456,
+   "top": [
+    [
+     "MARITIME_INCIDENT",
+     6456
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "MARITIME_PIRACY",
+   "distinct_codes": 1,
+   "docs": 961,
+   "top": [
+    [
+     "MARITIME_PIRACY",
+     961
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "BLOCKADE",
+   "distinct_codes": 1,
+   "docs": 1025,
+   "top": [
+    [
+     "BLOCKADE",
+     1025
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "ARMEDCONFLICT",
+   "distinct_codes": 1,
+   "docs": 23713,
+   "top": [
+    [
+     "ARMEDCONFLICT",
+     23713
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "MILITARY",
+   "distinct_codes": 1,
+   "docs": 8727,
+   "top": [
+    [
+     "MILITARY",
+     8727
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "TERROR",
+   "distinct_codes": 1,
+   "docs": 6878,
+   "top": [
+    [
+     "TERROR",
+     6878
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "KILL",
+   "distinct_codes": 1,
+   "docs": 22534,
+   "top": [
+    [
+     "KILL",
+     22534
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "WOUND",
+   "distinct_codes": 1,
+   "docs": 9370,
+   "top": [
+    [
+     "WOUND",
+     9370
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "SEIZE",
+   "distinct_codes": 1,
+   "docs": 2604,
+   "top": [
+    [
+     "SEIZE",
+     2604
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "CEASEFIRE",
+   "distinct_codes": 1,
+   "docs": 1794,
+   "top": [
+    [
+     "CEASEFIRE",
+     1794
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "SANCTIONS",
+   "distinct_codes": 1,
+   "docs": 1983,
+   "top": [
+    [
+     "SANCTIONS",
+     1983
+    ]
+   ]
+  },
+  {
+   "bucket": "risk",
+   "pattern": "CRISISLEX_*",
+   "distinct_codes": 21,
+   "docs": 246677,
+   "top": [
+    [
+     "CRISISLEX_CRISISLEXREC",
+     66485
+    ],
+    [
+     "CRISISLEX_C07_SAFETY",
+     52844
+    ],
+    [
+     "CRISISLEX_C03_WELLBEING_HEALTH",
+     23654
+    ],
+    [
+     "CRISISLEX_T11_UPDATESSYMPATHY",
+     21986
+    ],
+    [
+     "CRISISLEX_C04_LOGISTICS_TRANSPORT",
+     15769
+    ],
+    [
+     "CRISISLEX_T02_INJURED",
+     14839
+    ],
+    [
+     "CRISISLEX_T03_DEAD",
+     14118
+    ],
+    [
+     "CRISISLEX_T01_CAUTION_ADVICE",
+     9899
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "ENV_OIL",
+   "distinct_codes": 1,
+   "docs": 5482,
+   "top": [
+    [
+     "ENV_OIL",
+     5482
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "ECON_OILPRICE",
+   "distinct_codes": 1,
+   "docs": 946,
+   "top": [
+    [
+     "ECON_OILPRICE",
+     946
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "FUELPRICES",
+   "distinct_codes": 1,
+   "docs": 1391,
+   "top": [
+    [
+     "FUELPRICES",
+     1391
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "WB_507_ENERGY_AND_EXTRACTIVES",
+   "distinct_codes": 1,
+   "docs": 15822,
+   "top": [
+    [
+     "WB_507_ENERGY_AND_EXTRACTIVES",
+     15822
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "ECON_DIESELPRICE",
+   "distinct_codes": 1,
+   "docs": 163,
+   "top": [
+    [
+     "ECON_DIESELPRICE",
+     163
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "ECON_GASOLINEPRICE",
+   "distinct_codes": 1,
+   "docs": 505,
+   "top": [
+    [
+     "ECON_GASOLINEPRICE",
+     505
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "ECON_HEATINGOILPRICE",
+   "distinct_codes": 1,
+   "docs": 35,
+   "top": [
+    [
+     "ECON_HEATINGOILPRICE",
+     35
+    ]
+   ]
+  },
+  {
+   "bucket": "crude_refined",
+   "pattern": "WB_*OIL*",
+   "distinct_codes": 15,
+   "docs": 4060,
+   "top": [
+    [
+     "WB_539_OIL_AND_GAS_POLICY_STRATEGY_AND_INSTITUTIONS",
+     1674
+    ],
+    [
+     "WB_548_PPP_IN_OIL_AND_GAS",
+     1503
+    ],
+    [
+     "WB_549_OIL_AND_GAS_SYSTEMS",
+     260
+    ],
+    [
+     "WB_544_MID_AND_DOWNSTREAM_OIL_AND_GAS",
+     199
+    ],
+    [
+     "WB_2290_OIL_AND_GAS_EXPORT",
+     175
+    ],
+    [
+     "WB_1768_OIL_AND_GAS_PIPELINE",
+     115
+    ],
+    [
+     "WB_2273_UPSTREAM_OIL_AND_GAS",
+     49
+    ],
+    [
+     "WB_2292_OIL_AND_GAS_PRODUCTION_SHARING",
+     18
+    ]
+   ]
+  },
+  {
+   "bucket": "lng_gas",
+   "pattern": "ENV_NATURALGAS",
+   "distinct_codes": 1,
+   "docs": 929,
+   "top": [
+    [
+     "ENV_NATURALGAS",
+     929
+    ]
+   ]
+  },
+  {
+   "bucket": "lng_gas",
+   "pattern": "ECON_NATGASPRICE",
+   "distinct_codes": 1,
+   "docs": 45,
+   "top": [
+    [
+     "ECON_NATGASPRICE",
+     45
+    ]
+   ]
+  },
+  {
+   "bucket": "lng_gas",
+   "pattern": "WB_507_ENERGY_AND_EXTRACTIVES",
+   "distinct_codes": 1,
+   "docs": 15822,
+   "top": [
+    [
+     "WB_507_ENERGY_AND_EXTRACTIVES",
+     15822
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "FOOD_SECURITY",
+   "distinct_codes": 1,
+   "docs": 1386,
+   "top": [
+    [
+     "FOOD_SECURITY",
+     1386
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "WB_199_FOOD_SECURITY",
+   "distinct_codes": 1,
+   "docs": 628,
+   "top": [
+    [
+     "WB_199_FOOD_SECURITY",
+     628
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "WB_*AGRICULTURE*",
+   "distinct_codes": 7,
+   "docs": 14085,
+   "top": [
+    [
+     "WB_435_AGRICULTURE_AND_FOOD_SECURITY",
+     12262
+    ],
+    [
+     "WB_1949_CLIMATE_SMART_AGRICULTURE",
+     1738
+    ],
+    [
+     "WB_1950_AGRICULTURE_TECHNOLOGY",
+     67
+    ],
+    [
+     "WB_1009_AGRICULTURE_EXTENSION",
+     7
+    ],
+    [
+     "WB_1978_AGRICULTURE_AND_RELATED_SUBSIDIES",
+     6
+    ],
+    [
+     "WB_2189_AGRICULTURE_INSURANCE",
+     4
+    ],
+    [
+     "WB_152_RAINFED_AGRICULTURE",
+     1
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "WB_*FERTILIZERS*",
+   "distinct_codes": 1,
+   "docs": 560,
+   "top": [
+    [
+     "WB_175_FERTILIZERS",
+     560
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_GRAIN*",
+   "distinct_codes": 2,
+   "docs": 838,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_GRAIN",
+     600
+    ],
+    [
+     "TAX_FOODSTAPLES_GRAINS",
+     238
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_WHEAT",
+   "distinct_codes": 1,
+   "docs": 441,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_WHEAT",
+     441
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_CORN",
+   "distinct_codes": 1,
+   "docs": 339,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_CORN",
+     339
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_MAIZE",
+   "distinct_codes": 1,
+   "docs": 283,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_MAIZE",
+     283
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_CEREALS",
+   "distinct_codes": 1,
+   "docs": 231,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_CEREALS",
+     231
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_SOYBEAN",
+   "distinct_codes": 1,
+   "docs": 122,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_SOYBEAN",
+     122
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_BARLEY",
+   "distinct_codes": 1,
+   "docs": 112,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_BARLEY",
+     112
+    ]
+   ]
+  },
+  {
+   "bucket": "fertilizer_agri",
+   "pattern": "TAX_FOODSTAPLES_RICE",
+   "distinct_codes": 1,
+   "docs": 1315,
+   "top": [
+    [
+     "TAX_FOODSTAPLES_RICE",
+     1315
+    ]
+   ]
+  },
+  {
+   "bucket": "shipping_insurance",
+   "pattern": "MARITIME",
+   "distinct_codes": 1,
+   "docs": 11778,
+   "top": [
+    [
+     "MARITIME",
+     11778
+    ]
+   ]
+  },
+  {
+   "bucket": "shipping_insurance",
+   "pattern": "WB_1799_MARINE_TRANSPORT",
+   "distinct_codes": 1,
+   "docs": 11,
+   "top": [
+    [
+     "WB_1799_MARINE_TRANSPORT",
+     11
+    ]
+   ]
+  },
+  {
+   "bucket": "shipping_insurance",
+   "pattern": "WB_1941_WATERBORNE_TRANSPORT",
+   "distinct_codes": 0,
+   "docs": 0,
+   "top": []
+  },
+  {
+   "bucket": "shipping_insurance",
+   "pattern": "WB_794_FREIGHT_SERVICES",
+   "distinct_codes": 1,
+   "docs": 23,
+   "top": [
+    [
+     "WB_794_FREIGHT_SERVICES",
+     23
+    ]
+   ]
+  },
+  {
+   "bucket": "shipping_insurance",
+   "pattern": "WB_793_TRANSPORT_AND_LOGISTICS_SERVICES",
+   "distinct_codes": 1,
+   "docs": 4017,
+   "top": [
+    [
+     "WB_793_TRANSPORT_AND_LOGISTICS_SERVICES",
+     4017
+    ]
+   ]
+  },
+  {
+   "bucket": "shipping_insurance",
+   "pattern": "WB_1173_TRANSPORT_LOGISTICS_PROVIDERS",
+   "distinct_codes": 1,
+   "docs": 27,
+   "top": [
+    [
+     "WB_1173_TRANSPORT_LOGISTICS_PROVIDERS",
+     27
+    ]
+   ]
+  },
+  {
+   "bucket": "shipping_insurance",
+   "pattern": "WB_337_INSURANCE",
+   "distinct_codes": 1,
+   "docs": 5092,
+   "top": [
+    [
+     "WB_337_INSURANCE",
+     5092
+    ]
+   ]
+  }
+ ],
+ "all_themes_top300": [
+  [
+   "UNGP_FORESTS_RIVERS_OCEANS",
+   70832
+  ],
+  [
+   "CRISISLEX_CRISISLEXREC",
+   66485
+  ],
+  [
+   "WB_696_PUBLIC_SECTOR_MANAGEMENT",
+   53601
+  ],
+  [
+   "CRISISLEX_C07_SAFETY",
+   52844
+  ],
+  [
+   "USPEC_POLITICS_GENERAL1",
+   50368
+  ],
+  [
+   "LEADER",
+   46736
+  ],
+  [
+   "USPEC_POLICY1",
+   45184
+  ],
+  [
+   "MANMADE_DISASTER_IMPLIED",
+   43517
+  ],
+  [
+   "EPU_ECONOMY_HISTORIC",
+   43100
+  ],
+  [
+   "GENERAL_GOVERNMENT",
+   41337
+  ],
+  [
+   "GENERAL_HEALTH",
+   37889
+  ],
+  [
+   "WB_621_HEALTH_NUTRITION_AND_POPULATION",
+   36682
+  ],
+  [
+   "WB_2432_FRAGILITY_CONFLICT_AND_VIOLENCE",
+   35184
+  ],
+  [
+   "EDUCATION",
+   35146
+  ],
+  [
+   "MEDICAL",
+   35099
+  ],
+  [
+   "WB_133_INFORMATION_AND_COMMUNICATION_TECHNOLOGIES",
+   34908
+  ],
+  [
+   "WB_135_TRANSPORT",
+   34726
+  ],
+  [
+   "MEDIA_MSM",
+   32952
+  ],
+  [
+   "WB_840_JUSTICE",
+   31979
+  ],
+  [
+   "AFFECT",
+   31316
+  ],
+  [
+   "TAX_ECON_PRICE",
+   30842
+  ],
+  [
+   "WB_678_DIGITAL_GOVERNMENT",
+   30649
+  ],
+  [
+   "EPU_POLICY_GOVERNMENT",
+   29345
+  ],
+  [
+   "TAX_FNCACT_PRESIDENT",
+   27957
+  ],
+  [
+   "SECURITY_SERVICES",
+   23967
+  ],
+  [
+   "ARMEDCONFLICT",
+   23713
+  ],
+  [
+   "CRISISLEX_C03_WELLBEING_HEALTH",
+   23654
+  ],
+  [
+   "EPU_CATS_MIGRATION_FEAR_FEAR",
+   23056
+  ],
+  [
+   "WB_2433_CONFLICT_AND_VIOLENCE",
+   22681
+  ],
+  [
+   "WB_694_BROADCAST_AND_MEDIA",
+   22656
+  ],
+  [
+   "KILL",
+   22534
+  ],
+  [
+   "WB_831_GOVERNANCE",
+   22517
+  ],
+  [
+   "TAX_FNCACT_POLICE",
+   22029
+  ],
+  [
+   "CRISISLEX_T11_UPDATESSYMPATHY",
+   21986
+  ],
+  [
+   "WB_2670_JOBS",
+   21761
+  ],
+  [
+   "EPU_ECONOMY",
+   21499
+  ],
+  [
+   "WB_1803_TRANSPORT_INFRASTRUCTURE",
+   21359
+  ],
+  [
+   "WB_1014_CRIMINAL_JUSTICE",
+   20569
+  ],
+  [
+   "WB_832_ANTI_CORRUPTION",
+   20124
+  ],
+  [
+   "USPEC_UNCERTAINTY1",
+   19316
+  ],
+  [
+   "TAX_FNCACT_MINISTER",
+   18632
+  ],
+  [
+   "LEGISLATION",
+   18537
+  ],
+  [
+   "WB_2024_ANTI_CORRUPTION_AUTHORITIES",
+   18066
+  ],
+  [
+   "WB_470_EDUCATION",
+   18022
+  ],
+  [
+   "DELAY",
+   17115
+  ],
+  [
+   "WB_1921_PRIVATE_SECTOR_DEVELOPMENT",
+   17110
+  ],
+  [
+   "WB_137_WATER",
+   16973
+  ],
+  [
+   "TAX_FNCACT_OFFICIAL",
+   16730
+  ],
+  [
+   "EPU_CATS_NATIONAL_SECURITY",
+   16436
+  ],
+  [
+   "WB_1406_DISEASES",
+   16040
+  ],
+  [
+   "EPU_POLICY_POLICY",
+   15961
+  ],
+  [
+   "WB_507_ENERGY_AND_EXTRACTIVES",
+   15822
+  ],
+  [
+   "CRISISLEX_C04_LOGISTICS_TRANSPORT",
+   15769
+  ],
+  [
+   "WB_2470_PEACE_OPERATIONS_AND_CONFLICT_MANAGEMENT",
+   15588
+  ],
+  [
+   "EPU_POLICY_LAW",
+   15488
+  ],
+  [
+   "TAX_FNCACT_SECRETARY",
+   15334
+  ],
+  [
+   "TRIAL",
+   15072
+  ],
+  [
+   "TAX_FNCACT_CHILDREN",
+   14906
+  ],
+  [
+   "CRISISLEX_T02_INJURED",
+   14839
+  ],
+  [
+   "ELECTION",
+   14814
+  ],
+  [
+   "CRISISLEX_T03_DEAD",
+   14118
+  ],
+  [
+   "SOC_GENERALCRIME",
+   14054
+  ],
+  [
+   "SCIENCE",
+   13894
+  ],
+  [
+   "TRAFFIC",
+   13883
+  ],
+  [
+   "WB_2025_INVESTIGATION",
+   13801
+  ],
+  [
+   "TAX_FNCACT_AUTHORITIES",
+   13498
+  ],
+  [
+   "ARREST",
+   13495
+  ],
+  [
+   "EPU_POLICY_AUTHORITIES",
+   13470
+  ],
+  [
+   "WB_1427_NON_COMMUNICABLE_DISEASE_AND_INJURY",
+   13387
+  ],
+  [
+   "WB_635_PUBLIC_HEALTH",
+   13268
+  ],
+  [
+   "SOC_POINTSOFINTEREST_SCHOOL",
+   13175
+  ],
+  [
+   "TAX_FNCACT_DIRECTOR",
+   12654
+  ],
+  [
+   "WB_723_PUBLIC_ADMINISTRATION",
+   12570
+  ],
+  [
+   "TAX_FNCACT_MAN",
+   12375
+  ],
+  [
+   "WB_435_AGRICULTURE_AND_FOOD_SECURITY",
+   12262
+  ],
+  [
+   "WB_698_TRADE",
+   12148
+  ],
+  [
+   "WB_895_MINING_SYSTEMS",
+   12004
+  ],
+  [
+   "UNGP_CRIME_VIOLENCE",
+   11920
+  ],
+  [
+   "MARITIME",
+   11778
+  ],
+  [
+   "WB_1699_METAL_ORE_MINING",
+   11712
+  ],
+  [
+   "EPU_POLICY_POLITICAL",
+   11547
+  ],
+  [
+   "TAX_WORLDMAMMALS_HUMAN",
+   11529
+  ],
+  [
+   "WB_724_HUMAN_RESOURCES_FOR_PUBLIC_SECTOR",
+   11474
+  ],
+  [
+   "WB_2048_COMPENSATION_CAREERS_AND_INCENTIVES",
+   11352
+  ],
+  [
+   "TAX_FNCACT_OFFICIALS",
+   11346
+  ],
+  [
+   "SOC_POINTSOFINTEREST_HOSPITAL",
+   10884
+  ],
+  [
+   "WB_405_BUSINESS_CLIMATE",
+   10699
+  ],
+  [
+   "MOVEMENT_GENERAL",
+   10543
+  ],
+  [
+   "WB_2530_BUSINESS_ENVIRONMENT",
+   10525
+  ],
+  [
+   "TAX_FNCACT_CHILD",
+   10500
+  ],
+  [
+   "WB_2531_INSPECTIONS_LICENSING_AND_PERMITS",
+   10377
+  ],
+  [
+   "TAX_FNCACT_LEADER",
+   10337
+  ],
+  [
+   "WB_1804_AIRPORTS",
+   10238
+  ],
+  [
+   "TAX_WORLDLANGUAGES_RUSSIA",
+   9911
+  ],
+  [
+   "CRISISLEX_T01_CAUTION_ADVICE",
+   9899
+  ],
+  [
+   "TAX_FNCACT_CITIZENS",
+   9661
+  ],
+  [
+   "TAX_ETHNICITY_AMERICAN",
+   9536
+  ],
+  [
+   "TAX_FNCACT_WOMEN",
+   9472
+  ],
+  [
+   "WB_697_SOCIAL_PROTECTION_AND_LABOR",
+   9452
+  ],
+  [
+   "SOC_POINTSOFINTEREST_UNIVERSITY",
+   9443
+  ],
+  [
+   "WOUND",
+   9370
+  ],
+  [
+   "WB_164_MODES_OF_TRANSPORT",
+   9260
+  ],
+  [
+   "AGRICULTURE",
+   9188
+  ],
+  [
+   "TAX_FNCACT_CHIEF",
+   9080
+  ],
+  [
+   "WB_165_AIR_TRANSPORT",
+   9004
+  ],
+  [
+   "MEDIA_SOCIAL",
+   8898
+  ],
+  [
+   "WB_1331_HEALTH_TECHNOLOGIES",
+   8740
+  ],
+  [
+   "MILITARY",
+   8727
+  ],
+  [
+   "EPU_CATS_REGULATION",
+   8709
+  ],
+  [
+   "TAX_FNCACT_EXECUTIVE",
+   8644
+  ],
+  [
+   "WB_1350_PHARMACEUTICALS",
+   8604
+  ],
+  [
+   "TAX_ETHNICITY_BLACK",
+   8455
+  ],
+  [
+   "EPU_CATS_TAXES",
+   8430
+  ],
+  [
+   "WB_2490_NATIONAL_PROTECTION_AND_SECURITY",
+   8347
+  ],
+  [
+   "SOC_USSECURITYAGENCIES",
+   8340
+  ],
+  [
+   "WB_695_POVERTY",
+   8330
+  ],
+  [
+   "TAX_FNCACT_REPRESENTATIVES",
+   8304
+  ],
+  [
+   "TAX_FNCACT_CHAIRMAN",
+   8263
+  ],
+  [
+   "WB_1467_EDUCATION_FOR_ALL",
+   8185
+  ],
+  [
+   "TAX_FNCACT_CRIMINAL",
+   8128
+  ],
+  [
+   "WB_1458_HEALTH_PROMOTION_AND_DISEASE_PREVENTION",
+   8115
+  ],
+  [
+   "WB_2689_JOBS_DIAGNOSTICS",
+   7947
+  ],
+  [
+   "WB_1484_EDUCATION_SKILLS_DEVELOPMENT_AND_LABOR_MARKET",
+   7896
+  ],
+  [
+   "TAX_FNCACT_WORKERS",
+   7887
+  ],
+  [
+   "TAX_FNCACT_WOMAN",
+   7777
+  ],
+  [
+   "ECON_TAXATION",
+   7760
+  ],
+  [
+   "TAX_FNCACT_STUDENTS",
+   7751
+  ],
+  [
+   "PROTEST",
+   7726
+  ],
+  [
+   "WB_2471_PEACEKEEPING",
+   7713
+  ],
+  [
+   "TAX_FNCACT_LEADERS",
+   7664
+  ],
+  [
+   "WB_566_ENVIRONMENT_AND_NATURAL_RESOURCES",
+   7635
+  ],
+  [
+   "EPU_POLICY_TAX",
+   7592
+  ],
+  [
+   "TAX_FNCACT_MAYOR",
+   7529
+  ],
+  [
+   "WB_2131_EMPLOYABILITY_SKILLS_AND_JOBS",
+   7510
+  ],
+  [
+   "SOC_POINTSOFINTEREST_AIRPORT",
+   7484
+  ],
+  [
+   "TAX_FNCACT_EMPLOYEES",
+   7469
+  ],
+  [
+   "NEGOTIATIONS",
+   7335
+  ],
+  [
+   "PUBLIC_TRANSPORT",
+   7328
+  ],
+  [
+   "EPU_POLICY_BUDGET",
+   7277
+  ],
+  [
+   "WB_1428_INJURY",
+   7159
+  ],
+  [
+   "WB_2473_DIPLOMACY_AND_NEGOTIATIONS",
+   7082
+  ],
+  [
+   "TAX_WORLDLANGUAGES_RUSSIAN",
+   7015
+  ],
+  [
+   "TAX_ETHNICITY_RUSSIAN",
+   6994
+  ],
+  [
+   "WB_843_DISPUTE_RESOLUTION",
+   6935
+  ],
+  [
+   "WB_936_ALTERNATIVE_DISPUTE_RESOLUTION",
+   6925
+  ],
+  [
+   "TAX_FNCACT_PRIME_MINISTER",
+   6900
+  ],
+  [
+   "TERROR",
+   6878
+  ],
+  [
+   "URBAN",
+   6839
+  ],
+  [
+   "EPU_POLICY_CONGRESS",
+   6826
+  ],
+  [
+   "CRISISLEX_O01_WEATHER",
+   6723
+  ],
+  [
+   "IDEOLOGY",
+   6700
+  ],
+  [
+   "TAX_FNCACT_DEPUTY",
+   6630
+  ],
+  [
+   "UNGP_HEALTHCARE",
+   6583
+  ],
+  [
+   "TAX_FNCACT_REPRESENTATIVE",
+   6499
+  ],
+  [
+   "CORRUPTION",
+   6470
+  ],
+  [
+   "MARITIME_INCIDENT",
+   6456
+  ],
+  [
+   "WB_590_ECOSYSTEMS",
+   6456
+  ],
+  [
+   "TAX_FNCACT_MANAGER",
+   6449
+  ],
+  [
+   "WB_845_LEGAL_AND_REGULATORY_FRAMEWORK",
+   6442
+  ],
+  [
+   "WB_286_TELECOMMUNICATIONS_AND_BROADBAND_ACCESS",
+   6364
+  ],
+  [
+   "WB_1104_MACROECONOMIC_VULNERABILITY_AND_DEBT",
+   6340
+  ],
+  [
+   "WB_1920_FINANCIAL_SECTOR_DEVELOPMENT",
+   6315
+  ],
+  [
+   "SOC_POINTSOFINTEREST_AIRPORTS",
+   6302
+  ],
+  [
+   "WB_2453_ORGANIZED_CRIME",
+   6219
+  ],
+  [
+   "WB_167_PORTS",
+   6203
+  ],
+  [
+   "UNREST_BELLIGERENT",
+   6192
+  ],
+  [
+   "WB_939_NEGOTIATION",
+   6161
+  ],
+  [
+   "ALLIANCE",
+   6116
+  ],
+  [
+   "WB_2495_DETENTION_PRISON_AND_CORRECTIONS_REFORM",
+   6050
+  ],
+  [
+   "WB_1967_AGRICULTURAL_RISK_AND_SECURITY",
+   6013
+  ],
+  [
+   "WB_346_COMPETITIVE_INDUSTRIES",
+   6009
+  ],
+  [
+   "ECON_STOCKMARKET",
+   5941
+  ],
+  [
+   "WB_2769_JOBS_STRATEGIES",
+   5852
+  ],
+  [
+   "TAX_FNCACT_OFFICER",
+   5768
+  ],
+  [
+   "DEMOCRACY",
+   5760
+  ],
+  [
+   "TAX_WORLDLANGUAGES_CHINESE",
+   5744
+  ],
+  [
+   "TAX_FNCACT_OFFICERS",
+   5736
+  ],
+  [
+   "TAX_ETHNICITY_CHINESE",
+   5730
+  ],
+  [
+   "WB_667_ICT_INFRASTRUCTURE",
+   5667
+  ],
+  [
+   "WB_818_INDUSTRY_POLICY_AND_REAL_SECTORS",
+   5652
+  ],
+  [
+   "CYBER_ATTACK",
+   5566
+  ],
+  [
+   "WB_2456_DRUGS_AND_NARCOTICS",
+   5560
+  ],
+  [
+   "ENV_OIL",
+   5482
+  ],
+  [
+   "GEN_HOLIDAY",
+   5358
+  ],
+  [
+   "WB_652_ICT_APPLICATIONS",
+   5180
+  ],
+  [
+   "WB_658_ENTERPRISE_APPLICATIONS",
+   5178
+  ],
+  [
+   "TAX_FNCACT_REPORTER",
+   5172
+  ],
+  [
+   "TAX_MILITARY_TITLE_OFFICER",
+   5171
+  ],
+  [
+   "WB_2936_GOLD",
+   5124
+  ],
+  [
+   "TOURISM",
+   5106
+  ],
+  [
+   "WB_1973_FINANCIAL_RISK_REDUCTION",
+   5094
+  ],
+  [
+   "WB_337_INSURANCE",
+   5092
+  ],
+  [
+   "TAX_FNCACT_CANDIDATE",
+   5077
+  ],
+  [
+   "SOC_INNOVATION",
+   5074
+  ],
+  [
+   "WB_2462_POLITICAL_VIOLENCE_AND_WAR",
+   5034
+  ],
+  [
+   "APPOINTMENT",
+   5019
+  ],
+  [
+   "EPU_POLICY_WHITE_HOUSE",
+   4937
+  ],
+  [
+   "WB_1466_SOCIAL_ASSISTANCE",
+   4920
+  ],
+  [
+   "WB_2836_MIGRATION_POLICIES_AND_JOBS",
+   4896
+  ],
+  [
+   "WB_2745_JOB_QUALITY_AND_LABOR_MARKET_PERFORMANCE",
+   4888
+  ],
+  [
+   "TAX_WORLDLANGUAGES_UKRAINIAN",
+   4861
+  ],
+  [
+   "TAX_ETHNICITY_UKRAINIAN",
+   4851
+  ],
+  [
+   "TAX_FNCACT_JUDGE",
+   4830
+  ],
+  [
+   "WB_662_SOCIAL_MEDIA",
+   4824
+  ],
+  [
+   "WB_2026_PREVENTION",
+   4823
+  ],
+  [
+   "WB_2165_HEALTH_EMERGENCIES",
+   4783
+  ],
+  [
+   "TAX_FNCACT_FATHER",
+   4782
+  ],
+  [
+   "WB_1810_TRAFFIC_CONTROL_AND_MONITORING",
+   4759
+  ],
+  [
+   "TAX_MILITARY_TITLE_OFFICERS",
+   4750
+  ],
+  [
+   "BAN",
+   4737
+  ],
+  [
+   "WB_1462_WATER_SANITATION_AND_HYGIENE",
+   4696
+  ],
+  [
+   "CRISISLEX_T08_MISSINGFOUNDTRAPPEDPEOPLE",
+   4685
+  ],
+  [
+   "TAX_FNCACT_GUARD",
+   4658
+  ],
+  [
+   "TAX_FNCACT_VICTIM",
+   4647
+  ],
+  [
+   "WB_1777_FORESTS",
+   4584
+  ],
+  [
+   "WB_1160_SHOCKS_AND_VULNERABILITY",
+   4579
+  ],
+  [
+   "WB_855_LABOR_MARKETS",
+   4576
+  ],
+  [
+   "TAX_FNCACT_AUTHOR",
+   4568
+  ],
+  [
+   "TAX_WORLDLANGUAGES_GERMAN",
+   4557
+  ],
+  [
+   "TAX_ETHNICITY_GERMAN",
+   4555
+  ],
+  [
+   "WB_1979_NATURAL_RESOURCE_MANAGEMENT",
+   4537
+  ],
+  [
+   "WB_672_NETWORK_MANAGEMENT",
+   4482
+  ],
+  [
+   "TAX_FNCACT_KING",
+   4420
+  ],
+  [
+   "CONSTITUTIONAL",
+   4389
+  ],
+  [
+   "TAX_FNCACT_DRIVER",
+   4350
+  ],
+  [
+   "TAX_FNCACT_DOCTOR",
+   4320
+  ],
+  [
+   "WB_2748_EMPLOYMENT",
+   4318
+  ],
+  [
+   "TAX_FNCACT_GOVERNOR",
+   4315
+  ],
+  [
+   "TAX_FNCACT_SPOKESPERSON",
+   4258
+  ],
+  [
+   "TAX_ETHNICITY_ENGLISH",
+   4202
+  ],
+  [
+   "TAX_WORLDLANGUAGES_ENGLISH",
+   4198
+  ],
+  [
+   "BORDER",
+   4194
+  ],
+  [
+   "RESIGNATION",
+   4119
+  ],
+  [
+   "WB_1986_MOUNTAINS",
+   4078
+  ],
+  [
+   "TRANSPARENCY",
+   4063
+  ],
+  [
+   "SOC_POINTSOFINTEREST_PRISON",
+   4044
+  ],
+  [
+   "TAX_FNCACT_ARTIST",
+   4024
+  ],
+  [
+   "WB_793_TRANSPORT_AND_LOGISTICS_SERVICES",
+   4017
+  ],
+  [
+   "WB_1174_WAREHOUSING_AND_STORAGE",
+   3973
+  ],
+  [
+   "TAX_FNCACT_AGENTS",
+   3973
+  ],
+  [
+   "TAX_FNCACT_VICTIMS",
+   3936
+  ],
+  [
+   "TAX_POLITICAL_PARTY_DEMOCRATS",
+   3927
+  ],
+  [
+   "TAX_ETHNICITY_FRENCH",
+   3904
+  ],
+  [
+   "RURAL",
+   3902
+  ],
+  [
+   "TAX_WORLDLANGUAGES_FRENCH",
+   3900
+  ],
+  [
+   "TAX_FNCACT_CANDIDATES",
+   3883
+  ],
+  [
+   "WB_1039_PROPERTY_LAWS_AND_REGULATIONS",
+   3836
+  ],
+  [
+   "WB_644_NUTRITION",
+   3835
+  ],
+  [
+   "TAX_FNCACT_GUIDE",
+   3833
+  ],
+  [
+   "ECON_ENTREPRENEURSHIP",
+   3815
+  ],
+  [
+   "EPU_CATS_MIGRATION_FEAR_MIGRATION",
+   3784
+  ],
+  [
+   "CRISISLEX_C06_WATER_SANITATION",
+   3779
+  ],
+  [
+   "TAX_WORLDMAMMALS_BEAR",
+   3774
+  ],
+  [
+   "WB_2203_HUMAN_RIGHTS",
+   3748
+  ],
+  [
+   "TAX_FNCACT_STUDENT",
+   3736
+  ],
+  [
+   "TAX_WORLDLANGUAGES_ITALIAN",
+   3733
+  ],
+  [
+   "TAX_ETHNICITY_ITALIAN",
+   3732
+  ],
+  [
+   "WB_851_INTELLECTUAL_PROPERTY_RIGHTS",
+   3706
+  ],
+  [
+   "SOC_POINTSOFINTEREST_COLLEGE",
+   3676
+  ],
+  [
+   "TAX_FNCACT_SINGER",
+   3676
+  ],
+  [
+   "TAX_FNCACT_CITIZEN",
+   3660
+  ],
+  [
+   "TAX_FNCACT_ASSISTANT",
+   3644
+  ],
+  [
+   "TAX_DISEASE_DISEASE",
+   3627
+  ],
+  [
+   "TAX_POLITICAL_PARTY_REPUBLICAN",
+   3623
+  ],
+  [
+   "SOC_POINTSOFINTEREST_SCHOOLS",
+   3586
+  ],
+  [
+   "RELIGION",
+   3578
+  ],
+  [
+   "EPU_UNCERTAINTY",
+   3557
+  ],
+  [
+   "WB_2690_CATEGORIES_OF_EMPLOYMENT",
+   3536
+  ],
+  [
+   "WB_471_ECONOMIC_GROWTH",
+   3532
+  ],
+  [
+   "TAX_FNCACT_PROFESSOR",
+   3519
+  ],
+  [
+   "TAX_FNCACT_ACTOR",
+   3512
+  ],
+  [
+   "TAX_FNCACT_TEACHER",
+   3490
+  ],
+  [
+   "CRISISLEX_T04_INFRASTRUCTURE",
+   3444
+  ],
+  [
+   "WB_134_SOCIAL_DEVELOPMENT",
+   3440
+  ],
+  [
+   "UNGP_POLITICAL_FREEDOMS",
+   3408
+  ],
+  [
+   "WB_1609_FOOD_AND_IN_KIND_TRANSFERS",
+   3394
+  ],
+  [
+   "WB_670_ICT_SECURITY",
+   3380
+  ],
+  [
+   "EPU_POLICY_REFORM",
+   3336
+  ],
+  [
+   "TAX_RELIGION_CHURCH",
+   3319
+  ],
+  [
+   "UNGP_FREEDOM_FROM_DISCRIMINATION",
+   3312
+  ],
+  [
+   "DISABILITY",
+   3300
+  ],
+  [
+   "WB_2840_INTEGRATION",
+   3288
+  ],
+  [
+   "RETIREMENT",
+   3283
+  ],
+  [
+   "TAX_FNCACT_FOUNDER",
+   3266
+  ],
+  [
+   "WB_450_DEBT",
+   3250
+  ],
+  [
+   "SOC_EXPRESSREGRET",
+   3248
+  ],
+  [
+   "TAX_FNCACT_JOURNALIST",
+   3228
+  ],
+  [
+   "WB_1042_TRADEMARKS",
+   3223
+  ],
+  [
+   "EXTREMISM",
+   3205
+  ],
+  [
+   "DISCRIMINATION",
+   3165
+  ],
+  [
+   "WB_2934_COPPER",
+   3160
+  ],
+  [
+   "DRONES",
+   3153
+  ],
+  [
+   "TAX_FNCACT_SPECIALIST",
+   3121
+  ],
+  [
+   "TAX_FNCACT_DOCTORS",
+   3108
+  ],
+  [
+   "TAX_FNCACT_MINISTERS",
+   3083
+  ],
+  [
+   "EPU_POLICY_SPENDING",
+   3078
+  ],
+  [
+   "TAX_FNCACT_BOSS",
+   3071
+  ],
+  [
+   "DRUG_TRADE",
+   3051
+  ],
+  [
+   "TAX_FNCACT_POLITICIAN",
+   3043
+  ],
+  [
+   "TAX_FNCACT_DRIVERS",
+   2988
+  ]
+ ]
+}

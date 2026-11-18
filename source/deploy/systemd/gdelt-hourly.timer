@@ -1,0 +1,9 @@
+[Unit]
+Description=GDELT compaction + alerts, hourly
+
+[Timer]
+OnCalendar=*-*-* *:55:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

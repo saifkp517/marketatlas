@@ -1,0 +1,3 @@
+# Alternative to the systemd timer: run the pipeline every 30 minutes.
+# Install with: crontab pipeline/deploy/crontab   (adjust the path first)
+7,37 * * * * /opt/marketatlas/pipeline/deploy/run.sh >> /opt/marketatlas/pipeline/data/cron.log 2>&1

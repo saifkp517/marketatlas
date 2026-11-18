@@ -1,0 +1,85 @@
+# Market bucket rules. Source of truth for market classification.
+# Human-readable version: FILTERING_CRITERIA.md
+# Theme validation (what was renamed/dropped vs. the original spec): reports/theme_validation.md
+#
+# A record gets a bucket if it matches >= 1 theme OR >= 1 org OR >= 1 keyword.
+#
+# themes:              GKG V2Themes codes. `*` = glob (prefix / contains).
+# themes_exclude:      globs removed from `themes` matches (e.g. SOIL vs OIL).
+# themes_need_keyword: themes that only count if a keyword of this bucket also hit.
+# orgs:                matched against V2Organizations names (case-insensitive,
+#                      word-boundary). Orgs of <= 4 chars must equal the org name exactly.
+# keywords:            case-insensitive, word-boundary regex on PAGE_TITLE + URL slug
+#                      (slug: '-' and '_' -> spaces).
+# strict_keywords:     ambiguous short tokens. Match if the token appears in
+#                      UPPERCASE in the title, or (any case) together with one of
+#                      its context words anywhere in title + slug.
+
+buckets:
+  risk:
+    themes: [MARITIME, MARITIME_INCIDENT, MARITIME_PIRACY, BLOCKADE, ARMEDCONFLICT, MILITARY,
+             TERROR, KILL, WOUND, SEIZE, CEASEFIRE, SANCTIONS,
+             # Only the specific CRISISLEX codes. The generic ones (CRISISLEXREC, C07_SAFETY,
+             # C03_WELLBEING_HEALTH...) were on ~1/3 of risk records with no other risk signal.
+             CRISISLEX_T03_DEAD, CRISISLEX_T02_INJURED, CRISISLEX_T04_INFRASTRUCTURE]
+    orgs: [IRGC, Revolutionary Guard, Revolutionary Guards, Islamic Revolutionary Guard Corps,
+           Houthi, Houthis, Ansar Allah, Ansarallah, UKMTO, United Kingdom Maritime Trade Operations,
+           JMIC, Joint Maritime Information Center, CENTCOM, Central Command, US Navy, U.S. Navy,
+           United States Navy, Fifth Fleet, 5th Fleet]
+    keywords: [seize, seized, seizes, seizure, seizing, mine, mines, drone, drones, missile, missiles,
+               projectile, attack, attacks, attacked, blockade, closure, escort, escorts, escorted,
+               transit, transits, Project Freedom, tanker hit, boarded]
+
+  crude_refined:
+    themes: [ENV_OIL, ECON_OILPRICE, FUELPRICES,
+             ECON_DIESELPRICE, ECON_GASOLINEPRICE, ECON_HEATINGOILPRICE, "WB_*OIL*"]
+    themes_exclude: ["*SOIL*"]
+    themes_need_keyword: [WB_507_ENERGY_AND_EXTRACTIVES]   # any energy/mining story: only with a keyword
+    orgs: [OPEC, IEA, International Energy Agency, Saudi Aramco, Aramco, NIOC, National Iranian Oil Company,
+           ADNOC, Abu Dhabi National Oil Company, KPC, Kuwait Petroleum Corporation, SOMO, Kpler, Vortexa]
+    keywords: [Brent, WTI, crude, oil price, oil prices, barrel, barrels, bpd, tanker, tankers, VLCC, VLCCs,
+               Suezmax, Aframax, refinery, refineries, diesel, gasoil, jet fuel, naphtha, fuel oil,
+               bunker, bunkering, East-West pipeline, Habshan, Yanbu]
+    strict_keywords:
+      SPR: [strategic petroleum reserve, oil, crude, reserve, release]
+
+  lng_gas:
+    themes: [ENV_NATURALGAS, ECON_NATGASPRICE]
+    themes_need_keyword: [WB_507_ENERGY_AND_EXTRACTIVES]
+    orgs: [QatarEnergy, Qatar Energy, Qatar Petroleum, ADNOC Gas, Oman LNG, Shell, TotalEnergies,
+           Total Energies, JERA, KOGAS, Korea Gas]
+    keywords: [LNG, liquefied natural gas, natural gas, gas price, gas prices, TTF, JKM, Ras Laffan,
+               North Field, LNG carrier, LNG carriers, regasification]
+
+  fertilizer_agri:
+    themes_exclude: [WB_435_AGRICULTURE_AND_FOOD_SECURITY, WB_1949_CLIMATE_SMART_AGRICULTURE]
+    themes_need_keyword: [WB_435_AGRICULTURE_AND_FOOD_SECURITY, WB_1949_CLIMATE_SMART_AGRICULTURE]  # generic: only with a keyword
+    themes: [FOOD_SECURITY, WB_199_FOOD_SECURITY, "WB_*AGRICULTURE*", "WB_*FERTILIZERS*",
+             "TAX_FOODSTAPLES_GRAIN*", TAX_FOODSTAPLES_WHEAT, TAX_FOODSTAPLES_CORN, TAX_FOODSTAPLES_MAIZE,
+             TAX_FOODSTAPLES_CEREALS, TAX_FOODSTAPLES_SOYBEAN, TAX_FOODSTAPLES_BARLEY, TAX_FOODSTAPLES_RICE]
+    orgs: [SABIC, SABIC Agri-Nutrients, "Ma'aden", Maaden, QAFCO, Qatar Fertiliser Company, Fertiglobe, Yara,
+           Nutrien, CF Industries, FAO, Food and Agriculture Organization, WFP, World Food Programme,
+           World Food Program, IFA, International Fertilizer Association]
+    keywords: [fertilizer, fertilizers, fertiliser, fertilisers, urea, ammonia, phosphate, phosphates, potash,
+               sulphur, sulfur, granular urea, grain, grains, wheat, food prices, food price, crop costs]
+    strict_keywords:
+      DAP: [fertilizer, fertiliser, phosphate, ammonium, urea]
+      MAP: [fertilizer, fertiliser, phosphate, ammonium, urea]
+
+  shipping_insurance:
+    themes: [MARITIME, WB_1799_MARINE_TRANSPORT, WB_1941_WATERBORNE_TRANSPORT, WB_794_FREIGHT_SERVICES,
+             WB_793_TRANSPORT_AND_LOGISTICS_SERVICES, WB_1173_TRANSPORT_LOGISTICS_PROVIDERS]
+    themes_need_keyword: [WB_337_INSURANCE]   # also health/car insurance: only with a keyword
+    orgs: [Maersk, A.P. Moller-Maersk, MSC, Mediterranean Shipping Company, CMA CGM, Hapag-Lloyd, Hapag Lloyd, COSCO,
+           Evergreen, Ocean Network Express, Frontline, Euronav, Bahri, "Lloyd's", "Lloyd's List",
+           "Lloyd's Market Association", Joint War Committee, BIMCO, Intertanko, Clarksons, Xeneta, Drewry,
+           Baltic Exchange, Suez Canal Authority]
+    keywords: [freight, freight rate, freight rates, charter rate, charter rates, war risk, war-risk premium,
+               war risk premium, insurance, insurer, insurers, reinsurance, "P&I", Joint War Committee,
+               listed area, rerouting, rerouted, reroute, Cape of Good Hope, Suez Canal revenue,
+               Suez Canal revenues, container rates, container ship, container ships, shipping, transit,
+               dark fleet, shadow fleet, ship-to-ship]
+    strict_keywords:
+      AIS: [ship, ships, vessel, vessels, tanker, tracking, transponder, signal, shipping]
+      MSC: [ship, ships, vessel, vessels, container, shipping, line, carrier]
+      ONE: [ship, ships, vessel, vessels, container, shipping, line, carrier]

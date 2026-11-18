@@ -1,0 +1,42 @@
+# Sampler config. Every script reads this; CLI flags override where offered.
+# Thresholds are starting guesses: read the coherence distribution printed by
+# split_clusters.py on a real run, then tune.
+
+[coherence]
+split_below = 0.65      # split attempt below this. High is safe: min_gain rejects bad cuts
+drop_below = 0.35       # still under this after splitting -> noise
+max_split_depth = 3     # recursion limit: up to 2^3 = 8 pieces per cluster
+min_child_size = 5      # stories; never create a half smaller than this
+min_gain = 0.05         # halves' weighted coherence must beat the parent by this
+
+[merge]                 # step 4b, after split: one story cut into several clusters
+merge_above = 0.80      # merge two clusters whose centroid cosine similarity is >= this
+                        # (guard: the merged cluster's coherence must stay >= split_below)
+
+[weights]               # applied to clipped min-max normalized terms (step 5)
+sources = 0.45
+size = 0.25
+velocity = 0.20
+coherence = 0.10
+
+[ranking]
+window_hours = 0        # velocity window ending at newest headline; 0 = whole run span
+velocity_dead_zone = 0.3  # |velocity| below this counts as 0 (steady), so only real surges/fades move rank
+clip_pct = 5            # normalization caps each term at p5 / p95 before min-max
+
+[output]
+top_n = 20              # clusters shown in the table and passed to step 6
+representatives = 5     # headlines per cluster picked in step 6
+
+[summary]               # step 7: plain-language bands for report.txt
+# Focus (coherence). Bands tied to split_below: anything that survived a split
+# attempt below 0.65 is genuinely broad (min_gain refused to cut it).
+focus_tight = 0.75      # >= : one event (mock: quake 0.80, Portugal 0.78)
+focus_focused = 0.65    # >= : one story, a few angles (Fed 0.74, MoonDog 0.67); below: broad (Ukraine 0.64)
+# Momentum: multiplier = exp(velocity). Inside the dead zone it's 0 -> "steady".
+momentum_surging = 2.0  # >= 2x share -> surging; between dead zone and this -> rising
+momentum_fading_fast = 0.5  # <= half the share -> fading fast; else fading
+# Coverage spread = outlets / headlines
+spread_wide = 0.6       # >= : many independent outlets (quake 9/14)
+spread_concentrated = 0.35  # < : a few outlets repeating themselves (MoonDog 5/19)
+min_outlets = 3         # fewer outlets than this is always flagged

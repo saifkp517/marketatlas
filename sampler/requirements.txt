@@ -1,0 +1,12 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+sentence-transformers
+pandas
+numpy
+scikit-learn>=1.3
+umap-learn
+fastapi
+uvicorn
+tldextract>=5.1   # outlet names via the bundled Public Suffix List (offline)
+pytest
+httpx
