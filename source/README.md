@@ -1,15 +1,32 @@
 # source
 
-GDELT chokepoint monitor, TypeScript (Nest.js). Being ported from the earlier Python version.
+GDELT chokepoint monitor. Nest.js 11 (generated with the Nest CLI).
 
-Ported so far: the classifier (`src/classify/`). Not yet ported: fetch, backfill, compact, spike alerts, `/articles` API.
+Ported so far: the classifier (`src/classify/`). Not yet ported: fetch, backfill, compact, spike alerts, report jobs, article text, brief.
 
-- Rules: [config/zones.yaml](config/zones.yaml), [config/markets.yaml](config/markets.yaml)
+- Rules: [config/zones.yaml](config/zones.yaml), [config/markets.yaml](config/markets.yaml) (override the folder with `SOURCE_CONFIG_DIR`)
 - What we filter on: [FILTERING_CRITERIA.md](FILTERING_CRITERIA.md)
 - Planned Postgres schema: [../docs/schema.sql](../docs/schema.sql)
 
+## Setup
+
 ```bash
 npm install
-npm test
-npm run build && npm start   # GET /health on :8001
+```
+
+## Run
+
+```bash
+npm run start:dev    # watch mode
+npm run start:prod   # after npm run build
+```
+
+Listens on `PORT` (default 8001). `GET /health` returns `{"ok":true,"service":"source"}`.
+
+## Test
+
+```bash
+npm test             # unit tests (*.spec.ts next to the code)
+npm run test:e2e     # end-to-end tests in test/
+npm run lint
 ```
