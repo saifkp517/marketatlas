@@ -1,8 +1,0 @@
-httpx
-trafilatura
-pyarrow
-duckdb
-pytest
-fastapi
-uvicorn
-anthropic
