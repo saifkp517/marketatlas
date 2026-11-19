@@ -5,3 +5,6 @@ venv/
 data/
 out/
 runs/
+
+# Claude Code worktrees and local state
+.claude/
