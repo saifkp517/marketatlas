@@ -1,6 +1,6 @@
 // MarketAtlas app tables. Business rules: docs/DB_REQUIREMENTS.md, screens: docs/FEATURES.md.
 // Better Auth tables (user, organization, member, ...) live in ./auth-schema.ts (generated).
-import { relations, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
@@ -250,59 +250,3 @@ export const ingestLog = pgTable(
   },
   (t) => [index('ingest_log_time_idx').on(t.fileTime), index('ingest_log_status_idx').on(t.status)],
 );
-
-// ---------- Relations (for Drizzle's query API) ----------
-export const projectRelations = relations(project, ({ one, many }) => ({
-  organization: one(organization, { fields: [project.organizationId], references: [organization.id] }),
-  creator: one(user, { fields: [project.createdBy], references: [user.id] }),
-  configs: many(projectConfig),
-  reports: many(report),
-  rules: many(alertRule),
-  spikes: many(spike),
-}));
-
-export const projectConfigRelations = relations(projectConfig, ({ one, many }) => ({
-  project: one(project, { fields: [projectConfig.projectId], references: [project.id] }),
-  creator: one(user, { fields: [projectConfig.createdBy], references: [user.id] }),
-  reports: many(report),
-}));
-
-export const reportRelations = relations(report, ({ one, many }) => ({
-  project: one(project, { fields: [report.projectId], references: [project.id] }),
-  config: one(projectConfig, { fields: [report.configId], references: [projectConfig.id] }),
-  requester: one(user, { fields: [report.requestedBy], references: [user.id] }),
-  shareLinks: many(shareLink),
-}));
-
-export const shareLinkRelations = relations(shareLink, ({ one }) => ({
-  report: one(report, { fields: [shareLink.reportId], references: [report.id] }),
-  creator: one(user, { fields: [shareLink.createdBy], references: [user.id] }),
-}));
-
-export const alertChannelRelations = relations(alertChannel, ({ one, many }) => ({
-  organization: one(organization, { fields: [alertChannel.organizationId], references: [organization.id] }),
-  rules: many(ruleChannel),
-  deliveries: many(alertDelivery),
-}));
-
-export const alertRuleRelations = relations(alertRule, ({ one, many }) => ({
-  project: one(project, { fields: [alertRule.projectId], references: [project.id] }),
-  channels: many(ruleChannel),
-  spikes: many(spike),
-}));
-
-export const ruleChannelRelations = relations(ruleChannel, ({ one }) => ({
-  rule: one(alertRule, { fields: [ruleChannel.ruleId], references: [alertRule.id] }),
-  channel: one(alertChannel, { fields: [ruleChannel.channelId], references: [alertChannel.id] }),
-}));
-
-export const spikeRelations = relations(spike, ({ one, many }) => ({
-  project: one(project, { fields: [spike.projectId], references: [project.id] }),
-  rule: one(alertRule, { fields: [spike.ruleId], references: [alertRule.id] }),
-  deliveries: many(alertDelivery),
-}));
-
-export const alertDeliveryRelations = relations(alertDelivery, ({ one }) => ({
-  spike: one(spike, { fields: [alertDelivery.spikeId], references: [spike.id] }),
-  channel: one(alertChannel, { fields: [alertDelivery.channelId], references: [alertChannel.id] }),
-}));

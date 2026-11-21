@@ -1,7 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { organization } from 'better-auth/plugins';
-import { db } from '../db/client';
+import { db, schema } from '../db/client';
 import { linkEmail, sendEmail } from './email';
 
 const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
@@ -9,7 +9,7 @@ const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
 // Better Auth config. Its tables live in src/db/auth-schema.ts, generated with:
 //   npx auth generate --config src/auth/auth.ts --output src/db/auth-schema.ts
 export const auth = betterAuth({
-  database: drizzleAdapter(db, { provider: 'pg' }),
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
   trustedOrigins: [frontendUrl],
   emailAndPassword: {
     enabled: true,
