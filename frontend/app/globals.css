@@ -144,9 +144,18 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
-  /* Figure kit (components/figure) reads this. */
-  :root {
-    --anatomy-mono: var(--font-mono);
+  ::selection {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  input {
+    caret-color: var(--fg);
+  }
+  /* Chrome autofill paints inputs light blue; keep them transparent. */
+  input:-webkit-autofill {
+    -webkit-text-fill-color: var(--fg);
+    -webkit-box-shadow: 0 0 0 1000px var(--bg) inset;
+    transition: background-color 9999s;
   }
 }
 

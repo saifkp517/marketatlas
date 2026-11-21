@@ -20,6 +20,7 @@ export function Providers({ children }: { children: ReactNode }) {
       // Email links (verify, reset) must land on the frontend, not the API.
       baseURL={process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}
       redirectTo="/"
+      social={{ providers: ["google"] }}
     >
       {children}
       <Toaster theme="dark" position="bottom-right" />

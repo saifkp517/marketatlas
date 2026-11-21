@@ -1,0 +1,124 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0c51f5e8-8a03-4a5a-8e8d-835ad7e97d46",
+  "prevIds": [
+    "3c904a42-ba73-496d-a9d0-fc5877060f6f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user",
+        "role"
+      ],
+      "writes": [
+        "s|col|public.user.role",
+        "n|col|public.user.role",
+        "e|col|public.user.role"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_rule"
+      ],
+      "writes": [
+        "s|ck|public.alert_rule.alert_rule_min_stories_chk"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public",
+        "n|col|public.alert_rule.min_stories",
+        "e|col|public.alert_rule.min_stories"
+      ],
+      "sqlHash": "ad1b106001664a64"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "report"
+      ],
+      "writes": [
+        "s|ck|public.report.report_range_chk"
+      ],
+      "reads": [
+        "n|tbl|public.report",
+        "n|sch|public",
+        "n|col|public.report.start_date",
+        "n|col|public.report.end_date",
+        "e|col|public.report.start_date",
+        "e|col|public.report.end_date"
+      ],
+      "sqlHash": "4960c19b4adedc0b"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "share_link"
+      ],
+      "writes": [
+        "s|ck|public.share_link.share_link_max_uses_chk"
+      ],
+      "reads": [
+        "n|tbl|public.share_link",
+        "n|sch|public",
+        "n|col|public.share_link.max_uses",
+        "e|col|public.share_link.max_uses"
+      ],
+      "sqlHash": "e1a4a490f67ad6e5"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user",
+        "name": "role",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"alert_rule\",\"alert_rule_min_stories_chk\"]",
+      "set": {
+        "value": "\"min_stories\" >= 1"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"report\",\"report_range_chk\"]",
+      "set": {
+        "value": "\"start_date\" <= \"end_date\""
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"share_link\",\"share_link_max_uses_chk\"]",
+      "set": {
+        "value": "\"max_uses\" IS NULL OR \"max_uses\" > 0"
+      }
+    }
+  ]
+}
