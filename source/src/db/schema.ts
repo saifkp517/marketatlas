@@ -19,19 +19,35 @@ import {
 } from 'drizzle-orm/pg-core';
 import { organization, user } from './auth-schema';
 
-const createdAt = () => timestamp('created_at', { withTimezone: true }).defaultNow().notNull();
+const createdAt = () =>
+  timestamp('created_at', { withTimezone: true }).defaultNow().notNull();
 const updatedAt = () =>
   timestamp('updated_at', { withTimezone: true })
     .defaultNow()
     .$onUpdate(() => new Date())
     .notNull();
 // "Who did it". Kept as null if the user account is deleted, so history survives.
-const byUser = (name: string) => text(name).references(() => user.id, { onDelete: 'set null' });
+const byUser = (name: string) =>
+  text(name).references(() => user.id, { onDelete: 'set null' });
 
 // ---------- Enums ----------
-export const reportStatus = pgEnum('report_status', ['queued', 'running', 'done', 'failed']);
-export const channelType = pgEnum('channel_type', ['discord', 'telegram', 'slack', 'email']);
-export const ruleTarget = pgEnum('rule_target', ['zones', 'themes', 'project_themes']);
+export const reportStatus = pgEnum('report_status', [
+  'queued',
+  'running',
+  'done',
+  'failed',
+]);
+export const channelType = pgEnum('channel_type', [
+  'discord',
+  'telegram',
+  'slack',
+  'email',
+]);
+export const ruleTarget = pgEnum('rule_target', [
+  'zones',
+  'themes',
+  'project_themes',
+]);
 export const spikeScope = pgEnum('spike_scope', ['zone', 'theme', 'market']);
 export const deliveryStatus = pgEnum('delivery_status', ['sent', 'failed']);
 export const ingestStatus = pgEnum('ingest_status', ['ok', 'missing', 'error']);
@@ -123,7 +139,10 @@ export const shareLink = pgTable(
   },
   (t) => [
     index('share_link_report_idx').on(t.reportId),
-    check('share_link_max_uses_chk', sql`${t.maxUses} IS NULL OR ${t.maxUses} > 0`),
+    check(
+      'share_link_max_uses_chk',
+      sql`${t.maxUses} IS NULL OR ${t.maxUses} > 0`,
+    ),
   ],
 );
 
@@ -156,8 +175,14 @@ export const alertRule = pgTable(
     name: text('name').notNull(),
     target: ruleTarget('target').notNull(),
     // Used when target = 'zones' / 'themes'. 'project_themes' reads the project config.
-    zones: text('zones').array().default(sql`'{}'::text[]`).notNull(),
-    themes: text('themes').array().default(sql`'{}'::text[]`).notNull(),
+    zones: text('zones')
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
+    themes: text('themes')
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
     zThreshold: real('z_threshold').default(3).notNull(),
     minStories: integer('min_stories').default(5).notNull(),
     enabled: boolean('enabled').default(true).notNull(),
@@ -182,7 +207,10 @@ export const ruleChannel = pgTable(
       .notNull()
       .references(() => alertChannel.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.ruleId, t.channelId] }), index('rule_channel_channel_idx').on(t.channelId)],
+  (t) => [
+    primaryKey({ columns: [t.ruleId, t.channelId] }),
+    index('rule_channel_channel_idx').on(t.channelId),
+  ],
 );
 
 // ---------- 8. Spikes ----------
@@ -194,7 +222,9 @@ export const spike = pgTable(
     projectId: uuid('project_id')
       .notNull()
       .references(() => project.id, { onDelete: 'cascade' }),
-    ruleId: uuid('rule_id').references(() => alertRule.id, { onDelete: 'set null' }),
+    ruleId: uuid('rule_id').references(() => alertRule.id, {
+      onDelete: 'set null',
+    }),
     day: date('day').notNull(),
     scope: spikeScope('scope').notNull(),
     scopeKey: text('scope_key').notNull(), // zone id, theme code or market bucket
@@ -208,7 +238,12 @@ export const spike = pgTable(
   (t) => [
     index('spike_project_day_idx').on(t.projectId, t.day),
     // A rule catches the same thing on the same day only once.
-    uniqueIndex('spike_rule_day_scope_uq').on(t.ruleId, t.day, t.scope, t.scopeKey),
+    uniqueIndex('spike_rule_day_scope_uq').on(
+      t.ruleId,
+      t.day,
+      t.scope,
+      t.scopeKey,
+    ),
   ],
 );
 
@@ -226,7 +261,9 @@ export const alertDelivery = pgTable(
     status: deliveryStatus('status').notNull(),
     error: text('error'),
     attempts: integer('attempts').default(1).notNull(),
-    attemptedAt: timestamp('attempted_at', { withTimezone: true }).defaultNow().notNull(),
+    attemptedAt: timestamp('attempted_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     // Never send the same spike twice to the same channel.
@@ -248,5 +285,51 @@ export const ingestLog = pgTable(
     error: text('error'),
     updatedAt: updatedAt(),
   },
-  (t) => [index('ingest_log_time_idx').on(t.fileTime), index('ingest_log_status_idx').on(t.status)],
+  (t) => [
+    index('ingest_log_time_idx').on(t.fileTime),
+    index('ingest_log_status_idx').on(t.status),
+  ],
+);
+
+// ---------- Audit log ----------
+// Who invited, removed or changed roles in a workspace, and when. Also feeds invite rate limits.
+export const auditEvent = pgTable(
+  'audit_event',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    actorId: byUser('actor_id'),
+    // invite.sent | invite.resent | invite.revoked | invite.role_changed | invite.accepted |
+    // invite.declined | member.removed | member.left | member.role_changed | owner.transferred
+    action: text('action').notNull(),
+    targetEmail: text('target_email'),
+    data: jsonb('data').$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('audit_event_org_created_idx').on(table.organizationId, table.createdAt),
+    index('audit_event_actor_created_idx').on(table.actorId, table.createdAt),
+  ],
+);
+
+// ---------- Notifications ----------
+// Personal, in-app notices (role changed, removed, made owner). Also emailed.
+export const notification = pgTable(
+  'notification',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    // Kept when the workspace is deleted, so "you were removed" still makes sense.
+    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull(), // member.role_changed | member.removed | owner.transferred
+    title: text('title').notNull(),
+    body: text('body'),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [index('notification_user_created_idx').on(table.userId, table.createdAt)],
 );

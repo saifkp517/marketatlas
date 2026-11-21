@@ -7,8 +7,8 @@ import { authClient, needsSetup } from "@/lib/auth-client";
 import { AuthShell as Shell } from "../auth/auth-shell";
 
 // First-run setup: a) about you, b) workspace, c) invite team.
+// Someone who arrived through an invite already has a workspace, so they only do (a).
 // Projects and alerts (d, e) join once those APIs exist.
-const STEPS = 3;
 
 const ROLES = ["Analyst", "Researcher", "Journalist", "Trader", "Engineer", "Other"] as const;
 
@@ -32,6 +32,9 @@ function Setup() {
   const [step, setStep] = useState(0);
   const [orgId, setOrgId] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState("");
+  // The workspace this user was invited into, if any. Set once orgs load.
+  const [joined, setJoined] = useState<string | null>(null);
+  const STEPS = joined ? 1 : 3;
 
   // Decide once, on arrival, whether setup is needed. Saving the role mid-flow
   // makes needsSetup false, which must not bounce the user out before the last step.
@@ -55,10 +58,15 @@ function Setup() {
   useEffect(() => {
     if (!userId) return;
     void authClient.organization.list().then(({ data }) => {
-      const org = data?.find((o) => o.slug.startsWith("personal-")) ?? data?.[0];
+      // Every user's own workspace has slug personal-<their id> (source/src/auth/auth.ts).
+      const own = `personal-${userId}`.toLowerCase();
+      const org = data?.find((o) => o.slug === own) ?? data?.[0];
       if (!org) return;
       setOrgId(org.id);
       setWorkspace(org.name);
+      // Invited: keep the workspace they just joined active, don't switch to their own.
+      const invitedTo = data?.find((o) => o.slug !== own);
+      if (invitedTo) return setJoined(invitedTo.name);
       void authClient.organization.setActive({ organizationId: org.id });
     });
   }, [userId]);
@@ -68,7 +76,8 @@ function Setup() {
   useEffect(() => {
     if (pathname !== "/setup") setFinishing(false);
   }, [pathname]);
-  if (isPending || !session) return <Shell>{null}</Shell>;
+  // Wait for the workspace list too, so an invitee never sees "1 / 3" flash first.
+  if (isPending || !session || !orgId) return <Shell>{null}</Shell>;
 
   const progress = (
     <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-line">
@@ -95,6 +104,7 @@ function Setup() {
           email={session.user.email}
           initialName={session.user.name}
           initialRole={session.user.role}
+          joining={joined}
           onDone={async (name) => {
             const fallback = `${name}'s workspace`;
             // Only replace the placeholder name, never one the user chose.
@@ -102,6 +112,7 @@ function Setup() {
               await authClient.organization.update({ organizationId: orgId, data: { name: fallback } });
               setWorkspace(fallback);
             }
+            if (joined) return finish();
             setStep(1);
           }}
         />
@@ -143,11 +154,13 @@ function AboutYou({
   email,
   initialName,
   initialRole,
+  joining,
   onDone,
 }: {
   email: string;
   initialName: string;
   initialRole?: string | null;
+  joining: string | null;
   onDone: (name: string) => Promise<void>;
 }) {
   const [name, setName] = useState(initialName || "");
@@ -174,7 +187,7 @@ function AboutYou({
 
   return (
     <>
-      <Title title="About you" sub={`Signed in as ${email}`} />
+      <Title title="About you" sub={joining ? `Last step before you join ${joining}.` : `Signed in as ${email}`} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-3">
         <label htmlFor="name" className="sr-only">
           Your name

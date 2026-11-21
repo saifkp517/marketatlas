@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { appUrl, authClient } from "@/lib/auth-client";
+import { appUrl, authClient, safeNext } from "@/lib/auth-client";
 
 const RESEND_SECONDS = 30;
 
@@ -18,6 +18,11 @@ export function SignInFlow() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const [step, setStep] = useState<Step>({ kind: "email" });
+  // ?next= brings people back where they started, e.g. an invite link.
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  // Invite links pass the invited address: prefilled and locked, so the right account signs in.
+  const lockedEmail = params.get("email")?.trim().toLowerCase() || null;
 
   // Sessions last 7 days: someone already signed in has no business on this page.
   // Next keeps this page's state alive after you leave it, so reset to the email step
@@ -25,19 +30,27 @@ export function SignInFlow() {
   useEffect(() => {
     if (!session) return;
     setStep({ kind: "email" });
-    router.replace("/");
-  }, [session, router]);
+    router.replace(next);
+  }, [session, router, next]);
 
   if (isPending || session) return null;
   return step.kind === "email" ? (
-    <EmailStep onSent={(email) => setStep({ kind: "code", email })} />
+    <EmailStep next={next} lockedEmail={lockedEmail} onSent={(email) => setStep({ kind: "code", email })} />
   ) : (
-    <CodeStep email={step.email} onBack={() => setStep({ kind: "email" })} />
+    <CodeStep next={next} locked={!!lockedEmail} email={step.email} onBack={() => setStep({ kind: "email" })} />
   );
 }
 
-function EmailStep({ onSent }: { onSent: (email: string) => void }) {
-  const [email, setEmail] = useState("");
+function EmailStep({
+  next,
+  lockedEmail,
+  onSent,
+}: {
+  next: string;
+  lockedEmail: string | null;
+  onSent: (email: string) => void;
+}) {
+  const [email, setEmail] = useState(lockedEmail ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"email" | "google" | null>(null);
 
@@ -59,7 +72,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   async function google() {
     setBusy("google");
     setError(null);
-    const { error } = await authClient.signIn.social({ provider: "google", callbackURL: `${appUrl}/` });
+    const { error } = await authClient.signIn.social({ provider: "google", callbackURL: `${appUrl}${next}` });
     if (error) {
       setBusy(null);
       setError(error.message ?? "Google sign-in isn't available right now.");
@@ -70,7 +83,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
     <>
       <h1 className="text-[17px] leading-tight font-normal text-fg">Sign in to MarketAtlas</h1>
       <p className="mt-2 mb-6 text-[13px] leading-relaxed text-fg-3">
-        Watch the world&apos;s news, by place and theme.
+        {lockedEmail ? "Sign in with the invited email to accept." : "Watch the world\u2019s news, by place and theme."}
       </p>
 
       <button type="button" onClick={google} disabled={busy !== null} className={`${outlined} flex items-center justify-center gap-2.5`}>
@@ -88,13 +101,14 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
           id="email"
           type="email"
           autoComplete="email"
-          autoFocus
+          autoFocus={!lockedEmail}
+          readOnly={!!lockedEmail}
           placeholder="Email address"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "email-error" : undefined}
-          className="h-[38px] w-full rounded-none border border-line bg-surface-3 px-3 text-[14px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong aria-invalid:border-danger"
+          className="h-[38px] w-full rounded-none border border-line bg-surface-3 px-3 text-[14px] text-fg outline-none placeholder:text-fg-4 read-only:text-fg-3 focus:border-line-strong aria-invalid:border-danger"
         />
         {error && (
           <p id="email-error" role="alert" className="text-left text-[13px] text-danger">
@@ -113,7 +127,17 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   );
 }
 
-function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
+function CodeStep({
+  next,
+  locked,
+  email,
+  onBack,
+}: {
+  next: string;
+  locked: boolean;
+  email: string;
+  onBack: () => void;
+}) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -148,7 +172,7 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
       return;
     }
     // Home sends first-time users on to /setup.
-    router.replace("/");
+    router.replace(next);
   }
 
   async function resend() {
@@ -220,9 +244,13 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
       </form>
 
       <div className="mt-6 flex items-center justify-between">
-        <button type="button" onClick={onBack} className={textLink}>
-          Use a different email
-        </button>
+        {locked ? (
+          <span />
+        ) : (
+          <button type="button" onClick={onBack} className={textLink}>
+            Use a different email
+          </button>
+        )}
         <button type="button" onClick={resend} disabled={cooldown > 0} className={`${textLink} tabular-nums`}>
           {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
         </button>

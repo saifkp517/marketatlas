@@ -1,0 +1,188 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "14092bed-ab0e-48d2-b9ce-c93bbec3f19f",
+  "prevIds": [
+    "0c51f5e8-8a03-4a5a-8e8d-835ad7e97d46"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "invite_token"
+      ],
+      "writes": [
+        "s|tbl|public.invite_token",
+        "n|tbl|public.invite_token",
+        "e|tbl|public.invite_token",
+        "n|rel|public.invite_token",
+        "n|type|public.invite_token",
+        "n|rel|public.invite_token_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "invite_token",
+        "invite_token_invitation_idx"
+      ],
+      "writes": [
+        "s|idx|public.invite_token_invitation_idx",
+        "n|idx|public.invite_token_invitation_idx",
+        "e|idx|public.invite_token_invitation_idx",
+        "n|rel|public.invite_token_invitation_idx"
+      ],
+      "reads": [
+        "n|tbl|public.invite_token",
+        "n|sch|public",
+        "n|col|public.invite_token.invitation_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "invite_token"
+      ],
+      "writes": [
+        "s|fk|public.invite_token.invite_token_invitation_id_invitation_id_fkey",
+        "n|fk|public.invite_token.invite_token_invitation_id_invitation_id_fkey",
+        "e|fk|public.invite_token.invite_token_invitation_id_invitation_id_fkey",
+        "n|con|public.invite_token.invite_token_invitation_id_invitation_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.invite_token",
+        "n|sch|public",
+        "n|tbl|public.invitation",
+        "n|sch|public",
+        "n|col|public.invite_token.invitation_id",
+        "n|col|public.invitation.id",
+        "e|uniqueness|public.invitation.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "invite_token",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invite_token",
+        "name": "token_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invite_token",
+        "name": "invitation_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invite_token",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invite_token",
+        "name": "invite_token_invitation_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "invitation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invite_token",
+        "name": "invite_token_invitation_id_invitation_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "invitation_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "invitation",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invite_token",
+        "name": "invite_token_pkey",
+        "columns": [
+          "token_hash"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

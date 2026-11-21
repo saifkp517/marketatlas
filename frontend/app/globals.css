@@ -30,6 +30,8 @@
   --amber-dim: #3a2a0e;
   --danger: #e5484d;
   --danger-dim: #3a1416;
+  /* Success: text, small pills and icons only, never fills. */
+  --success: #4cc38a;
 
   --ease: cubic-bezier(.32, .72, 0, 1);
 
@@ -122,6 +124,7 @@
   --color-amber-dim: var(--amber-dim);
   --color-danger: var(--danger);
   --color-danger-dim: var(--danger-dim);
+  --color-success: var(--success);
 
   --radius-sm: 8px;
   --radius-md: 10px;

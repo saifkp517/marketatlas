@@ -117,6 +117,8 @@ export const invitation = pgTable(
     inviterId: text("inviter_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // SHA-256 of the emailed link token (src/invites/tokens.ts). Never the token itself.
+    tokenHash: text("token_hash").unique(),
   },
   (table) => [
     index("invitation_organizationId_idx").on(table.organizationId),

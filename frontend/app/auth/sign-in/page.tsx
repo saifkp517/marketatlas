@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { AuthShell } from "../auth-shell";
 import { SignInFlow } from "./sign-in-flow";
 
@@ -7,7 +8,9 @@ export const metadata = { title: "Sign in · MarketAtlas" };
 export default function SignInPage() {
   return (
     <AuthShell>
-      <SignInFlow />
+      <Suspense>
+        <SignInFlow />
+      </Suspense>
     </AuthShell>
   );
 }

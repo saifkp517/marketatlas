@@ -3,7 +3,13 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP, organization } from 'better-auth/plugins';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, schema } from '../db/client';
-import { codeEmail, inviteEmail, sendEmail } from './email';
+import { sendMail } from '../mail/mailer';
+import { codeEmail, inviteEmail } from '../mail/templates';
+import { issueInviteToken } from '../invites/tokens';
+import { ac, roles } from './permissions';
+import { afterHook, beforeHook, onInvitationAccepted } from './workspace-rules';
+
+export const SEAT_LIMIT = 100;
 
 const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
 
@@ -22,9 +28,19 @@ export const auth = betterAuth({
         const owned = await db
           .select({ id: schema.member.organizationId })
           .from(schema.member)
-          .where(and(eq(schema.member.userId, user.id), eq(schema.member.role, 'owner')));
+          .where(
+            and(
+              eq(schema.member.userId, user.id),
+              eq(schema.member.role, 'owner'),
+            ),
+          );
         if (owned.length)
-          await db.delete(schema.organization).where(inArray(schema.organization.id, owned.map((o) => o.id)));
+          await db.delete(schema.organization).where(
+            inArray(
+              schema.organization.id,
+              owned.map((o) => o.id),
+            ),
+          );
       },
     },
     additionalFields: {
@@ -47,19 +63,61 @@ export const auth = betterAuth({
       allowedAttempts: 5,
       storeOTP: 'hashed',
       sendVerificationOTP: async ({ email, otp }) => {
-        void sendEmail(email, `${otp} is your MarketAtlas code`, codeEmail(otp));
+        void sendMail({
+          to: email,
+          subject: `${otp} is your MarketAtlas code`,
+          html: codeEmail(otp),
+        });
       },
     }),
     organization({
+      ac,
+      roles,
+      invitationExpiresIn: 7 * 24 * 60 * 60, // 7 days
+      // Better Auth's own cap; the Members page shows it as seats (members + pending invites).
+      membershipLimit: SEAT_LIMIT,
+      // Inviting someone who already has a pending invite fails; the UI offers "Resend".
+      cancelPendingInvitationsOnReInvite: false,
+      schema: {
+        invitation: {
+          additionalFields: {
+            // Set by the server only, never sent to the browser (see src/invites/tokens.ts).
+            tokenHash: {
+              type: 'string',
+              required: false,
+              input: false,
+              returned: false,
+            },
+          },
+        },
+      },
+      organizationHooks: {
+        afterAcceptInvitation: onInvitationAccepted,
+      },
       sendInvitationEmail: async ({ id, email, inviter, organization }) => {
-        void sendEmail(
-          email,
-          `${inviter.user.name || inviter.user.email} invited you to ${organization.name} on MarketAtlas`,
-          inviteEmail(inviter.user.name || inviter.user.email, organization.name, `${frontendUrl}/invite/${id}`),
-        );
+        const name = inviter.user.name || inviter.user.email;
+        // The link carries a one-time token, not the invitation id. See src/invites.
+        const token = await issueInviteToken(id);
+        void sendMail({
+          to: email,
+          subject: `${name} invited you to ${organization.name} on MarketAtlas`,
+          html: inviteEmail(
+            name,
+            organization.name,
+            `${frontendUrl}/invite/${token}`,
+          ),
+        });
       },
     }),
   ],
+  hooks: { before: beforeHook, after: afterHook },
+  // Better Auth's limiter (per IP and path). On in dev too, so limits are testable.
+  rateLimit: {
+    enabled: true,
+    customRules: {
+      '/organization/invite-member': { window: 3600, max: 30 },
+    },
+  },
   databaseHooks: {
     user: {
       create: {

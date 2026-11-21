@@ -14,7 +14,7 @@ async function bootstrap() {
     origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
     credentials: true,
   });
-  app.use('/api/auth/{*any}', toNodeHandler(auth));
+  app.use('/api/auth', toNodeHandler(auth));
   app.use(json(), urlencoded({ extended: true }));
 
   const config = new DocumentBuilder()

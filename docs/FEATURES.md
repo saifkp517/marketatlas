@@ -1,15 +1,22 @@
-# MarketAtlas — Frontend Features
+# MarketAtlas — Features
 
-## 1. Auth
-- Sign up (email + password, Google optional)
-- "Check your email" screen → verify link
-- Log in / log out / forgot password / reset password
+Whole-product features (API + frontend), in build order.
 
-## 2. Organization
-- Org switcher (personal org + others)
-- Members page: list, roles (owner/admin/member), remove
-- Invite by email; pending invites list (resend / cancel)
-- Accept-invite screen
+## 1. Auth ✅ Done
+- Passwordless sign-in with a 6-digit email code; Google sign-in
+- First-run setup (about you, first workspace); invitees skip workspace steps
+- Sign out; profile page with delete account (dev)
+
+## 2. Organization (workspace) ✅ Done
+- Personal workspace made on sign-up; workspace switcher; create workspace
+- Roles: owner / admin / member / viewer; change role, remove member, leave
+- Transfer ownership (typed confirm); last owner can't leave or be removed
+- Invite several emails at once; hashed single-use token, 7-day expiry
+- Pending invites: change role, resend, revoke (with undo)
+- Accept-invite page: new account, sign in, wrong account, already member, expired/revoked
+- Limits from Better Auth: 100 members, invite rate limit, no duplicate invites
+- Audit log (Activity), live updates for all members
+- Notifications (bell + email) for invites, role change, removal, new owner
 
 ## 3. Projects
 - Project list for the current org

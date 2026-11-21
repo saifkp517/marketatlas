@@ -1,0 +1,40 @@
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
+
+// Native <dialog>: focus trap, Escape and the backdrop come for free.
+export function Dialog({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onMouseDown={(event) => event.target === ref.current && onClose()}
+      className="m-auto w-[calc(100%-32px)] max-w-[440px] rounded-none border border-line bg-surface-4 p-0 text-fg backdrop:bg-[#0b0d10]/70"
+    >
+      {open && (
+        <div className="p-6">
+          <h2 className="mb-4 text-[17px] leading-tight font-normal">{title}</h2>
+          {children}
+        </div>
+      )}
+    </dialog>
+  );
+}
