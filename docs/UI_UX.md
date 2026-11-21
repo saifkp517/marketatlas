@@ -20,7 +20,7 @@ equipment, not a SaaS dashboard.
 ### Principles
 1. **Amber is a signal, never decoration.** It marks spikes, alerts, live/running states and
    success confirmations. Never use it for buttons, links, borders or headings at rest.
-2. **Hairlines, not boxes.** Structure comes from 1px `--border` lines and spacing. No
+2. **Hairlines, not boxes.** Structure comes from 1px `--line` lines and spacing. No
    drop shadows, no filled colored panels.
 3. **Grey does the hierarchy.** Emphasis is made by moving between the text greys
    (`--fg` → `--fg-2` → `--fg-3` → `--fg-4`), not by bold weights or color.
@@ -44,8 +44,8 @@ Put these in `frontend/app/globals.css`. Components use the tokens only, never r
   --surface-4: #15181c;  /* raised: popover, dialog, menu */
 
   /* Lines */
-  --border:        #2a2d33;  /* every hairline */
-  --border-strong: #5a5d64;  /* focus, active, hover border */
+  --line:        #2a2d33;  /* every hairline */
+  --line-strong: #5a5d64;  /* focus, active, hover border */
 
   /* Text (strong → faint) */
   --fg:   #e8e5de;  /* body text, headings */
@@ -54,9 +54,9 @@ Put these in `frontend/app/globals.css`. Components use the tokens only, never r
   --fg-4: #6b6e74;  /* hints, placeholders, separators, timestamps */
 
   /* Solid button */
-  --primary:       #f4f1ea;
-  --primary-hover: #ffffff;
-  --primary-fg:    #0b0d10;
+  --solid:       #f4f1ea;
+  --solid-hover: #ffffff;
+  --solid-fg:    #0b0d10;
 
   /* Signal */
   --amber:      #e0a030;
@@ -88,8 +88,10 @@ body {
 **Dark only.** There is no light theme. Do not add `dark:` variants or a theme toggle.
 
 ### shadcn mapping
-shadcn components read their own variables. Map them onto ours once, in `globals.css`, and
-never restyle shadcn with raw colors:
+shadcn components read their own variables (`--background`, `--primary`, `--border`, ...).
+`globals.css` maps them onto ours once, so shadcn and Better Auth UI components come out
+on-brand without per-component colors. Our token names (`--line`, `--solid`, `--fg-*`)
+deliberately don't collide with shadcn's.
 
 | shadcn var | ours |
 |---|---|
@@ -97,17 +99,34 @@ never restyle shadcn with raw colors:
 | `--foreground` | `--fg` |
 | `--card` / `--card-foreground` | `--bg` / `--fg` (cards are outlined, not filled) |
 | `--popover` / `--popover-foreground` | `--surface-4` / `--fg` |
-| `--primary` / `--primary-foreground` | `--primary` / `--primary-fg` |
+| `--primary` / `--primary-foreground` | `--solid` / `--solid-fg` |
 | `--secondary` / `--secondary-foreground` | `--surface-2` / `--fg` |
 | `--muted` / `--muted-foreground` | `--surface` / `--fg-4` |
 | `--accent` / `--accent-foreground` | `--surface-2` / `--fg` (hover rows, menu items) |
 | `--destructive` | `--danger` |
-| `--border` / `--input` | `--border` |
-| `--ring` | `--border-strong` |
+| `--border` / `--input` | `--line` |
+| `--ring` | `--line-strong` |
 | `--radius` | `10px` |
 
-Fonts: load Geist and Geist Mono with `next/font/google` (weights 300/400/500 and 400),
-exposed as `--font-sans` / `--font-mono`.
+### Tailwind
+Tailwind v4 (shadcn's default). Every token is also a Tailwind color via `@theme inline`:
+`bg-surface-3`, `text-fg-2`, `border-line`, `hover:border-line-strong`, `bg-solid`,
+`text-solid-fg`, `text-amber`, `bg-amber-dim`, `text-danger`. Use these utilities, or the
+shadcn ones (`bg-primary`, `text-muted-foreground`), never `text-[#...]` or Tailwind's
+palette (`text-zinc-400`, `bg-amber-500`). Arbitrary values are fine for sizes from §3/§4
+(`text-[17px]`, `tracking-[-0.035em]`, `min-[960px]:grid-cols-2`).
+
+### Libraries (see `frontend/README.md`)
+- **shadcn/ui** for every primitive. Add with `npx shadcn@latest add <name>`; don't
+  hand-roll a button/input/dialog.
+- **Better Auth UI** (`@daveyplate/better-auth-ui`) renders the auth forms, org switcher,
+  members and invitations cards. Restyle it through its `classNames` prop to match §5
+  (see `app/auth/[path]/auth-card.tsx`); don't fork its components.
+- The waitlist figures live in `frontend/components/figure/` (copied from `waitlist/src`).
+
+Fonts: Geist and Geist Mono via `next/font/google` in `app/layout.tsx` (weights 300/400/500
+and 400), exposed as `--font-geist-sans` / `--font-geist-mono` and wired to Tailwind's
+`font-sans` / `font-mono`.
 
 ---
 
@@ -156,8 +175,8 @@ Rules:
 ### Buttons
 | Variant | Use | Style |
 |---|---|---|
-| **Primary** | The one main action | bg `--primary`, text `--primary-fg`, weight 500, radius `--radius`, hover `--primary-hover` |
-| **Ghost** | Everything else | bg `--surface-2`, 1px `--border`, text `--fg`, hover text `#fff` + `--border-strong` |
+| **Primary** | The one main action | bg `--solid`, text `--solid-fg`, weight 500, radius `--radius`, hover `--solid-hover` |
+| **Ghost** | Everything else | bg `--surface-2`, 1px `--line`, text `--fg`, hover text `#fff` + `--line-strong` |
 | **Text** | Inline links, "Forgot password?" | no bg/border, `--fg-2`, hover `--fg` |
 | **Destructive** | Remove member, revoke link, delete channel | Ghost shape, text `--danger`; only solid `--danger` inside the confirm dialog |
 
@@ -167,9 +186,9 @@ state: keep width, swap the label for a quiet spinner in the same color plus dis
 Never an icon-only primary button.
 
 ### Inputs
-- bg `--surface-3`, 1px `--border`, radius `--radius`, text `--fg`, placeholder `--fg-4`.
+- bg `--surface-3`, 1px `--line`, radius `--radius`, text `--fg`, placeholder `--fg-4`.
 - Heights match buttons (`lg` 56px with 0 22px padding and 17px text, `md` 40px).
-- Focus: `outline: none; border-color: --border-strong`. No glow rings.
+- Focus: `outline: none; border-color: --line-strong`. No glow rings.
 - Label above the field, 14px `--fg-2`, 8px gap. Only the waitlist-style single-field form
   may hide its label (with `sr-only`).
 - Error: border `--danger`, message below in 13px `--danger`, linked with `aria-describedby`.
@@ -178,7 +197,7 @@ Never an icon-only primary button.
 
 ### Cards ("plates")
 Cards copy the seismograph card: outlined, not filled.
-- 1px `--border`, radius `--radius-lg`, bg `--bg`, padding 24px (mobile 16px).
+- 1px `--line`, radius `--radius-lg`, bg `--bg`, padding 24px (mobile 16px).
 - Optional **corner labels**, the second signature move. They sit in the card's corners
   (absolute, inset 16px 18px):
   - top-left: figure number / kind, 13px `--fg-3` (e.g. `Fig. 3` or `Report`)
@@ -187,10 +206,10 @@ Cards copy the seismograph card: outlined, not filled.
   - bottom-right: readout, mono 11px tabular `--fg-3`, turns `--amber` when live/alerting
 - Use corner labels on figure-like cards (charts, spike cards, report cards). Plain list
   cards don't need them.
-- Hover (clickable cards): bg `--surface-2`, border `--border-strong`, 150ms.
+- Hover (clickable cards): bg `--surface-2`, border `--line-strong`, 150ms.
 
 ### Pill nav
-The waitlist's centered pill: 1px `--border`, radius pill, bg `--surface`, padding 11px 26px,
+The waitlist's centered pill: 1px `--line`, radius pill, bg `--surface`, padding 11px 26px,
 15px links separated by `·` in `--fg-4`. Use it for top-level marketing nav and for
 **segmented tabs** inside the app (e.g. Rules · Spikes · Reports on a project).
 Active tab: text `--fg`; inactive `--fg-2`.
@@ -201,25 +220,25 @@ Small pill: radius `--radius-sm`, 1px border, mono 11px uppercase, 2px 8px paddi
 
 | State | Dot | Text | Border/bg |
 |---|---|---|---|
-| queued | `--fg-4` | `--fg-3` | `--border` / none |
+| queued | `--fg-4` | `--fg-3` | `--line` / none |
 | running | `--amber`, pulsing | `--amber` | amber 40% / `--amber-dim` |
-| done / sent / ok | `--fg` | `--fg` | `--border` / none |
+| done / sent / ok | `--fg` | `--fg` | `--line` / none |
 | failed / error | `--danger` | `--danger` | danger 40% / `--danger-dim` |
-| missing | `--fg-4` hollow | `--fg-3` | dashed `--border` |
-| off (rule disabled) | none | `--fg-4` | `--border` / none |
+| missing | `--fg-4` hollow | `--fg-3` | dashed `--line` |
+| off (rule disabled) | none | `--fg-4` | `--line` / none |
 
 Note: **done is neutral, not green.** Success is the quiet default; only change and failure
 get color.
 
 ### Tables (TanStack via shadcn Data Table)
-- No outer box; header row and rows separated by 1px `--border` hairlines.
+- No outer box; header row and rows separated by 1px `--line` hairlines.
 - Header: mono 10.5px uppercase `--fg-4`, letter-spacing .08em.
 - Rows 48px, 14px text. Numbers/dates right-aligned mono tabular.
 - Row hover `--surface-2`. Whole row clickable when it opens something.
 - Row actions in a ghost `…` menu at the far right, never a row of buttons.
 
 ### Dialogs, popovers, menus
-- bg `--surface-4`, 1px `--border`, radius `--radius-lg`, no shadow (or the faintest
+- bg `--surface-4`, 1px `--line`, radius `--radius-lg`, no shadow (or the faintest
   `0 0 0 1px #00000026`). Overlay `#0b0d10` at 70%.
 - Dialog title 20px weight 400; body 15px `--fg-2`; actions right-aligned, primary last.
 - Destructive confirms name the thing: "Revoke this link? Anyone using it loses access."
@@ -321,10 +340,10 @@ Errors on auth: show inline under the field, never reveal whether an email exist
 - **Amber = spike.** In every chart, normal values are `--fg` / `--fg-3` lines; spike days,
   threshold crossings and alerting values are `--amber`. Threshold line is a dashed
   `--fg-4` hairline that tints toward amber when crossed (as in the seismograph).
-- Charts (Recharts): no gridlines except a faint horizontal `--border` set; axes mono 11px
+- Charts (Recharts): no gridlines except a faint horizontal `--line` set; axes mono 11px
   `--fg-4`; no legends when one series; tooltips use the popover style with mono values.
 - Spike rows show the ratio as the hero number in mono: `42 stories · 6.1× normal · z 4.3`.
-- Map (MapLibre): dark basemap tuned to `--bg`, land `--surface`, borders `--border`,
+- Map (MapLibre): dark basemap tuned to `--bg`, land `--surface`, borders `--line`,
   selected zones outlined `--fg`, spiking zones `--amber`.
 - The iso figure kit (`waitlist/src/iso`) is the only illustration style. Use it for empty
   states or explainers if needed, always inside an outlined plate with corner labels.
@@ -362,7 +381,7 @@ Errors on auth: show inline under the field, never reveal whether an email exist
 - Text contrast: `--fg`, `--fg-2`, `--fg-3` pass AA on `--bg`. `--fg-4` is for hints and
   placeholders only, never essential text.
 - Every input has a label (visible, or `sr-only` for the single-field inline form).
-- Focus visible on everything: border `--border-strong`, or `box-shadow: 0 0 0 1px #4a4d54`
+- Focus visible on everything: border `--line-strong`, or `box-shadow: 0 0 0 1px #4a4d54`
   on non-input elements. Never `outline: none` without a replacement.
 - Status is never color-only: badges always carry a text label.
 - Confirmation messages use `role="status"`; errors `role="alert"`.

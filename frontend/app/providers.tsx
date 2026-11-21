@@ -1,0 +1,28 @@
+"use client";
+
+import { AuthUIProvider } from "@daveyplate/better-auth-ui";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { Toaster } from "@/components/ui/sonner";
+import { authClient } from "@/lib/auth-client";
+
+export function Providers({ children }: { children: ReactNode }) {
+  const router = useRouter();
+
+  return (
+    <AuthUIProvider
+      authClient={authClient}
+      navigate={router.push}
+      replace={router.replace}
+      onSessionChange={() => router.refresh()}
+      Link={Link}
+      // Email links (verify, reset) must land on the frontend, not the API.
+      baseURL={process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}
+      redirectTo="/"
+    >
+      {children}
+      <Toaster theme="dark" position="bottom-right" />
+    </AuthUIProvider>
+  );
+}
