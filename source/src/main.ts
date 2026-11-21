@@ -1,9 +1,21 @@
+import './env';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { toNodeHandler } from 'better-auth/node';
+import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
+import { auth } from './auth/auth';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // Body parser off: Better Auth reads the raw request itself.
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+
+  app.enableCors({
+    origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+    credentials: true,
+  });
+  app.use('/api/auth/{*any}', toNodeHandler(auth));
+  app.use(json(), urlencoded({ extended: true }));
 
   const config = new DocumentBuilder()
     .setTitle('marketatlas source')
@@ -14,6 +26,6 @@ async function bootstrap() {
     SwaggerModule.createDocument(app, config),
   );
 
-  await app.listen(process.env.PORT ?? 8001);
+  await app.listen(process.env.PORT ?? 4000);
 }
 bootstrap();
