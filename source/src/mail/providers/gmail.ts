@@ -11,7 +11,15 @@ export function gmailProvider(user: string, appPassword: string): MailProvider {
   return {
     name: 'gmail',
     async send(mail) {
-      await transport.sendMail(mail);
+      const info = await transport.sendMail(mail);
+      // Gmail can accept the message but still refuse some recipients: treat that as a failure.
+      if (info.rejected.length)
+        throw new Error(
+          `rejected ${info.rejected.join(', ')}: ${info.response}`,
+        );
+      console.log(
+        `[mail] gmail sent to=${mail.to} id=${info.messageId} response="${info.response}"`,
+      );
     },
   };
 }

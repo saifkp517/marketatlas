@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { motion, useInView, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
 import { ChannelIcon, type Channel } from "./ChannelIcon";
 import { Reveal } from "./Reveal";
 
 const CHANNELS: Channel[] = ["Slack", "Discord", "Telegram", "Email"];
 
-type Rule = { threshold: string; when?: string; scope: string; channel: Channel; destination: string };
+export type Rule = { id?: string; threshold: string; when?: string; scope: string; channel: Channel; destination: string };
 
 const RULES: Rule[] = [
-  { when: "Coverage", threshold: "> 3σ", scope: "Strait of Hormuz", channel: "Slack", destination: "#energy-desk" },
-  { when: "Coverage", threshold: "> 2σ", scope: "Red Sea · Shipping", channel: "Discord", destination: "#shipping-watch" },
+  { threshold: "3× usual coverage", scope: "Strait of Hormuz", channel: "Slack", destination: "#energy-desk" },
+  { threshold: "2× usual coverage", scope: "Red Sea · Shipping", channel: "Discord", destination: "#shipping-watch" },
   { threshold: "Any spike", scope: "Climate · Worldwide", channel: "Telegram", destination: "Climate desk" },
   { threshold: "Daily report", scope: "All zones", channel: "Email", destination: "team@newsroom.com" },
 ];
@@ -23,11 +23,24 @@ const HIGHLIGHT = 1.2;
 
 type Fire = "idle" | "firing" | "settled";
 
-export function AlertsSection() {
+type Props = { compact?: boolean; added?: Rule[]; lit?: string[] };
+
+export function AlertsSection({ compact = false, added = [], lit = [] }: Props) {
+  const base = compact ? RULES.slice(0, 3) : RULES;
+  const rules = [...base, ...added];
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.7 });
   const reduced = useReducedMotion();
   const [fire, setFire] = useState<Fire>("idle");
+  const scroller = useRef<HTMLDivElement>(null);
+
+  // New rules from the agent land at the bottom; bring them into view.
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    const id = window.setTimeout(() => node.scrollTo({ top: added.length ? node.scrollHeight : 0, behavior: reduced ? "auto" : "smooth" }), 50);
+    return () => window.clearTimeout(id);
+  }, [added, reduced]);
 
   useEffect(() => {
     if (!inView) return;
@@ -44,19 +57,28 @@ export function AlertsSection() {
   }, [inView, reduced]);
 
   return (
-    <section className="alerts" aria-labelledby="alerts-heading">
-      <div className="alerts-copy">
-        <Reveal>
-          <h2 id="alerts-heading">Alerts where your team already works.</h2>
-        </Reveal>
-        <Reveal delay={STEP}>
-          <p className="section-line">Set the rules once. Every spike goes to the right channel.</p>
-        </Reveal>
-        <Reveal delay={STEP * 2}>
+    <section className={compact ? "feature feature-alerts" : "alerts"} aria-labelledby="alerts-heading">
+      <div className={compact ? "feature-copy" : "alerts-copy"}>
+        {compact ? (
+          <>
+            <h3 id="alerts-heading">Alerts where you work</h3>
+            <p>Every spike goes straight to Slack, Discord, Telegram or email.</p>
+          </>
+        ) : (
+          <>
+            <Reveal>
+              <h2 id="alerts-heading">Alerts where your team already works.</h2>
+            </Reveal>
+            <Reveal delay={STEP}>
+              <p className="section-line">Set the rules once. Every spike goes to the right channel.</p>
+            </Reveal>
+          </>
+        )}
+        <Reveal delay={compact ? 0 : STEP * 2}>
           <ul className="channels" aria-label="Supported channels">
             {CHANNELS.map((channel) => (
               <li key={channel} className="channel">
-                <ChannelIcon channel={channel} />
+                <ChannelIcon channel={channel} size={compact ? 16 : 20} />
                 <span>{channel}</span>
               </li>
             ))}
@@ -65,9 +87,10 @@ export function AlertsSection() {
       </div>
 
       <div className="alerts-rules" ref={ref}>
-        <Reveal delay={STEP * 3}>
+        <Reveal delay={compact ? STEP : STEP * 3}>
           <div className="rules">
             <p className="rules-title">ALERT RULES · Gulf Energy</p>
+            <div className="rules-scroll" ref={scroller}>
             <table className="rules-table">
               <thead>
                 <tr>
@@ -77,15 +100,18 @@ export function AlertsSection() {
                 </tr>
               </thead>
               <tbody>
-                {RULES.map((rule, index) => {
+                <AnimatePresence initial={false}>
+                {rules.map((rule, index) => {
                   const first = index === 0;
                   const state = first ? fire : "idle";
+                  const on = state === "firing" || (rule.id !== undefined && lit.includes(rule.id));
                   return (
                     <motion.tr
-                      key={rule.destination}
+                      key={rule.id ?? rule.destination}
                       className={`rule rule-${state}`}
-                      initial={false}
-                      animate={{ backgroundColor: state === "firing" ? "rgba(224, 160, 48, 0.08)" : "rgba(224, 160, 48, 0)" }}
+                      initial={reduced ? false : { opacity: 0 }}
+                      animate={{ opacity: 1, backgroundColor: on ? "rgba(224, 160, 48, 0.08)" : "rgba(224, 160, 48, 0)" }}
+                      exit={{ opacity: 0 }}
                       transition={{ duration: reduced ? 0 : 0.3 }}
                     >
                       <td data-label="When">
@@ -107,15 +133,17 @@ export function AlertsSection() {
                             transition={{ duration: reduced ? 0 : 0.3 }}
                             aria-hidden={fire === "idle"}
                           >
-                            fired · z 4.2 → #energy-desk
+                            fired · 4.2× usual → #energy-desk
                           </motion.span>
                         )}
                       </td>
                     </motion.tr>
                   );
                 })}
+                </AnimatePresence>
               </tbody>
             </table>
+            </div>
           </div>
         </Reveal>
         <p className="rules-note">Prefer chat? Message the bot in Slack, Discord or Telegram to create, edit or delete projects.</p>

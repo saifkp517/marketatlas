@@ -177,7 +177,7 @@ function rail() {
     out.push(S(k.cylinder(x, ROD_Y, 2.6, PLINTH_TOP + 6, 1.4, P, 20), { tone: "mid" }));
     out.push(S(k.cylinder(x, ROD_Y, 1.5, PLINTH_TOP + 7.4, BRIDGE_Z - PLINTH_TOP - 7.4, P, 16), { tone: "hi", crease: "none" }));
   }
-  // Story ruler: ticks every 5 stories, a major every 10, the z 3 threshold engraved edge to edge.
+  // Story ruler: ticks every 5 stories, a major every 10, the alert line engraved edge to edge.
   out.push(S(k.slabOf(RULER, PLINTH_TOP + 6, BRIDGE_Z - PLINTH_TOP - 6, P, 2), { tone: "mid", crease: "none" }));
   const face = RULER.y + RULER.d;
   const minor: string[] = [];

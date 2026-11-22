@@ -1,22 +1,21 @@
 import { useId, useState, useSyncExternalStore, type FormEvent } from "react";
+import { OnboardingModal } from "./OnboardingModal";
 
 type Status = "idle" | "invalid" | "submitting" | "joined" | "duplicate" | "error";
 
 const ENDPOINT = import.meta.env.VITE_WAITLIST_URL ?? "/api/waitlist";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const ROLES = ["Analyst", "Journalist", "Researcher", "Other"] as const;
-type Role = (typeof ROLES)[number];
-
-async function join(email: string, role: Role | null): Promise<"joined" | "duplicate"> {
+async function join(email: string): Promise<{ outcome: "joined" | "duplicate"; token: string | null }> {
   const response = await fetch(ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, role }),
+    body: JSON.stringify({ email }),
   });
-  if (response.status === 409) return "duplicate";
+  if (response.status === 409) return { outcome: "duplicate", token: null };
   if (!response.ok) throw new Error(`Waitlist request failed: ${response.status}`);
-  return "joined";
+  const data = await response.json().catch(() => null);
+  return { outcome: "joined", token: typeof data?.token === "string" ? data.token : null };
 }
 
 // Shared across every WaitlistForm on the page: signing up in one shows success in all.
@@ -38,7 +37,8 @@ export function WaitlistForm() {
   const id = useId();
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<Status>("idle");
-  const [role, setRole] = useState<Role | null>(null);
+  const [onboarding, setOnboarding] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
 
   const send = async () => {
     if (!EMAIL.test(email.trim())) {
@@ -47,9 +47,11 @@ export function WaitlistForm() {
     }
     setStatus("submitting");
     try {
-      const outcome = await join(email.trim(), role);
+      const { outcome, token } = await join(email.trim());
+      setToken(token);
       setStatus(outcome);
       setResult(outcome);
+      if (outcome === "joined") setOnboarding(true);
     } catch {
       setStatus("error");
     }
@@ -87,22 +89,6 @@ export function WaitlistForm() {
             {submitting ? "Joining…" : "Join the waitlist"}
           </button>
         </div>
-        <div className="roles" role="radiogroup" aria-labelledby={`${id}-roles`}>
-          <span className="roles-label" id={`${id}-roles`}>I'm a</span>
-          {ROLES.map((option) => (
-            <label key={option} className="chip">
-              <input
-                type="radio"
-                name={`${id}-role`}
-                value={option}
-                checked={role === option}
-                onChange={() => setRole(option)}
-                onClick={() => { if (role === option) setRole(null); }}
-              />
-              <span>{option}</span>
-            </label>
-          ))}
-        </div>
         <p className="join-message" id={`${id}-message`} role="alert">
           {status === "invalid" && "Enter a valid email address."}
           {status === "error" && (
@@ -118,6 +104,9 @@ export function WaitlistForm() {
         <p className="joined" role="status">
           {outcome === "duplicate" ? "You're already on the list." : "You're on the list. We'll email you when early access opens."}
         </p>
+      )}
+      {status === "joined" && (
+        <OnboardingModal email={email.trim()} token={token} open={onboarding} onClose={() => setOnboarding(false)} />
       )}
     </div>
   );

@@ -1,20 +1,23 @@
 import * as React from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useInView, useLoop, useStillness } from "../iso/live";
 import {
   ART, DRUM_R, DRUM_X, HEIGHT, HOLE_ROWS, HOLE_STEP, PAPER, PAPER_MATRIX, PEN_X, SCALE_TOP, SPEED, WIDTH,
   carriageAt, drumMarks, lampPath, windowText, zOfStories,
 } from "./geometry";
 import {
-  BASELINE, DAY_SECONDS, EVERY_DAYS, PEAK, SIGMA, SPIKE_DAYS, THRESHOLD, TOPIC, WINDOW_DAYS, Z_ALERT,
-  amberSpan, inkIsAmber, storiesAt, zOf, type Spike,
+  BASELINE, DAY_SECONDS, EVERY_DAYS, SPIKE_DAYS, THRESHOLD, WINDOW_DAYS,
+  amberSpan, articlesAt, phaseAt, storiesAt, type Phase, type Spike,
 } from "./model";
+import { SCENARIOS, labelOf, scenarioAt } from "./scenarios";
 import "./seismograph.css";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const fmt = (z: number) => {
-  const text = z.toFixed(1);
-  return text === "-0.0" ? "0.0" : text.replace("-", "−");
-};
+
+// After a tap during a spike, the needle settles this long (days) before the next one starts.
+const SETTLE_GAP = 0.4;
+// The alert card stays up this long, then the recorder is clear until the next spike.
+const CARD_MS = 8000;
 
 /** Printed grid that does not move: a story line every 5, a heavier one every 10. */
 const STATIC_GRID = (() => {
@@ -59,10 +62,23 @@ export function Seismograph() {
   const screen = React.useRef<SVGTextElement>(null);
   const readout = React.useRef<HTMLSpanElement>(null);
   const announce = React.useRef<HTMLSpanElement>(null);
+  const title = React.useRef<HTMLSpanElement>(null);
+  // Which scenario's alert card is up (index into SCENARIOS), or null.
+  const [card, setCard] = React.useState<number | null>(null);
+  const cardTimer = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => () => window.clearTimeout(cardTimer.current), []);
 
   const still = useStillness();
   const inView = useInView(stage);
-  const state = React.useRef({ day: 0, spikes: [{ start: FIRST_SPIKE - EVERY_DAYS }, { start: FIRST_SPIKE }] as Spike[], peak: -Infinity, alert: false });
+  // Random start on load; the spike already on the paper is the scenario before it.
+  const [first] = React.useState(() => Math.floor(Math.random() * SCENARIOS.length));
+  const state = React.useRef({
+    day: 0,
+    spikes: [{ start: FIRST_SPIKE - EVERY_DAYS, scenario: first - 1 }, { start: FIRST_SPIKE, scenario: first }] as Spike[],
+    alert: false,
+    label: first - 1, // scenario shown in the title: the latest spike that has started
+    cardFor: Number.NaN, // start day of the spike whose card was last shown
+  });
 
   const draw = React.useCallback(() => {
     const s = state.current;
@@ -119,20 +135,41 @@ export function Seismograph() {
       }
     });
 
-    // Readout: live z, which counts up while the pen climbs and holds its peak during the alert.
-    const alert = inkIsAmber(day, spikes);
-    const z = zOf(stories);
-    s.peak = alert ? Math.max(s.peak, z) : -Infinity;
-    const shownZ = alert ? s.peak : z;
-    const text = alert ? `ALERT · ${Math.round(BASELINE + shownZ * SIGMA)} stories · z ${fmt(shownZ)}` : `${Math.round(stories)} stories/day · z ${fmt(z)}`;
+    // Title: the scenario of the latest spike that has started. A new one starting clears the old card.
+    const started = spikes.filter((spike) => spike.start <= day);
+    const label = started.length ? started[started.length - 1].scenario : s.label;
+    if (label !== s.label) {
+      s.label = label;
+      if (title.current) title.current.textContent = labelOf(scenarioAt(label));
+      setCard(null);
+    }
+
+    // Readout and window: state label, and the live article count in this scenario's own scale.
+    const text: Phase = phaseAt(day, spikes);
     if (readout.current && readout.current.textContent !== text) readout.current.textContent = text;
-    const display = `z ${fmt(shownZ)}`;
+    const display = String(articlesAt(stories, s.label));
     if (screen.current && screen.current.textContent !== display) screen.current.textContent = display;
+
+    // Alert: the card slides in once a spike's ink crosses the line, and leaves after CARD_MS.
+    const amberNow = spikes.filter((spike) => {
+      const [a0, a1] = amberSpan(spike);
+      return day >= a0 && day < a1;
+    });
+    const alert = amberNow.length > 0;
     if (alert !== s.alert) {
       s.alert = alert;
       if (alert) svg.current?.closest(".sg")?.setAttribute("data-alert", "");
       else svg.current?.closest(".sg")?.removeAttribute("data-alert");
-      if (announce.current) announce.current.textContent = alert ? `Coverage alert: ${TOPIC.toLowerCase()} crossed z ${Z_ALERT}, peaking at ${PEAK} stories, z 4.2.` : "";
+    }
+    const latest = amberNow[amberNow.length - 1];
+    if (latest && latest.start !== s.cardFor) {
+      s.cardFor = latest.start;
+      const sc = scenarioAt(latest.scenario);
+      setCard(latest.scenario);
+      window.clearTimeout(cardTimer.current);
+      cardTimer.current = window.setTimeout(() => setCard(null), CARD_MS);
+      if (announce.current)
+        announce.current.textContent = `Alert: ${sc.place}, ${sc.topic}. Coverage spiking: ${sc.current} articles versus a usual ${sc.baseline}. Driving it: ${sc.clusters.map(([h]) => h).join("; ")}.`;
     }
   }, []);
 
@@ -140,10 +177,13 @@ export function Seismograph() {
     const s = state.current;
     let latest = s.spikes[s.spikes.length - 1];
     while (latest.start + EVERY_DAYS < s.day + 1) {
-      latest = { start: latest.start + EVERY_DAYS };
+      latest = { start: latest.start + EVERY_DAYS, scenario: latest.scenario + 1 };
       s.spikes.push(latest);
     }
-    s.spikes = s.spikes.filter((spike) => spike.start + SPIKE_DAYS > s.day - WINDOW_DAYS - 1);
+    // Drop spikes that have scrolled off the paper, but always keep the newest: with spikes spaced
+    // wider than the paper window, dropping it emptied the list and stopped the loop.
+    const newest = s.spikes[s.spikes.length - 1];
+    s.spikes = s.spikes.filter((spike) => spike === newest || spike.start + SPIKE_DAYS > s.day - WINDOW_DAYS - 1);
   }, []);
 
   useLoop((dt, calm) => {
@@ -159,28 +199,40 @@ export function Seismograph() {
     draw();
   }, [still, draw]);
 
-  /** Tap or press Enter: news breaks now. A spike starts unless one is already running. */
+  /**
+   * Tap or press Enter: play the next scenario. The open card fades at once; if a spike is still
+   * running, the next one waits for the needle to settle. A tap while one is already queued is ignored.
+   */
   const strike = React.useCallback(() => {
     const s = state.current;
-    const running = s.spikes.some((spike) => s.day - spike.start > -0.01 && s.day - spike.start < SPIKE_DAYS + 1);
-    if (running) return;
-    s.spikes = s.spikes.filter((spike) => spike.start <= s.day);
-    s.spikes.push({ start: s.day });
+    if (s.spikes.some((spike) => spike.start > s.day + 0.01 && spike.start - s.day < EVERY_DAYS - 1)) return;
+    setCard(null);
+    const past = s.spikes.filter((spike) => spike.start <= s.day);
+    const last = past[past.length - 1];
+    const running = last && s.day - last.start < SPIKE_DAYS;
+    const start = running && !still ? last.start + SPIKE_DAYS + SETTLE_GAP : s.day;
+    s.spikes = [...past, { start, scenario: (last?.scenario ?? s.label) + 1 }];
     if (still) {
-      s.day += 1.6;
+      // Reduced motion: jump straight to the next spike's peak.
+      s.spikes = s.spikes.filter((spike) => spike.start === start || spike.start + SPIKE_DAYS < start);
+      s.day = start + 1.6;
       draw();
     }
   }, [still, draw]);
+
+  const shown = card === null ? null : scenarioAt(card);
+  // The spike already on the paper at load is the one before `first`; the title starts there.
+  const initial = scenarioAt(first - 1);
 
   return (
     <figure className="sg iso">
       <div className="sg-card">
         <div className="sg-corners" aria-hidden="true">
           <span data-corner="fig">Fig. 1</span>
-          <span data-corner="title">Coverage seismograph</span>
-          <span data-corner="hint">{still ? "Tap to log a spike" : "Tap to break a story"}</span>
+          <span data-corner="title" ref={title}>{labelOf(initial)}</span>
+          <span data-corner="hint">Tap to trigger a spike</span>
           <span data-corner="readout" ref={readout}>
-            9 stories/day · z 0.0
+            Quiet
           </span>
         </div>
         <div
@@ -188,7 +240,7 @@ export function Seismograph() {
           className="sg-stage"
           role="button"
           tabIndex={0}
-          aria-label={`Coverage seismograph for ${TOPIC.toLowerCase()}. Press to simulate a burst of coverage.`}
+          aria-label="Coverage recorder. Press to trigger a coverage spike for the next example place and topic."
           onPointerDown={strike}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
@@ -202,7 +254,7 @@ export function Seismograph() {
             className="iso-svg"
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             role="img"
-            aria-label={`A chart recorder on a bench. Paper runs from a supply drum on the right to a take-up drum on the left, past a pen on a vertical rail. The pen traces stories per day about ${TOPIC.toLowerCase()} over a 30-day window: flat near ${BASELINE} a day, then a spike to ${PEAK} stories, z 4.2, above the z ${Z_ALERT} alert line, drawn in amber.`}
+            aria-label="A chart recorder on a bench. Paper runs from a supply drum on the right to a take-up drum on the left, past a pen on a vertical rail. The pen traces daily coverage of a place and topic: flat near its usual level, then a jump well above the alert line, drawn in amber."
             focusable="false"
           >
             <g dangerouslySetInnerHTML={{ __html: ART.back }} />
@@ -230,15 +282,49 @@ export function Seismograph() {
             <g dangerouslySetInnerHTML={{ __html: ART.box }} />
             <path className="sg-lamp" d={lampPath} />
             <text ref={screen} className="sg-screen" transform={windowText} fontSize={8.5} textAnchor="middle">
-              z 0.0
+              {initial.baseline}
             </text>
             <g dangerouslySetInnerHTML={{ __html: ART.cable }} />
           </svg>
         </div>
+        <AnimatePresence>
+          {shown && (
+            <motion.div
+              key={card}
+              className="sg-alert"
+              aria-hidden="true"
+              initial={still ? { opacity: 0 } : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={still ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              transition={{ duration: still ? 0.15 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="sg-alert-head">
+                <span className="sg-alert-tag">Alert · {shown.place} · {shown.topic}</span>
+                <span className="sg-alert-time">{shown.time}</span>
+              </div>
+              <p className="sg-alert-title">
+                Coverage spiking: {shown.current} articles vs. a usual {shown.baseline}
+              </p>
+              <p className="sg-alert-label">What's driving it</p>
+              <ol className="sg-alert-list">
+                {shown.clusters.map(([headline, outlets, tag]) => (
+                  <li key={headline}>
+                    <span className="sg-alert-headline">{headline}</span>
+                    <span className="sg-alert-meta"> · {outlets} outlets · <span data-tag={tag}>{tag}</span></span>
+                  </li>
+                ))}
+              </ol>
+              <div className="sg-alert-actions">
+                <span className="sg-btn sg-btn-primary">Open report</span>
+                <span className="sg-btn">Follow a story</span>
+                <span className="sg-btn sg-btn-quiet">Not useful</span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <figcaption className="sg-caption">
-        Stories per day about the Strait of Hormuz and energy, over a 30-day window. The baseline is {BASELINE} a day (σ {SIGMA}); an alert fires at z {Z_ALERT} with at least 5 stories. A
-        day of {PEAK} stories is z 4.2.
+        When coverage of a place and topic jumps well above normal, you get an alert with the stories behind the spike, each linked to its sources. Updated every 15 minutes from GDELT. Summaries come from headlines only.
       </figcaption>
       <span ref={announce} className="sg-sr" aria-live="polite" />
     </figure>

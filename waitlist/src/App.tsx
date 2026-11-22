@@ -1,9 +1,7 @@
 import { Seismograph } from "./seismograph/Seismograph";
 import { WaitlistForm } from "./WaitlistForm";
-import { AgentSection } from "./AgentSection";
-import { AlertsSection } from "./AlertsSection";
-import { TeamsSection } from "./TeamsSection";
-import { CtaSection } from "./CtaSection";
+import { FeaturesSection } from "./FeaturesSection";
+import { ClosingSection } from "./ClosingSection";
 import { useSmoothScroll } from "./useSmoothScroll";
 
 export function App() {
@@ -23,22 +21,23 @@ export function App() {
         <section className="copy" id="waitlist">
           <p className="eyebrow">Built on GDELT · Free during beta</p>
           <h1>
-            <span className="h1-line">Watch the world's news,</span>
+            <span className="h1-line">See which stories</span>
             <br />
-            <span className="h1-line h1-muted">by place and theme.</span>
+            <span className="h1-line h1-muted">are building on your beat.</span>
           </h1>
-          <p className="lede">Pick a region and a theme, or ask the agent where to look. Get alerted the moment coverage spikes, in Slack, Discord, Telegram or email.</p>
+          <p className="lede">MarketAtlas groups thousands of articles into distinct stories, so one wire report syndicated 40 times counts once. Each is ranked by how fast it's spreading, how fresh it is, and how many outlets are on it.
+            <span className="lede-punch">Three stories that matter, not 200 links.</span>
+          </p>
           <WaitlistForm />
+          <p className="form-note">Free during beta. Your watchlists and alert history are yours. Export them anytime. If MarketAtlas ever shuts down, you'll get 30 days' notice.</p>
         </section>
         <section className="figure">
           <Seismograph />
         </section>
       </main>
       </div>
-      <AgentSection />
-      <AlertsSection />
-      <TeamsSection />
-      <CtaSection />
+      <FeaturesSection />
+      <ClosingSection />
       <footer className="footer">
         <span>© 2026 MarketAtlas</span>
         <span>Built on GDELT</span>

@@ -333,3 +333,35 @@ export const notification = pgTable(
   },
   (table) => [index('notification_user_created_idx').on(table.userId, table.createdAt)],
 );
+
+// ---------- Waitlist (public landing page) ----------
+// One row per email. Onboarding answers are optional and filled in step by step after signup.
+export const waitlistRole = pgEnum('waitlist_role', [
+  'analyst',
+  'journalist',
+  'researcher',
+  'other',
+]);
+
+export const waitlistSignup = pgTable('waitlist_signup', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull().unique(), // stored lowercased
+  // SHA-256 of the token handed back on signup; the page needs it to save onboarding answers.
+  tokenHash: text('token_hash').notNull(),
+  name: text('name'),
+  role: waitlistRole('role'),
+  roleOther: text('role_other'),
+  // News areas they follow (see WAITLIST_INTERESTS in the waitlist controller).
+  interests: text('interests').array(),
+  // Free text: what they'd want from the product.
+  note: text('note'),
+  // Set when the welcome email is claimed for sending; never sent twice.
+  welcomeSentAt: timestamp('welcome_sent_at', { withTimezone: true }),
+  unsubscribedAt: timestamp('unsubscribed_at', { withTimezone: true }),
+  // 1 joined, 2 role, 3 name, 4 interests (done).
+  onboardingStepReached: integer('onboarding_step_reached')
+    .default(1)
+    .notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});

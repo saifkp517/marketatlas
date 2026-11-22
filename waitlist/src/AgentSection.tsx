@@ -1,180 +1,215 @@
-import { useEffect, useRef, useState } from "react";
-import { motion, useInView, useReducedMotion } from "framer-motion";
-import { Reveal, REVEAL_DURATION } from "./Reveal";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
+import type { Rule } from "./AlertsSection";
+import { ChannelIcon, type Channel } from "./ChannelIcon";
 
-type Line = { speaker: "You" | "Agent"; text: string };
+const On = ({ channel, children }: { channel: Channel; children: ReactNode }) => (
+  <span className="ac-on"><ChannelIcon channel={channel} size={12} />{children}</span>
+);
 
-const LINES: Line[] = [
-  { speaker: "You", text: "I'm covering Middle East energy." },
-  { speaker: "Agent", text: "Watch the Strait of Hormuz and the Red Sea. I'll filter for shipping disruptions and oil-price events, and skip routine diplomatic visits. I'd suggest an alert to #energy-desk on Slack when coverage spikes above 3σ." },
-  { speaker: "Agent", text: "✓ Approved. \"Gulf Energy\" is live and watching." },
+type Step =
+  | { who: "you"; text: ReactNode }
+  | { who: "agent"; text: ReactNode; rules?: Rule[]; changed?: string[] };
+
+type Script = { label: string; steps: Step[] };
+
+const OVERNIGHT: Rule = { id: "overnight", threshold: "11pm–7am", scope: "Same topics", channel: "Slack", destination: "#overnight" };
+
+const SCRIPTS: Script[] = [
+  {
+    label: "You know what to watch",
+    steps: [
+      { who: "you", text: "I cover energy and shipping. Alert me on Hormuz, Red Sea and Suez. Malacca can wait for a 7am digest. Send to #energy-desk on Slack, and #overnight from 11pm to 7am." },
+      {
+        who: "agent",
+        text: <>Done. Alerts go to <On channel="Slack">#energy-desk</On>, and <On channel="Slack">#overnight</On> from 11pm to 7am. Heads-up: I read GDELT, which updates every 15 minutes, and my summaries come from headlines. Every alert links to its sources.</>,
+        rules: [
+          { id: "a-alerts", threshold: "Any spike", scope: "Hormuz, Red Sea, Suez", channel: "Slack", destination: "#energy-desk" },
+          { id: "a-digest", threshold: "Digest 7:00", scope: "Malacca", channel: "Slack", destination: "#energy-desk" },
+          OVERNIGHT,
+        ],
+        changed: ["a-alerts", "a-digest", "overnight"],
+      },
+      { who: "you", text: "Actually, alert me on Malacca too." },
+      {
+        who: "agent",
+        text: <>Done. All four are live on <On channel="Slack">#energy-desk</On>, same overnight hours.</>,
+        rules: [
+          { id: "a-alerts", threshold: "Any spike", scope: "Hormuz, Red Sea, Suez, Malacca", channel: "Slack", destination: "#energy-desk" },
+          OVERNIGHT,
+        ],
+        changed: ["a-alerts"],
+      },
+    ],
+  },
+  {
+    label: "You're not sure where to start",
+    steps: [
+      { who: "you", text: "I just joined the energy desk. Not sure what to keep an eye on." },
+      {
+        who: "agent",
+        text: (
+          <>
+            Here's what spiked in energy coverage over the past week:
+            <ol className="ac-list">
+              <li>Red Sea shipping: 140 articles, mostly rewrites of 3 wire reports</li>
+              <li>Strait of Hormuz: 64 articles, still growing</li>
+              <li>Qatar LNG: 9 articles, small but steady</li>
+            </ol>
+            Want updates on any of these?
+          </>
+        ),
+      },
+      { who: "you", text: "2 and 3. Nothing too noisy." },
+      {
+        who: "agent",
+        text: (
+          <>
+            I'll put both in a 7am digest. Where should it go?
+            <span className="ac-apps">
+              {(["Slack", "Discord", "Telegram", "Email"] as Channel[]).map((c) => (
+                <span key={c} className="ac-app"><ChannelIcon channel={c} size={13} />{c}</span>
+              ))}
+            </span>
+          </>
+        ),
+      },
+      { who: "you", text: "Discord, #energy-desk." },
+      {
+        who: "agent",
+        text: <>Done. Your digest goes to <On channel="Discord">#energy-desk</On> at 7:00. Change it anytime. Heads-up: I only see what gets covered in the news, so a quiet topic isn't always a quiet story.</>,
+        rules: [{ id: "b-digest", threshold: "Digest 7:00", scope: "Strait of Hormuz, Qatar LNG", channel: "Discord", destination: "#energy-desk" }],
+        changed: ["b-digest"],
+      },
+    ],
+  },
 ];
 
-const PROPOSAL = [
-  ["Zones", "Strait of Hormuz, Red Sea"],
-  ["Themes", "Energy, Shipping"],
-  ["Alert", "above 3σ → #energy-desk (Slack)"],
-] as const;
+const GAP = 700;
+const TYPING = 650;
+const HIGHLIGHT = 1400;
+const HOLD = 3500;
+const FADE = 400;
 
-// Seconds from start. Agent lines show "typing…" for TYPING s before revealing.
-const STARTS = [0.3, 1.0, 5.0];
-const TYPING = 0.8;
-const REVEAL = 0.45;
-const BLOCK_IN = 2.6;
-const PRESS = 3.8;
-const APPROVED = PRESS + 0.3;
-const DONE = STARTS[2] + TYPING + REVEAL + 0.4;
+type Props = { compact?: boolean; onRules?: (rules: Rule[], lit: string[]) => void };
 
-// The transcript waits for the heading and intro line to finish revealing.
-const LINE_DELAY = 0.08;
-const LEAD_IN = LINE_DELAY + REVEAL_DURATION;
-
-type Phase = "hidden" | "typing" | "shown";
-type Approval = "hidden" | "pending" | "pressed" | "approved";
-
-export function AgentSection() {
+export function AgentSection({ compact = false, onRules }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, amount: 0.4 });
-  const reduced = useReducedMotion();
-  const [phases, setPhases] = useState<Phase[]>(() => LINES.map(() => "hidden"));
-  const [approval, setApproval] = useState<Approval>("hidden");
-  const [finished, setFinished] = useState(false);
-  const [run, setRun] = useState(0);
+  const inView = useInView(ref, { amount: 0.35 });
+  const reduced = useReducedMotion() ?? false;
+  const [script, setScript] = useState(0);
+  const [shown, setShown] = useState(0);
+  const [typing, setTyping] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const push = useRef(onRules);
+  push.current = onRules;
 
   useEffect(() => {
-    if (!inView) return;
+    const emit = (rules: Rule[], lit: string[]) => push.current?.(rules, lit);
     if (reduced) {
-      setPhases(LINES.map(() => "shown"));
-      setApproval("approved");
-      setFinished(true);
+      const steps = SCRIPTS[0].steps;
+      setScript(0);
+      setShown(steps.length);
+      setTyping(false);
+      setLeaving(false);
+      const last = [...steps].reverse().find((s) => s.who === "agent" && s.rules);
+      emit(last && last.who === "agent" ? last.rules ?? [] : [], []);
       return;
     }
-    setPhases(LINES.map(() => "hidden"));
-    setApproval("hidden");
-    setFinished(false);
+    if (!inView) return;
+
     const timers: number[] = [];
-    const lead = run === 0 ? LEAD_IN : 0;
-    const at = (seconds: number, fn: () => void) => timers.push(window.setTimeout(fn, (lead + seconds) * 1000));
-    const set = (index: number, phase: Phase) =>
-      setPhases((current) => current.map((value, i) => (i === index ? phase : value)));
-    LINES.forEach((line, index) => {
-      if (line.speaker === "Agent") {
-        at(STARTS[index], () => set(index, "typing"));
-        at(STARTS[index] + TYPING, () => set(index, "shown"));
-      } else {
-        at(STARTS[index], () => set(index, "shown"));
-      }
-    });
-    at(BLOCK_IN, () => setApproval("pending"));
-    at(PRESS, () => setApproval("pressed"));
-    at(APPROVED, () => setApproval("approved"));
-    at(DONE, () => setFinished(true));
+    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    const play = (index: number) => {
+      const { steps } = SCRIPTS[index];
+      setScript(index);
+      setShown(0);
+      setTyping(false);
+      setLeaving(false);
+      emit([], []);
+      let t = 300;
+      steps.forEach((step, i) => {
+        if (step.who === "agent") {
+          at(t, () => setTyping(true));
+          t += TYPING;
+        }
+        at(t, () => {
+          setTyping(false);
+          setShown(i + 1);
+        });
+        if (step.who === "agent" && step.rules) {
+          const { rules, changed = [] } = step;
+          at(t + 250, () => emit(rules, changed));
+          at(t + 250 + HIGHLIGHT, () => emit(rules, []));
+        }
+        t += GAP;
+      });
+      t += HOLD;
+      at(t, () => setLeaving(true));
+      at(t + FADE, () => play((index + 1) % SCRIPTS.length));
+    };
+    play(script);
     return () => timers.forEach(window.clearTimeout);
-  }, [inView, reduced, run]);
+    // Restart from the current script whenever the section re-enters view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inView, reduced]);
+
+  // Keep the newest message in view so nobody has to scroll to follow along.
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    if (shown === 0) node.scrollTop = 0;
+    else node.scrollTo({ top: node.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  }, [shown, typing, script, reduced]);
+
+  const { label, steps } = SCRIPTS[script];
+  const enter = reduced ? false : { opacity: 0, y: 6 };
 
   return (
-    <section className="agent" aria-labelledby="agent-heading">
-      <div className="agent-copy">
-        <Reveal>
-          <h2 id="agent-heading">Not sure where to look? Ask the agent.</h2>
-        </Reveal>
-        <Reveal delay={LINE_DELAY}>
-          <p className="section-line">It turns your question into a project: the right places, the right themes, watched for as long as you need, and reported whenever you ask.</p>
-        </Reveal>
+    <section className={compact ? "feature feature-agent" : "agent"} aria-labelledby="agent-heading">
+      <div className="feature-copy">
+        <h3 id="agent-heading">Meet the MarketAtlas agent</h3>
+        <p>Tell it what you cover, or ask where to start. It sets up your alerts as you talk.</p>
       </div>
-      <div className="transcript" ref={ref} role="region" aria-label="Example conversation with the agent: it proposes a project called Gulf Energy, watching the Strait of Hormuz and the Red Sea for energy and shipping news, alerting above 3σ to #energy-desk on Slack, and the user approves it.">
-        <ol className="transcript-lines">
-          {LINES.flatMap((line, index) => {
-            const phase = phases[index];
-            const agent = line.speaker === "Agent";
-            const item = (
-              <li key={`${run}-${index}`} className={agent ? "t-line t-agent" : "t-line t-you"}>
-                <span className="t-speaker">{line.speaker}</span>
-                <span className="t-body">
-                  {agent ? (
-                    <motion.span
-                      className="t-text"
-                      initial={false}
-                      animate={phase === "shown" ? { opacity: 1, clipPath: "inset(0 0% 0 0)" } : { opacity: 0, clipPath: "inset(0 100% 0 0)" }}
-                      transition={reduced ? { duration: 0 } : { duration: REVEAL, ease: "easeOut" }}
-                    >
-                      {line.text}
-                    </motion.span>
-                  ) : (
-                    <motion.span
-                      className="t-text"
-                      initial={false}
-                      animate={phase === "shown" ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
-                      transition={reduced ? { duration: 0 } : { duration: 0.4, ease: "easeOut" }}
-                    >
-                      {line.text}
-                    </motion.span>
-                  )}
-                  {agent && phase === "typing" && <span className="t-typing" aria-hidden="true">typing…</span>}
-                </span>
-              </li>
-            );
-            if (index !== 1) return [item];
-            return [item, (
-              <li key={`${run}-approval`} className="t-line t-approval">
-                <span className="t-speaker" />
-                <motion.div
-                  className="proposal"
-                  initial={false}
-                  animate={approval === "hidden" ? { opacity: 0, y: 6 } : { opacity: 1, y: 0 }}
-                  transition={reduced ? { duration: 0 } : { duration: 0.4, ease: "easeOut" }}
-                >
-                  <p className="proposal-title">PROPOSED PROJECT · Gulf Energy</p>
-                  <dl className="proposal-fields">
-                    {PROPOSAL.map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <div className="proposal-actions" aria-hidden="true">
-                    <span className="proposal-slot">
-                      <motion.button
-                        type="button"
-                        tabIndex={-1}
-                        className={approval === "pressed" ? "btn-sm btn-primary is-pressed" : "btn-sm btn-primary"}
-                        animate={{ opacity: approval === "approved" ? 0 : 1 }}
-                        transition={reduced ? { duration: 0 } : { duration: 0.25 }}
-                      >
-                        Approve
-                      </motion.button>
-                      <motion.span
-                        className="proposal-approved"
-                        animate={{ opacity: approval === "approved" ? 1 : 0 }}
-                        transition={reduced ? { duration: 0 } : { duration: 0.25 }}
-                      >
-                        ✓ Approved
-                      </motion.span>
-                    </span>
-                    <motion.button
-                      type="button"
-                      tabIndex={-1}
-                      className="btn-sm btn-secondary"
-                      animate={{ opacity: approval === "approved" ? 0 : 1 }}
-                      transition={reduced ? { duration: 0 } : { duration: 0.25 }}
-                    >
-                      Edit
-                    </motion.button>
-                  </div>
-                </motion.div>
-              </li>
-            )];
-          })}
-        </ol>
-        <button
-          type="button"
-          className="replay"
-          onClick={() => setRun((value) => value + 1)}
-          style={{ visibility: finished && !reduced ? "visible" : "hidden" }}
+      <div className="transcript" ref={ref}>
+        <p className="sr">
+          Example conversations. In the first, a user asks for alerts on Hormuz, Red Sea and Suez with Malacca in a 7am digest, then moves Malacca to alerts. In the second, a new energy desk member asks what to follow, MarketAtlas lists three topics that spiked in coverage, and the user picks Strait of Hormuz and Qatar LNG for a 7am digest on Discord.
+        </p>
+        <div className="ac-scroll" ref={scroller}>
+        <motion.div
+          aria-hidden="true"
+          animate={{ opacity: leaving ? 0 : 1 }}
+          transition={{ duration: reduced ? 0 : FADE / 1000 }}
         >
-          ↻ Replay
-        </button>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.p key={label} className="ac-label" initial={enter} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+              {label}
+            </motion.p>
+          </AnimatePresence>
+          <ol className="ac-chat">
+            {steps.slice(0, shown).map((step, i) => (
+              <motion.li
+                key={`${script}-${i}`}
+                className={step.who === "you" ? "ac-msg ac-you" : "ac-msg ac-agent"}
+                initial={enter}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, ease: "easeOut" }}
+              >
+                <span className="ac-who">{step.who === "you" ? "You" : "MarketAtlas"}</span>
+                <div className="ac-text">{step.text}</div>
+              </motion.li>
+            ))}
+            {typing && (
+              <li className="ac-msg ac-agent">
+                <span className="ac-who">MarketAtlas</span>
+                <span className="ac-typing"><i /><i /><i /></span>
+              </li>
+            )}
+          </ol>
+        </motion.div>
+        </div>
+        <p className="ac-foot">Example conversations. Numbers are illustrative.</p>
       </div>
     </section>
   );

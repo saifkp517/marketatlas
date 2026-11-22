@@ -71,3 +71,42 @@
 @media (prefers-reduced-motion: reduce) {
   .sg * { transition: none !important; }
 }
+
+/* The payoff of a spike: a coverage alert sliding up over the bench, with the stories behind it. */
+.sg-alert {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  display: grid;
+  gap: 6px;
+  width: min(420px, calc(100% - 28px));
+  padding: 12px 14px 12px;
+  border: 1px solid #3a3d44;
+  border-left: 2px solid var(--amber);
+  border-radius: 10px;
+  background: rgba(13, 15, 18, .96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.sg-alert p { margin: 0; }
+.sg-alert-head { display: flex; justify-content: space-between; gap: 12px; }
+.sg-alert-tag { color: var(--amber); font-family: var(--anatomy-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
+.sg-alert-time { color: #6b6e74; font-family: var(--anatomy-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.sg-alert-title { color: #e8e5de; font-size: 14.5px; line-height: 1.3; }
+.sg-alert-label { margin-top: 4px !important; color: #6b6e74; font-family: var(--anatomy-mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.sg-alert-list { display: grid; gap: 3px; margin: 0; padding-left: 18px; color: #6b6e74; font-size: 12.5px; line-height: 1.4; }
+.sg-alert-list li::marker { font-family: var(--anatomy-mono); font-size: 11px; }
+.sg-alert-headline { color: #d8d5ce; }
+.sg-alert-meta { color: #8f8c87; font-family: var(--anatomy-mono); font-size: 11px; }
+.sg-alert-meta [data-tag="growing fast"] { color: var(--amber); }
+.sg-alert-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sg-btn { padding: 4px 10px; border: 1px solid #2a2d33; border-radius: 7px; color: #b9b6b0; font-size: 12px; line-height: 1.4; white-space: nowrap; }
+.sg-btn-primary { border-color: #f4f1ea; background: #f4f1ea; color: #0b0d10; font-weight: 500; }
+.sg-btn-quiet { border-color: transparent; color: #6b6e74; }
+@media (max-width: 560px) {
+  .sg-alert { bottom: 40px; padding: 10px 12px; gap: 5px; }
+  .sg-alert-title { font-size: 13.5px; }
+  .sg-alert-list { font-size: 12px; }
+  .sg-btn-quiet { display: none; }
+}

@@ -40,14 +40,20 @@ console.log(`[mail] provider=${provider.name}`);
 const reserved = /@(example\.(com|org|net)|[^@]+\.(test|invalid|localhost))$/i;
 
 // Never throws: a failed email is logged, not surfaced to the request that triggered it.
-export async function sendMail(mail: Mail) {
-  if (reserved.test(mail.to)) return consoleProvider.send({ ...mail, from });
+// Resolves true when the provider accepted it, false when it failed.
+export async function sendMail(mail: Mail): Promise<boolean> {
+  if (reserved.test(mail.to)) {
+    await consoleProvider.send({ ...mail, from });
+    return true;
+  }
   try {
     await provider.send({ ...mail, from });
+    return true;
   } catch (err) {
     console.error(
       `[mail] ${provider.name} failed to=${mail.to}:`,
       err instanceof Error ? err.message : err,
     );
+    return false;
   }
 }

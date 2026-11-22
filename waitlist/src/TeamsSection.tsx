@@ -44,7 +44,10 @@ function AlertMark() {
   );
 }
 
-export function TeamsSection() {
+type Props = { compact?: boolean };
+
+export function TeamsSection({ compact = false }: Props) {
+  const entries = compact ? ENTRIES.slice(0, 3) : ENTRIES;
   const reduced = useReducedMotion();
 
   const list: Variants = {
@@ -57,15 +60,22 @@ export function TeamsSection() {
   };
 
   return (
-    <section className="teams" aria-labelledby="teams-heading">
-      <div className="teams-copy">
-        <Reveal>
-          <h2 id="teams-heading">Built for the whole desk.</h2>
-        </Reveal>
-        <Reveal delay={STEP}>
-          <p className="section-line">Shared workspaces. Invite your team, and see who generated which report and which alerts fired.</p>
-        </Reveal>
-      </div>
+    <section className={compact ? "feature feature-teams" : "teams"} aria-labelledby="teams-heading">
+      {compact ? (
+        <div className="feature-copy">
+          <h3 id="teams-heading">Built for the whole desk</h3>
+          <p>Shared workspaces. See who ran which report and which alerts fired.</p>
+        </div>
+      ) : (
+        <div className="teams-copy">
+          <Reveal>
+            <h2 id="teams-heading">Built for the whole desk.</h2>
+          </Reveal>
+          <Reveal delay={STEP}>
+            <p className="section-line">Shared workspaces. Invite your team, and see who generated which report and which alerts fired.</p>
+          </Reveal>
+        </div>
+      )}
 
       <div className="activity">
         <div className="activity-head">
@@ -85,7 +95,7 @@ export function TeamsSection() {
           whileInView={reduced ? undefined : "shown"}
           viewport={{ once: true, amount: 0.2 }}
         >
-          {ENTRIES.map((entry, index) => (
+          {entries.map((entry, index) => (
             <motion.li
               key={index}
               className={entry.who === "alert" ? "activity-row activity-alert" : "activity-row"}

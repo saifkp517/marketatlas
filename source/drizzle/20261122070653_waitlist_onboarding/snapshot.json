@@ -1,0 +1,171 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0e347a5a-7ec5-4338-9830-15cb893d88b5",
+  "prevIds": [
+    "b2ea1906-2b78-4a8c-8e81-368281e1a650"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "waitlist_signup",
+        "interests"
+      ],
+      "writes": [
+        "s|col|public.waitlist_signup.interests",
+        "n|col|public.waitlist_signup.interests",
+        "e|col|public.waitlist_signup.interests"
+      ],
+      "reads": [
+        "n|tbl|public.waitlist_signup",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "waitlist_signup",
+        "note"
+      ],
+      "writes": [
+        "s|col|public.waitlist_signup.note",
+        "n|col|public.waitlist_signup.note",
+        "e|col|public.waitlist_signup.note"
+      ],
+      "reads": [
+        "n|tbl|public.waitlist_signup",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "waitlist_signup",
+        "welcome_sent_at"
+      ],
+      "writes": [
+        "s|col|public.waitlist_signup.welcome_sent_at",
+        "n|col|public.waitlist_signup.welcome_sent_at",
+        "e|col|public.waitlist_signup.welcome_sent_at"
+      ],
+      "reads": [
+        "n|tbl|public.waitlist_signup",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "waitlist_signup",
+        "unsubscribed_at"
+      ],
+      "writes": [
+        "s|col|public.waitlist_signup.unsubscribed_at",
+        "n|col|public.waitlist_signup.unsubscribed_at",
+        "e|col|public.waitlist_signup.unsubscribed_at"
+      ],
+      "reads": [
+        "n|tbl|public.waitlist_signup",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "waitlist_signup",
+        "focus_topic"
+      ],
+      "writes": [
+        "s|col|public.waitlist_signup.focus_topic",
+        "n|col|public.waitlist_signup.focus_topic",
+        "e|col|public.waitlist_signup.focus_topic"
+      ],
+      "reads": [
+        "n|tbl|public.waitlist_signup",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "waitlist_signup",
+        "name": "interests",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "waitlist_signup",
+        "name": "note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "waitlist_signup",
+        "name": "welcome_sent_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "waitlist_signup",
+        "name": "unsubscribed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"waitlist_signup\",\"focus_topic\"]"
+    }
+  ]
+}
