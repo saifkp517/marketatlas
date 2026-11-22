@@ -13,7 +13,16 @@ export function FeaturesSection() {
   }, []);
 
   return (
-    <div className="features" role="region" aria-label="What you get">
+    <div className="features" role="region" aria-labelledby="features-heading">
+      <Reveal className="section-head">
+        <p className="eyebrow">What you get</p>
+        <h2 id="features-heading">
+          <span className="h1-line">Set it up by talking.</span>
+          <br />
+          <span className="h1-line h1-muted">Get alerts where you work.</span>
+        </h2>
+        <p className="lede">Tell the agent what you cover and it writes the alert rules for you. Spikes go straight to Slack, Discord, Telegram or email.</p>
+      </Reveal>
       <Reveal className="feature-slot">
         <AgentSection compact onRules={onRules} />
       </Reveal>

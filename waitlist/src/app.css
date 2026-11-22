@@ -303,3 +303,56 @@ h2 { margin: 0; font-size: clamp(28px, 2.6vw, 38px); font-weight: 400; line-heig
 
 .cta .form-note { margin-top: 10px; text-align: center; }
 .cta .form-note a { color: #a7a49e; }
+
+/* ── One system ────────────────────────────────────────────────
+   Three sizes (small / body / heading), three greys (fg / soft / dim).
+   Mono only for small uppercase tags. Overrides everything above. */
+:root {
+  --fg: #e8e5de; --soft: #9d9a94; --dim: #6b6e74;
+  --t-small: 13px; --t-body: 16px; --t-head: clamp(32px, 3.2vw, 46px);
+  --line: #2a2d33; --card: #0b0d10;
+}
+body { color: var(--fg); font-size: var(--t-body); }
+h1, h2 { font-size: var(--t-head); font-weight: 400; line-height: 1.08; letter-spacing: -.035em; }
+.h1-muted, .muted { color: var(--soft); }
+.eyebrow, .tag, .cta-eyebrow, .ac-who, .rules-title, .rules-table th, .activity-title,
+.sg-corners [data-corner="fig"], .sg-corners [data-corner="hint"], .sg-alert-tag, .sg-alert-label, .ob-steps {
+  margin: 0; color: var(--dim); font-family: var(--anatomy-mono); font-size: 11px; font-weight: 400;
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.eyebrow { margin-bottom: 20px; }
+.tag { margin-bottom: 10px; }
+.lede, .section-line, .cta-line, .feature-copy p, .ac-label, .ob-question, .ob-done-line { color: var(--soft); font-size: var(--t-body); line-height: 1.6; }
+.lede { margin: 24px 0 30px; }
+.lede-punch, .feature-copy h3, .ac-you .ac-text, .proposal-fields dd, .rules-table, .rules-table td, .activity-row, .activity-event { color: var(--fg); font-size: var(--t-body); }
+.feature-copy h3 { font-size: var(--t-body); font-weight: 500; letter-spacing: 0; }
+.form-note, .rules-note, .ac-foot, .sg-caption, .footer, .channel, .feature .channel, .roles-label, .chip span,
+.activity-time, .fired, .mono, .replay, .proposal-approved, .avatar-more, .sg-alert-time, .sg-alert-meta, .sg-alert-list, .ac-app, .link, .ob-optional {
+  font-family: inherit; font-size: var(--t-small); letter-spacing: 0; text-transform: none;
+}
+.form-note, .rules-note, .ac-foot, .sg-caption, .footer, .activity-time, .sg-alert-time, .sg-alert-list, .roles-label { color: var(--dim); }
+.sg-alert-meta, .ac-app, .chip span { color: var(--soft); }
+.sg-alert-title, .sg-alert-headline { color: var(--fg); font-size: var(--t-small); }
+.sg-alert-title { font-size: var(--t-body); }
+/* The bot speaks in the normal font, like a chat. */
+.ac-agent .ac-text, .t-agent .t-text, .t-typing { color: var(--soft); font-family: inherit; font-size: var(--t-body); line-height: 1.55; }
+.ac-you .ac-text { line-height: 1.55; }
+
+/* Section opening: tag, two-tone headline, description. */
+.section-head { grid-column: 1 / -1; max-width: 640px; padding: 48px 0 24px; }
+.section-head .lede { margin-bottom: 0; }
+.cta .lede { margin: 24px auto 32px; max-width: 32em; }
+
+/* Fig. 1, 2, 3: one card frame. */
+.feature, .sg-card { padding: 24px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.sg-card { padding: 56px 22px 52px; }
+.sg-corners { inset: 24px 22px; }
+.sg-corners [data-corner="title"], .sg-corners [data-corner="readout"] { color: var(--soft); font-family: inherit; font-size: var(--t-small); letter-spacing: 0; }
+.sg[data-alert] [data-corner="readout"] { color: var(--amber); }
+.sg-caption { margin-top: 12px; }
+
+/* Alerts card: three rows, nothing overflows. */
+.feature-alerts .rules-table { table-layout: fixed; }
+.feature-alerts .rules-table td { overflow-wrap: anywhere; }
+.feature-alerts .fired { white-space: normal; }
+@media (max-width: 960px) { .section-head { padding-top: 32px; } }

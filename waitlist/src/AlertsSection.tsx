@@ -26,8 +26,8 @@ type Fire = "idle" | "firing" | "settled";
 type Props = { compact?: boolean; added?: Rule[]; lit?: string[] };
 
 export function AlertsSection({ compact = false, added = [], lit = [] }: Props) {
-  const base = compact ? RULES.slice(0, 3) : RULES;
-  const rules = [...base, ...added];
+  // Compact card: three rows max so the table fits its card. Agent-added rules replace the tail.
+  const rules = compact ? [RULES[0], ...added, ...RULES.slice(1)].slice(0, 3) : [...RULES, ...added];
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.7 });
   const reduced = useReducedMotion();
@@ -61,6 +61,7 @@ export function AlertsSection({ compact = false, added = [], lit = [] }: Props) 
       <div className={compact ? "feature-copy" : "alerts-copy"}>
         {compact ? (
           <>
+            <p className="tag">Fig. 3 · Alerts</p>
             <h3 id="alerts-heading">Alerts where you work</h3>
             <p>Every spike goes straight to Slack, Discord, Telegram or email.</p>
           </>
@@ -89,7 +90,7 @@ export function AlertsSection({ compact = false, added = [], lit = [] }: Props) 
       <div className="alerts-rules" ref={ref}>
         <Reveal delay={compact ? STEP : STEP * 3}>
           <div className="rules">
-            <p className="rules-title">ALERT RULES · Gulf Energy</p>
+            <p className="rules-title">Alert rules · Gulf Energy</p>
             <div className="rules-scroll" ref={scroller}>
             <table className="rules-table">
               <thead>

@@ -40,6 +40,16 @@ const SCRIPTS: Script[] = [
         ],
         changed: ["a-alerts"],
       },
+      { who: "you", text: "And email me a weekly summary on Fridays." },
+      {
+        who: "agent",
+        text: <>Done. A weekly report for all four goes to <On channel="Email">your inbox</On> every Friday at 8:00.</>,
+        rules: [
+          { id: "a-alerts", threshold: "Any spike", scope: "Hormuz, Red Sea, Suez, Malacca", channel: "Slack", destination: "#energy-desk" },
+          { id: "a-weekly", threshold: "Weekly · Fri", scope: "All four", channel: "Email", destination: "Your inbox" },
+        ],
+        changed: ["a-weekly"],
+      },
     ],
   },
   {
@@ -169,6 +179,7 @@ export function AgentSection({ compact = false, onRules }: Props) {
   return (
     <section className={compact ? "feature feature-agent" : "agent"} aria-labelledby="agent-heading">
       <div className="feature-copy">
+        <p className="tag">Fig. 2 · Agent</p>
         <h3 id="agent-heading">Meet the MarketAtlas agent</h3>
         <p>Tell it what you cover, or ask where to start. It sets up your alerts as you talk.</p>
       </div>

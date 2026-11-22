@@ -7,10 +7,15 @@ export function ClosingSection() {
   return (
     <section className="cta" aria-labelledby="cta-heading">
       <Reveal>
-        <h2 id="cta-heading" className="cta-title">Watch your beat without watching the feed.</h2>
+        <p className="eyebrow">Early access · Free during beta</p>
+        <h2 id="cta-heading">
+          <span className="h1-line">Watch your beat</span>
+          <br />
+          <span className="h1-line h1-muted">without watching the feed.</span>
+        </h2>
       </Reveal>
       <Reveal delay={0.06}>
-        <p className="cta-line">Join the waitlist and we'll set up your first watchlist with you on a short demo.</p>
+        <p className="lede">Join the waitlist and we'll set up your first watchlist with you on a short demo.</p>
       </Reveal>
       <Reveal delay={0.12} className="cta-form">
         <WaitlistForm />
