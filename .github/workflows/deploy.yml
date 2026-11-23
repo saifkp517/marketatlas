@@ -34,20 +34,33 @@ jobs:
   deploy:
     needs: check
     runs-on: ubuntu-latest
+    env:
+      TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+      PORT: ${{ secrets.VPS_PORT || 22 }}
     steps:
+      # Built here, not on the VPS: nest build runs out of memory on a 512 MB droplet.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Build backend
+        working-directory: backend
+        run: npm ci && npm run build && tar czf ../dist.tgz dist
+
       - name: SSH setup
         run: |
           install -m 700 -d ~/.ssh
           echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -p "${{ secrets.VPS_PORT || 22 }}" "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+          ssh-keyscan -p "$PORT" "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
 
-      - name: Update code and run deploy script
+      - name: Update code on the VPS
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ssh -i ~/.ssh/id_deploy -p "${{ secrets.VPS_PORT || 22 }}" \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "$TARGET" \
             "GH_TOKEN=$GH_TOKEN REPO=${{ github.repository }} SHA=${{ github.sha }} bash -s" <<'REMOTE'
           set -euo pipefail
           APP="$HOME/marketatlas"
@@ -56,5 +69,9 @@ jobs:
           # The workflow's own short-lived token does the pull, so the VPS needs no git credentials.
           git fetch -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" main
           git reset -q --hard "$SHA"
-          bash deploy/deploy.sh
           REMOTE
+
+      - name: Ship build and restart
+        run: |
+          scp -i ~/.ssh/id_deploy -P "$PORT" dist.tgz "$TARGET:marketatlas/backend/dist.tgz"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "$TARGET" "bash marketatlas/deploy/deploy.sh"
