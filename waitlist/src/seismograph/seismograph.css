@@ -110,3 +110,11 @@
   .sg-alert-list { font-size: 12px; }
   .sg-btn-quiet { display: none; }
 }
+
+/* No stripe; an amber dot by the time and a × to dismiss. */
+.sg-alert { border-left: 1px solid #3a3d44; }
+.sg-alert-end { display: inline-flex; align-items: center; gap: 10px; }
+.sg-alert-time { display: inline-flex; align-items: center; gap: 6px; }
+.sg-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.sg-x { margin: -6px -8px -6px 0; padding: 4px 8px; border: 0; background: none; color: #6b6e74; font: inherit; font-size: 16px; line-height: 1; cursor: pointer; pointer-events: auto; }
+.sg-x:hover { color: #e8e5de; }

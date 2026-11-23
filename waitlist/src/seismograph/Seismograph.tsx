@@ -300,7 +300,21 @@ export function Seismograph() {
             >
               <div className="sg-alert-head">
                 <span className="sg-alert-tag">Alert · {shown.place} · {shown.topic}</span>
-                <span className="sg-alert-time">{shown.time}</span>
+                <span className="sg-alert-end">
+                  <span className="sg-alert-time"><i className="sg-dot" />{shown.time}</span>
+                  <button
+                    type="button"
+                    className="sg-x"
+                    aria-label="Dismiss alert"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => {
+                      window.clearTimeout(cardTimer.current);
+                      setCard(null);
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
               </div>
               <p className="sg-alert-title">
                 Coverage spiking: {shown.current} articles vs. a usual {shown.baseline}
@@ -317,7 +331,6 @@ export function Seismograph() {
               <div className="sg-alert-actions">
                 <span className="sg-btn sg-btn-primary">Open report</span>
                 <span className="sg-btn">Follow a story</span>
-                <span className="sg-btn sg-btn-quiet">Not useful</span>
               </div>
             </motion.div>
           )}

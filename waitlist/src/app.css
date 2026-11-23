@@ -216,6 +216,7 @@ h2 { margin: 0; font-size: clamp(28px, 2.6vw, 38px); font-weight: 400; line-heig
 }
 @media (max-width: 767px) {
   .join-row { flex-direction: column; }
+  .join input { flex: none; }
 }
 @media (max-width: 640px) {
   .ob { padding: 0; }
