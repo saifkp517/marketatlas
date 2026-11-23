@@ -14,7 +14,7 @@ import {
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db, schema } from '../db/client';
-import { sendWelcome, validUnsubscribe } from './welcome';
+import { notifyOwner, sendWelcome, validUnsubscribe } from './welcome';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ROLES = ['analyst', 'journalist', 'researcher', 'other'] as const;
@@ -104,6 +104,8 @@ export class WaitlistController {
       .onConflictDoNothing({ target: schema.waitlistSignup.email })
       .returning({ id: schema.waitlistSignup.id });
     if (!row) throw new ConflictException('Already on the waitlist.');
+    // Not awaited: the signup response doesn't wait on the mail provider.
+    void notifyOwner(address);
     return { token };
   }
 

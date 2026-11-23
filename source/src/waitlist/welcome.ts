@@ -4,7 +4,8 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
-import { and, eq, isNull, lt } from 'drizzle-orm';
+import { and, count, eq, isNull, lt } from 'drizzle-orm';
+import { encode } from 'he';
 import { db, schema } from '../db/client';
 import { sendMail } from '../mail/mailer';
 import { welcomeEmail } from '../mail/templates';
@@ -72,6 +73,30 @@ export async function sendWelcome(email: string) {
   } catch (err) {
     console.error(
       `[waitlist] welcome email failed to=${email}:`,
+      err instanceof Error ? err.message : err,
+    );
+  }
+}
+
+/**
+ * Tells the owner someone joined (WAITLIST_NOTIFY_TO, else GMAIL_USER).
+ * Off when neither is set. Never throws.
+ */
+export async function notifyOwner(email: string) {
+  const to = process.env.WAITLIST_NOTIFY_TO || process.env.GMAIL_USER;
+  if (!to) return;
+  try {
+    const [{ total }] = await db.select({ total: count() }).from(t);
+    const line = `${email} joined the waitlist (#${total}).`;
+    await sendMail({
+      to,
+      subject: `Waitlist signup #${total}: ${email}`,
+      text: line,
+      html: `<p>${encode(line)}</p>`,
+    });
+  } catch (err) {
+    console.error(
+      '[waitlist] owner notify failed:',
       err instanceof Error ? err.message : err,
     );
   }
