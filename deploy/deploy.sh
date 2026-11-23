@@ -4,9 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "[deploy] waitlist page"
-(cd waitlist && npm ci --no-audit --no-fund && npm run build)
-
 echo "[deploy] backend"
 cd backend
 npm ci --no-audit --no-fund

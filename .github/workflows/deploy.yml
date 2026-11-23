@@ -1,13 +1,12 @@
 name: Deploy
 
-# Every push to main that touches backend/ (Python scripts included), the waitlist page or the deploy files:
+# Every push to main that touches backend/ (Python scripts included) or the deploy files:
 # check the backend, then update the VPS over SSH.
 on:
   push:
     branches: [main]
     paths:
       - 'backend/**'
-      - 'waitlist/**'
       - 'deploy/**'
       - '.github/workflows/deploy.yml'
 
