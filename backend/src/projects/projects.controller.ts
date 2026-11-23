@@ -1,0 +1,353 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { fromNodeHeaders } from 'better-auth/node';
+import { and, count, desc, eq, isNull, max } from 'drizzle-orm';
+import type { Request } from 'express';
+import { auth } from '../auth/auth';
+import { db, schema } from '../db/client';
+import { buildRules } from '../pipeline/classify/classify';
+import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
+import {
+  FetchService,
+  filesFor,
+  MAX_BACKFILL_DAYS,
+} from '../pipeline/fetch/fetch.service';
+
+export class ConfigBody {
+  /** Same shape as zones.yaml: { zone_groups, zones, prefilter_country_codes, ... } */
+  zones!: Record<string, unknown>;
+  /** Same shape as markets.yaml: { buckets: { ... } } */
+  markets!: Record<string, unknown>;
+}
+
+export class CreateProjectBody extends ConfigBody {
+  name!: string;
+  description?: string;
+  /** Days of GDELT history to fill in, 1-30. Default 7. */
+  backfillDays?: number;
+}
+
+export class ProjectSettingsBody {
+  /** Days of GDELT history to keep filled, 1-30. */
+  backfillDays?: number;
+}
+
+function checkDays(d: unknown): number | undefined {
+  if (d === undefined || d === null) return undefined;
+  const n = Number(d);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_BACKFILL_DAYS)
+    throw new BadRequestException({
+      message: `backfillDays must be a whole number from 1 to ${MAX_BACKFILL_DAYS}.`,
+    });
+  return n;
+}
+
+/** Throws 400 if the classifier can't build rules from this config. */
+function validateConfig(b: Partial<ConfigBody>) {
+  if (!b.zones || !b.markets)
+    throw new BadRequestException({
+      message: 'zones and markets are required.',
+    });
+  try {
+    buildRules(
+      b.zones as unknown as ZonesConfig,
+      b.markets as unknown as MarketsConfig,
+    );
+  } catch (e) {
+    throw new BadRequestException({
+      message: `Invalid config: ${(e as Error).message}`,
+    });
+  }
+}
+
+// Projects and their config. Every project needs its own config: no defaults.
+// Saving a config starts that project's GDELT backfill right away.
+@ApiTags('projects')
+@Controller('api/workspaces/:orgId/projects')
+export class ProjectsController {
+  constructor(private readonly fetcher: FetchService) {}
+
+  @Get()
+  async list(@Req() req: Request, @Param('orgId') orgId: string) {
+    await this.requireMember(req, orgId);
+    return db
+      .select()
+      .from(schema.project)
+      .where(
+        and(
+          eq(schema.project.organizationId, orgId),
+          isNull(schema.project.archivedAt),
+        ),
+      )
+      .orderBy(desc(schema.project.createdAt));
+  }
+
+  @Post()
+  async create(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Body() body: CreateProjectBody,
+  ) {
+    const me = await this.requireEditor(req, orgId);
+    if (!body.name?.trim())
+      throw new BadRequestException({ message: 'name is required.' });
+    validateConfig(body);
+    const days = checkDays(body.backfillDays);
+    const project = await db.transaction(async (tx) => {
+      const [p] = await tx
+        .insert(schema.project)
+        .values({
+          organizationId: orgId,
+          name: body.name.trim(),
+          description: body.description ?? null,
+          ...(days ? { backfillDays: days } : {}),
+          createdBy: me.userId,
+        })
+        .returning();
+      await tx.insert(schema.projectConfig).values({
+        projectId: p.id,
+        version: 1,
+        zones: body.zones,
+        markets: body.markets,
+        createdBy: me.userId,
+      });
+      return p;
+    });
+    this.fetcher.kick();
+    return project;
+  }
+
+  @Get(':projectId/config')
+  async getConfig(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const [c] = await db
+      .select()
+      .from(schema.projectConfig)
+      .where(eq(schema.projectConfig.projectId, projectId))
+      .orderBy(desc(schema.projectConfig.version))
+      .limit(1);
+    return c ?? null;
+  }
+
+  /** Saves a new config version. Old articles stay; new files use the new rules. */
+  @Put(':projectId/config')
+  async putConfig(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Body() body: ConfigBody,
+  ) {
+    const me = await this.requireEditor(req, orgId);
+    await this.requireProject(orgId, projectId);
+    validateConfig(body);
+    const [{ v }] = await db
+      .select({ v: max(schema.projectConfig.version) })
+      .from(schema.projectConfig)
+      .where(eq(schema.projectConfig.projectId, projectId));
+    const [c] = await db
+      .insert(schema.projectConfig)
+      .values({
+        projectId,
+        version: (v ?? 0) + 1,
+        zones: body.zones,
+        markets: body.markets,
+        createdBy: me.userId,
+      })
+      .returning();
+    this.fetcher.kick();
+    return c;
+  }
+
+  /** Change fetch settings. A bigger window starts filling the extra days right away. */
+  @Patch(':projectId')
+  async settings(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Body() body: ProjectSettingsBody,
+  ) {
+    await this.requireEditor(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const days = checkDays(body.backfillDays);
+    if (!days) throw new BadRequestException({ message: 'Nothing to change.' });
+    const [p] = await db
+      .update(schema.project)
+      .set({ backfillDays: days })
+      .where(eq(schema.project.id, projectId))
+      .returning();
+    this.fetcher.kick();
+    return p;
+  }
+
+  /** Stop fetching for this project. Its articles stay. */
+  @Post(':projectId/pause')
+  @HttpCode(200)
+  async pause(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.setPaused(req, orgId, projectId, true);
+  }
+
+  /** Start fetching again; catches up on what it missed (within its window). */
+  @Post(':projectId/resume')
+  @HttpCode(200)
+  async resume(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.setPaused(req, orgId, projectId, false);
+  }
+
+  private async setPaused(
+    req: Request,
+    orgId: string,
+    projectId: string,
+    paused: boolean,
+  ) {
+    await this.requireEditor(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const [p] = await db
+      .update(schema.project)
+      .set({ fetchPaused: paused })
+      .where(eq(schema.project.id, projectId))
+      .returning();
+    if (!paused) this.fetcher.kick();
+    return p;
+  }
+
+  /** Deletes the project with its articles and ingest log. */
+  @Delete(':projectId')
+  @HttpCode(204)
+  async remove(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireEditor(req, orgId);
+    await this.requireProject(orgId, projectId);
+    await db.delete(schema.project).where(eq(schema.project.id, projectId));
+  }
+
+  /** Newest kept articles first. */
+  @Get(':projectId/articles')
+  async articles(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Query('limit') limit?: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const n = Math.min(Math.max(Number(limit) || 50, 1), 500);
+    return db
+      .select()
+      .from(schema.article)
+      .where(eq(schema.article.projectId, projectId))
+      .orderBy(desc(schema.article.ts))
+      .limit(n);
+  }
+
+  /** Backfill progress: how many of the window's 15-min files are done. */
+  @Get(':projectId/ingest')
+  async ingest(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const [proj] = await db
+      .select({
+        backfillDays: schema.project.backfillDays,
+        fetchPaused: schema.project.fetchPaused,
+      })
+      .from(schema.project)
+      .where(eq(schema.project.id, projectId));
+    const l = schema.ingestLog;
+    const rows = await db
+      .select({ status: l.status, files: count() })
+      .from(l)
+      .where(eq(l.projectId, projectId))
+      .groupBy(l.status);
+    const [{ n }] = await db
+      .select({ n: count() })
+      .from(schema.article)
+      .where(eq(schema.article.projectId, projectId));
+    return {
+      serverFetchOn: this.fetcher.enabled,
+      paused: proj.fetchPaused,
+      backfillDays: proj.backfillDays,
+      filesTotal: filesFor(proj.backfillDays),
+      byStatus: Object.fromEntries(rows.map((r) => [r.status, r.files])),
+      articles: n,
+    };
+  }
+
+  private async requireProject(orgId: string, projectId: string) {
+    const [p] = await db
+      .select({ id: schema.project.id })
+      .from(schema.project)
+      .where(
+        and(
+          eq(schema.project.id, projectId),
+          eq(schema.project.organizationId, orgId),
+        ),
+      );
+    if (!p) throw new NotFoundException({ message: 'Project not found.' });
+  }
+
+  private async requireEditor(req: Request, orgId: string) {
+    const m = await this.requireMember(req, orgId);
+    if (m.role === 'viewer')
+      throw new ForbiddenException({
+        message: 'Viewers can’t change projects.',
+      });
+    return m;
+  }
+
+  private async requireMember(req: Request, orgId: string) {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+    if (!session)
+      throw new UnauthorizedException({ message: 'Sign in first.' });
+    const [m] = await db
+      .select()
+      .from(schema.member)
+      .where(
+        and(
+          eq(schema.member.organizationId, orgId),
+          eq(schema.member.userId, session.user.id),
+        ),
+      );
+    if (!m)
+      throw new ForbiddenException({
+        message: "You're not in this workspace.",
+      });
+    return m;
+  }
+}

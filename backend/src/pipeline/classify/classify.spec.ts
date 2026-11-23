@@ -1,6 +1,9 @@
 /** Port of source/tests/test_classify.py: hand-written GKG 2.1 rows. */
 import * as C from './classify';
-import { CONFIG_DIR } from './classify.service';
+import { resolve } from 'node:path';
+
+// The yaml files in backend/config are test data only; real configs live per project.
+const CONFIG_DIR = resolve(__dirname, '../../../config');
 
 const rules = C.loadRules(CONFIG_DIR);
 

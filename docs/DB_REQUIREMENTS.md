@@ -3,7 +3,7 @@
 Business rules for the marketatlas database. Build one section at a time.
 
 Stack: Nest.js 11, Drizzle, Postgres (app data), Better Auth (auth + organizations).
-News events stay in Parquet + DuckDB, not Postgres.
+News articles live in Postgres too (`article`), one set per project.
 
 ## 1. Auth (Better Auth, standard setup)
 - Users sign up with email + password; Google sign-in optional.
@@ -45,7 +45,7 @@ News events stay in Parquet + DuckDB, not Postgres.
 - A user requests a report for a project and a date range (`start` → `end`).
 - The report records which config version it used.
 - Flow: `queued` → `running` → `done` / `failed`.
-- A background job pulls events for the range from DuckDB, runs the Python sampler as a
+- A background job pulls the project's articles for the range from `article`, runs the Python sampler as a
   command, stores `report.md`, saves the path.
 - Reports can only cover dates we have data for.
 - Every report is kept as history for the project.
@@ -66,18 +66,27 @@ News events stay in Parquet + DuckDB, not Postgres.
   previous 28-day baseline (z >= threshold, n >= min stories, at least 14 baseline days).
 - Every detected spike is stored, linked to the rule that caught it.
 - Users can view a project's full spike history.
-- Theme-level spikes need daily per-theme counts in DuckDB (new query, not built yet).
+- Theme-level spikes need daily per-theme counts from `article` (new query, not built yet).
 
 ## 9. Alert delivery
 - Each spike sent to each channel is logged (sent / failed, time).
 - The same spike is never sent twice to the same channel.
 
-## 10. Ingest (system-wide)
-- Records which GDELT 15-minute files were fetched (`ingest_log`): ok / missing / error,
-  attempts.
-- Shared by everyone; not owned by any user or organization.
-- Known limit: only data inside the configured zones is kept today. Supporting any zone
-  with history means keeping a much broader slice of GDELT (~0.5 GB/day compressed).
+## 10. Ingest (per project)
+- Every project ingests GDELT with its own config. There is no global default config;
+  a project without a config is skipped.
+- `ingest_log` records "did project X process GDELT file Y": ok / missing / error, attempts.
+  Deleted with the project.
+- `article` holds the articles a project's config kept, raw GDELT fields only (title, url,
+  source, time, countries, places, themes, orgs). The classifier only decides keep/drop.
+  Deleted with the project.
+- When a project gets a config, it backfills its last `backfill_days` (user-set, 1-30,
+  default 7) newest file first, then keeps up every 15 minutes. One download at a time;
+  projects take turns.
+- Users can pause / resume fetching per project (`fetch_paused`); articles stay.
+- Editing a config keeps old articles; only files processed after the edit use the new rules.
+- Each finished file is pushed live to the project's organization (`/api/events`, type `ingest`).
+- Known limit: the same GDELT file is downloaded once per project.
 
 ## Build order
 1. Postgres + Drizzle setup, `ingest_log`

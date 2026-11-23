@@ -64,6 +64,9 @@ export const project = pgTable(
     description: text('description'),
     // Archive instead of delete: hidden from the list, reports and spikes kept.
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    // GDELT ingest: how many days back to keep filled, and a user pause switch.
+    backfillDays: integer('backfill_days').default(7).notNull(),
+    fetchPaused: boolean('fetch_paused').default(false).notNull(),
     createdBy: byUser('created_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -272,12 +275,16 @@ export const alertDelivery = pgTable(
   ],
 );
 
-// ---------- 10. Ingest (system-wide) ----------
+// ---------- 10. Ingest (per project) ----------
+// "Did project X process GDELT file Y". Each project backfills and fetches with its own config.
 export const ingestLog = pgTable(
   'ingest_log',
   {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
     // GDELT 15-minute file stamp, e.g. 20261114001500.
-    fileStamp: text('file_stamp').primaryKey(),
+    fileStamp: text('file_stamp').notNull(),
     fileTime: timestamp('file_time', { withTimezone: true }).notNull(),
     status: ingestStatus('status').notNull(),
     attempts: integer('attempts').default(1).notNull(),
@@ -286,8 +293,35 @@ export const ingestLog = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index('ingest_log_time_idx').on(t.fileTime),
-    index('ingest_log_status_idx').on(t.status),
+    primaryKey({ columns: [t.projectId, t.fileStamp] }),
+    index('ingest_log_project_time_idx').on(t.projectId, t.fileTime),
+  ],
+);
+
+// A GDELT article a project's config kept. Raw GDELT fields only; places and
+// themes are kept so clusters can be labelled later without AI.
+export const article = pgTable(
+  'article',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    gkgRecordId: text('gkg_record_id').notNull(),
+    fileStamp: text('file_stamp').notNull(),
+    ts: timestamp('ts', { withTimezone: true }),
+    source: text('source').notNull(),
+    url: text('url').notNull(),
+    title: text('title').notNull(),
+    countries: text('countries').array().notNull(), // FIPS codes, e.g. IR, SA
+    places: text('places').array().notNull(), // location names
+    themes: text('themes').array().notNull(), // GKG theme codes
+    orgs: text('orgs').array().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.gkgRecordId] }),
+    index('article_project_ts_idx').on(t.projectId, t.ts),
+    index('article_countries_idx').using('gin', t.countries),
   ],
 );
 
@@ -309,7 +343,10 @@ export const auditEvent = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    index('audit_event_org_created_idx').on(table.organizationId, table.createdAt),
+    index('audit_event_org_created_idx').on(
+      table.organizationId,
+      table.createdAt,
+    ),
     index('audit_event_actor_created_idx').on(table.actorId, table.createdAt),
   ],
 );
@@ -324,14 +361,18 @@ export const notification = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     // Kept when the workspace is deleted, so "you were removed" still makes sense.
-    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'set null' }),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'set null',
+    }),
     kind: text('kind').notNull(), // member.role_changed | member.removed | owner.transferred
     title: text('title').notNull(),
     body: text('body'),
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (table) => [index('notification_user_created_idx').on(table.userId, table.createdAt)],
+  (table) => [
+    index('notification_user_created_idx').on(table.userId, table.createdAt),
+  ],
 );
 
 // ---------- Waitlist (public landing page) ----------
