@@ -8,7 +8,7 @@
  *
  * Projects take turns one file at a time, so a new project sees today's news
  * within seconds and older days fill in behind. One download at a time overall.
- * After each file, the new articles are pushed live to the project's org.
+ * Each file's articles are saved as soon as it is done, so readers see them right away.
  *
  * Users control each project (backfill days, pause). FETCH_ENABLED=1 in .env is only
  * a server-wide switch so dev and tests don't hit GDELT.
@@ -21,7 +21,6 @@ import {
 } from '@nestjs/common';
 import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db, schema } from '../../db/client';
-import { publish } from '../../realtime/bus';
 import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
 import { extract } from './extract';
@@ -38,7 +37,6 @@ const TICK_MS = 15 * 60 * 1000;
 const LATEST_REFRESH_MS = 60 * 1000;
 const MAX_ATTEMPTS = 3;
 const CHUNK = 500;
-const LIVE_ARTICLES = 20; // how many new articles each live message carries
 
 export const MAX_BACKFILL_DAYS = 30;
 export const filesFor = (days: number) => days * 96;
@@ -97,7 +95,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           for (const p of await this.activeProjects()) {
             const stamp = await this.nextFile(p, latest);
             if (!stamp) continue;
-            await this.processFile(p, stamp, latest);
+            await this.processFile(p, stamp);
             worked = true;
           }
         }
@@ -194,8 +192,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     return new Set(rows.map((r) => r.s));
   }
 
-  private async processFile(p: ActiveProject, stamp: string, latest: string) {
-    let kept: (typeof schema.article.$inferInsert)[] = [];
+  private async processFile(p: ActiveProject, stamp: string) {
     try {
       const res = await fetch(gkgUrl(stamp));
       if (res.status === 404) {
@@ -214,9 +211,8 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
               .onConflictDoNothing();
         });
         await this.mark(p.id, stamp, 'ok', out.articles.length);
-        kept = out.articles;
         this.log.log(
-          `project ${p.id} ${stamp}: ${out.lines} lines, kept ${kept.length}`,
+          `project ${p.id} ${stamp}: ${out.lines} lines, kept ${out.articles.length}`,
         );
       }
     } catch (e) {
@@ -224,41 +220,6 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
       this.log.warn(`project ${p.id} ${stamp}: ${msg}`);
       await this.mark(p.id, stamp, 'error', null, msg);
     }
-    await this.announce(p, stamp, latest, kept);
-  }
-
-  /** Push progress + the new articles to everyone in the project's org. */
-  private async announce(
-    p: ActiveProject,
-    stamp: string,
-    latest: string,
-    kept: (typeof schema.article.$inferInsert)[],
-  ) {
-    const wanted = recentStamps(latest, p.backfillDays * 24);
-    const filesDone = (await this.doneStamps(p.id, wanted)).size;
-    const members = await db
-      .select({ userId: schema.member.userId })
-      .from(schema.member)
-      .where(eq(schema.member.organizationId, p.organizationId));
-    publish(
-      members.map((m) => m.userId),
-      {
-        type: 'ingest',
-        projectId: p.id,
-        fileStamp: stamp,
-        filesDone,
-        filesTotal: wanted.length,
-        articles: kept.slice(0, LIVE_ARTICLES).map((a) => ({
-          gkgRecordId: a.gkgRecordId,
-          ts: a.ts,
-          title: a.title,
-          url: a.url,
-          source: a.source,
-          countries: a.countries,
-        })),
-        newArticles: kept.length,
-      },
-    );
   }
 
   private async mark(

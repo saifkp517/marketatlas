@@ -85,7 +85,8 @@ News articles live in Postgres too (`article`), one set per project.
   projects take turns.
 - Users can pause / resume fetching per project (`fetch_paused`); articles stay.
 - Editing a config keeps old articles; only files processed after the edit use the new rules.
-- Each finished file is pushed live to the project's organization (`/api/events`, type `ingest`).
+- Each file's articles are saved as soon as it is done; the UI reads progress from the
+  `ingest` endpoint. No push messages: a backfill must not ping the whole team.
 - Known limit: the same GDELT file is downloaded once per project.
 
 ## Build order

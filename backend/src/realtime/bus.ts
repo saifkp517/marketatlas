@@ -4,17 +4,7 @@ import { EventEmitter } from 'node:events';
 // user id. One API process for now; with several, this becomes Postgres LISTEN/NOTIFY.
 export type LiveEvent =
   | { type: 'activity'; organizationId: string; event: Record<string, unknown> }
-  | { type: 'notification'; notification: Record<string, unknown> }
-  // One GDELT file done for a project (backfill or 15-min fetch).
-  | {
-      type: 'ingest';
-      projectId: string;
-      fileStamp: string;
-      filesDone: number;
-      filesTotal: number;
-      newArticles: number;
-      articles: Record<string, unknown>[];
-    };
+  | { type: 'notification'; notification: Record<string, unknown> };
 
 const bus = new EventEmitter();
 bus.setMaxListeners(0);
