@@ -57,7 +57,7 @@ export async function sendWelcome(email: string) {
           isNull(t.unsubscribedAt),
         ),
       )
-      .returning({ email: t.email, name: t.name });
+      .returning();
     if (!row) return;
     const sent = await sendMail({
       to: row.email,
@@ -70,6 +70,8 @@ export async function sendWelcome(email: string) {
         .update(t)
         .set({ welcomeSentAt: null })
         .where(eq(t.email, row.email));
+    // Onboarding has settled, so the owner's note carries their answers. Once per signup.
+    else await notifyOwner(row);
   } catch (err) {
     console.error(
       `[waitlist] welcome email failed to=${email}:`,
@@ -79,20 +81,43 @@ export async function sendWelcome(email: string) {
 }
 
 /**
- * Tells the owner someone joined (WAITLIST_NOTIFY_TO, else GMAIL_USER).
- * Off when neither is set. Never throws.
+ * Tells the owner someone joined, with their onboarding answers
+ * (to WAITLIST_NOTIFY_TO, else GMAIL_USER). Off when neither is set. Never throws.
  */
-export async function notifyOwner(email: string) {
+export async function notifyOwner(row: typeof t.$inferSelect) {
   const to = process.env.WAITLIST_NOTIFY_TO || process.env.GMAIL_USER;
   if (!to) return;
   try {
     const [{ total }] = await db.select({ total: count() }).from(t);
-    const line = `${email} joined the waitlist (#${total}).`;
+    const role =
+      row.role === 'other' && row.roleOther
+        ? `other (${row.roleOther})`
+        : row.role;
+    const fields: [string, string | null | undefined][] = [
+      ['Email', row.email],
+      ['Name', row.name],
+      ['Role', role],
+      ['Interests', row.interests?.join(', ')],
+      ['Note', row.note],
+      [
+        'Onboarding',
+        row.onboardingStepReached >= 4
+          ? 'finished'
+          : `left at step ${row.onboardingStepReached} of 4`,
+      ],
+      ['Joined', row.createdAt.toISOString()],
+    ];
+    const shown = fields.map(([k, v]) => [k, v || '—'] as const);
     await sendMail({
       to,
-      subject: `Waitlist signup #${total}: ${email}`,
-      text: line,
-      html: `<p>${encode(line)}</p>`,
+      subject: `Waitlist #${total}: ${row.name || row.email}`,
+      text: shown.map(([k, v]) => `${k}: ${v}`).join('\n'),
+      html: `<table style="font:14px/1.5 system-ui,sans-serif">${shown
+        .map(
+          ([k, v]) =>
+            `<tr><td style="color:#666;padding-right:12px;vertical-align:top">${k}</td><td style="white-space:pre-wrap">${encode(v)}</td></tr>`,
+        )
+        .join('')}</table>`,
     });
   } catch (err) {
     console.error(
