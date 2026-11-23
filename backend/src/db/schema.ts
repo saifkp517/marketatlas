@@ -67,6 +67,9 @@ export const project = pgTable(
     // GDELT ingest: how many days back to keep filled, and a user pause switch.
     backfillDays: integer('backfill_days').default(7).notNull(),
     fetchPaused: boolean('fetch_paused').default(false).notNull(),
+    // Null = draft: the editor autosaves to `draft`, nothing is fetched until launch.
+    launchedAt: timestamp('launched_at', { withTimezone: true }),
+    draft: jsonb('draft'),
     createdBy: byUser('created_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

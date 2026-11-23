@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { GeoModule } from './geo/geo.module';
 import { PipelineModule } from './pipeline/pipeline.module';
 import { ProjectsModule } from './projects/projects.module';
 import { InvitesModule } from './invites/invites.module';
@@ -11,6 +12,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
 @Module({
   imports: [
     PipelineModule,
+    GeoModule,
     ProjectsModule,
     InvitesModule,
     WorkspacesModule,

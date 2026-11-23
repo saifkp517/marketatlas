@@ -2,24 +2,37 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, MoreHorizontal, X } from "lucide-react";
+import { LayoutGrid, Menu, MoreHorizontal, PanelLeft, Plus, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { InviteBell } from "@/components/invite-bell";
 import { Logo } from "@/components/logo";
 import { MenuDivider, MenuItem, Popover } from "@/components/popover";
 import { Splash } from "@/components/splash";
+import { NewProjectDialog } from "@/components/new-project-dialog";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
+import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
 
-const NAV = [{ href: "/", label: "Overview" }];
-const SETTINGS = [{ href: "/settings/members", label: "Members" }];
+const NAV: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/", label: "Overview", icon: LayoutGrid }];
+const SETTINGS: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/settings/members", label: "Members", icon: Users }];
+
+// Desktop sidebar: full (220px) or a 56px icon rail. Remembered per browser.
+const RAIL_KEY = "ma.sidebar.rail";
+function readRail() {
+  try {
+    return localStorage.getItem(RAIL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 type User = { id: string; name: string; email: string };
 
 // Frame for every signed-in page: top navbar (logo, workspace, bell) and sidebar (nav, profile).
 // Sends signed-out users to sign-in and first-time users to setup.
-export function AppShell({ children }: { children: (user: User) => ReactNode }) {
+// `bleed` drops the page padding and scroll so a page (the map editor) can fill the whole area.
+export function AppShell({ children, bleed }: { children: (user: User) => ReactNode; bleed?: boolean }) {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   // Next keeps pages alive, so the cached session can predate setup finishing.
@@ -45,15 +58,28 @@ export function AppShell({ children }: { children: (user: User) => ReactNode }) 
   const user = cachedDone ? session.user : fresh && fresh.id === session?.user.id ? fresh : null;
   if (isPending || !session || !user) return <Splash />;
 
-  return <Frame user={user}>{children(user)}</Frame>;
+  return (
+    <Frame user={user} bleed={bleed}>
+      {children(user)}
+    </Frame>
+  );
 }
 
 // Fixed navbar on top, fixed sidebar on the left; only the content scrolls.
 // Below md the sidebar becomes a slide-over drawer opened from the navbar.
-function Frame({ user, children }: { user: User; children: ReactNode }) {
+function Frame({ user, children, bleed }: { user: User; children: ReactNode; bleed?: boolean }) {
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
+  const [rail, setRail] = useState(readRail);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const toggleRail = () =>
+    setRail((r) => {
+      try {
+        localStorage.setItem(RAIL_KEY, r ? "0" : "1");
+      } catch {}
+      return !r;
+    });
+  const left = rail ? "md:left-[56px]" : "md:left-[220px]";
 
   // Close the drawer when the route changes.
   const [lastPath, setLastPath] = useState(pathname);
@@ -86,6 +112,15 @@ function Frame({ user, children }: { user: User; children: ReactNode }) {
         >
           <Menu size={16} strokeWidth={1.5} />
         </button>
+        <button
+          type="button"
+          onClick={toggleRail}
+          aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+          title={rail ? "Expand sidebar" : "Collapse sidebar"}
+          className="hidden h-8 w-8 shrink-0 place-items-center text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg md:grid"
+        >
+          <PanelLeft size={16} strokeWidth={1.5} />
+        </button>
         <Link href="/" aria-label="MarketAtlas, Overview" className="inline-flex shrink-0 items-center gap-2 px-1 text-[16px] leading-none tracking-[-0.02em] text-fg">
           <Logo size={18} />
           <span className="hidden sm:inline">MarketAtlas</span>
@@ -101,8 +136,10 @@ function Frame({ user, children }: { user: User; children: ReactNode }) {
         </div>
       </header>
 
-      <aside className="fixed top-12 bottom-0 left-0 z-20 hidden w-[220px] border-r border-line bg-surface md:flex">
-        <SidebarBody user={user} />
+      <aside
+        className={`fixed top-12 bottom-0 left-0 z-20 hidden border-r border-line bg-surface md:flex ${rail ? "w-[56px]" : "w-[220px]"}`}
+      >
+        <SidebarBody user={user} rail={rail} />
       </aside>
 
       {drawer && (
@@ -133,16 +170,20 @@ function Frame({ user, children }: { user: User; children: ReactNode }) {
         </div>
       )}
 
-      <main className="fixed top-12 right-0 bottom-0 left-0 overflow-y-auto md:left-[220px]">
-        <div className="px-4 py-8 sm:px-8 md:px-12 md:py-10">
-          <div className="mx-auto max-w-[1120px]">{children}</div>
-        </div>
-      </main>
+      {bleed ? (
+        <main className={`fixed top-12 right-0 bottom-0 left-0 overflow-hidden ${left}`}>{children}</main>
+      ) : (
+        <main className={`fixed top-12 right-0 bottom-0 left-0 overflow-y-auto ${left}`}>
+          <div className="px-4 py-8 sm:px-8 md:px-12 md:py-10">
+            <div className="mx-auto max-w-[1120px]">{children}</div>
+          </div>
+        </main>
+      )}
     </div>
   );
 }
 
-function SidebarBody({ user }: { user: User }) {
+function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -153,17 +194,22 @@ function SidebarBody({ user }: { user: User }) {
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
-      <nav aria-label="Main" className="flex flex-col gap-0.5 overflow-y-auto px-3 py-4">
+      <nav aria-label="Main" className={`flex flex-col gap-0.5 overflow-y-auto py-4 ${rail ? "px-2" : "px-3"}`}>
         {/* Future items (Reports, Workers, Sources, Alerts) go here, above Settings. */}
         {NAV.map((item) => (
-          <NavLink key={item.href} {...item} active={pathname === item.href} />
+          <NavLink key={item.href} {...item} rail={rail} active={pathname === item.href} />
         ))}
-        <p className="px-3 pt-5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Settings</p>
+        <SidebarProjects pathname={pathname} rail={rail} />
+        {rail ? (
+          <span aria-hidden className="mx-2 my-3 border-t border-line" />
+        ) : (
+          <p className="px-3 pt-5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Settings</p>
+        )}
         {SETTINGS.map((item) => (
-          <NavLink key={item.href} {...item} active={pathname.startsWith(item.href)} />
+          <NavLink key={item.href} {...item} rail={rail} active={pathname.startsWith(item.href)} />
         ))}
       </nav>
-      <div className="mt-auto border-t border-line py-3 pr-3 pl-12">
+      <div className={`mt-auto border-t border-line py-3 ${rail ? "px-2" : "pr-3 pl-12"}`}>
         <Popover
           side="top"
           label="Account"
@@ -178,13 +224,13 @@ function SidebarBody({ user }: { user: User }) {
               className="flex w-full items-center gap-2.5 px-2 py-1.5 text-left transition-colors hover:bg-surface-2"
             >
               <Avatar name={user.name || user.email} size={28} />
-              <span className="min-w-0 flex-1">
+              <span className={`min-w-0 flex-1 ${rail ? "hidden" : ""}`}>
                 <span className="block truncate text-[13px] text-fg">{user.name || user.email}</span>
                 <span title={user.email} className="block truncate text-[12px] text-fg-4">
                   {user.email}
                 </span>
               </span>
-              <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden className="shrink-0 text-fg-4" />
+              {!rail && <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden className="shrink-0 text-fg-4" />}
             </button>
           )}
         >
@@ -228,16 +274,92 @@ export function PageHeader({ title, description, action }: { title: string; desc
   );
 }
 
-function NavLink({ href, label, active }: { href: string; label: string; active: boolean }) {
+// One click to any project; the dot is its status (grey draft/paused, amber backfilling, green running).
+function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }) {
+  const { orgId, projects } = useProjects();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {rail ? (
+        <span aria-hidden className="mx-2 my-3 border-t border-line" />
+      ) : (
+        <p className="px-3 pt-5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Projects</p>
+      )}
+      {projects?.map((p) => (
+        <NavLink
+          key={p.id}
+          href={p.launchedAt ? `/projects/${p.id}` : `/projects/${p.id}/setup`}
+          label={p.name}
+          active={pathname.startsWith(`/projects/${p.id}`)}
+          dot={STATUS_DOT[p.status]}
+          dotLabel={statusLabel(p)}
+          rail={rail}
+        />
+      ))}
+      {orgId && (
+        <>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="New project"
+            title={rail ? "New project" : undefined}
+            className={`flex h-8 items-center gap-2 text-left text-[14px] text-fg-3 transition-colors hover:text-fg ${rail ? "justify-center" : "px-3"}`}
+          >
+            <Plus size={14} strokeWidth={1.5} aria-hidden />
+            {!rail && "New project"}
+          </button>
+          <NewProjectDialog orgId={orgId} open={open} onClose={() => setOpen(false)} />
+        </>
+      )}
+    </>
+  );
+}
+
+function NavLink({
+  href,
+  label,
+  active,
+  dot,
+  dotLabel,
+  icon: Icon,
+  rail,
+}: {
+  href: string;
+  label: string;
+  active: boolean;
+  dot?: string;
+  dotLabel?: string;
+  icon?: LucideIcon;
+  rail?: boolean;
+}) {
+  const tone = active ? "bg-surface-2 text-fg" : "text-fg-2 hover:text-fg";
+  if (rail)
+    return (
+      <Link
+        href={href}
+        aria-current={active ? "page" : undefined}
+        aria-label={dotLabel ? `${label}, ${dotLabel}` : label}
+        title={label}
+        className={`relative grid h-9 w-full place-items-center transition-colors ${tone}`}
+      >
+        {Icon ? (
+          <Icon size={16} strokeWidth={1.5} aria-hidden />
+        ) : (
+          <span className="text-[13px]">{label.trim().charAt(0).toUpperCase() || "?"}</span>
+        )}
+        {dot && <span aria-hidden className={`absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full ${dot}`} />}
+      </Link>
+    );
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex h-8 items-center justify-between gap-2 px-3 text-[14px] transition-colors ${active ? "bg-surface-2 text-fg" : "text-fg-2 hover:text-fg"}`}
+      className={`flex h-8 items-center justify-between gap-2 px-3 text-[14px] transition-colors ${tone}`}
     >
       <span className="truncate">{label}</span>
-      {/* Slot for a future status dot or count badge. */}
-      <span className="flex shrink-0 items-center" />
+      <span className="flex shrink-0 items-center">
+        {dot && <span title={dotLabel} aria-label={dotLabel} className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
+      </span>
     </Link>
   );
 }

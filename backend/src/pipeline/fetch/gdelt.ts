@@ -4,7 +4,7 @@
  */
 import { inflateRawSync } from 'node:zlib';
 
-export const GDELT_BASE = 'http://data.gdeltproject.org/gdeltv2';
+export const GDELT_BASE = 'https://data.gdeltproject.org/gdeltv2';
 export const LAST_UPDATE_URL = `${GDELT_BASE}/lastupdate.txt`;
 const STEP_MS = 15 * 60 * 1000;
 

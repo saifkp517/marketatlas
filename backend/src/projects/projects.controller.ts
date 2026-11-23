@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { fromNodeHeaders } from 'better-auth/node';
-import { and, count, desc, eq, isNull, max } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, max } from 'drizzle-orm';
 import type { Request } from 'express';
 import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
@@ -41,6 +41,22 @@ export class CreateProjectBody extends ConfigBody {
   description?: string;
   /** Days of GDELT history to fill in, 1-30. Default 7. */
   backfillDays?: number;
+}
+
+export class DraftBody {
+  name!: string;
+  description?: string;
+}
+
+export class DraftSaveBody {
+  name?: string;
+  description?: string;
+  /** Whatever the editor has so far. Not validated until launch. */
+  draft?: {
+    zones?: Record<string, unknown>;
+    markets?: Record<string, unknown>;
+    backfillDays?: number;
+  } & Record<string, unknown>;
 }
 
 export class ProjectSettingsBody {
@@ -83,10 +99,11 @@ function validateConfig(b: Partial<ConfigBody>) {
 export class ProjectsController {
   constructor(private readonly fetcher: FetchService) {}
 
+  /** Projects with a status for the sidebar dot: draft | paused | backfilling | running. */
   @Get()
   async list(@Req() req: Request, @Param('orgId') orgId: string) {
     await this.requireMember(req, orgId);
-    return db
+    const projects = await db
       .select()
       .from(schema.project)
       .where(
@@ -96,6 +113,143 @@ export class ProjectsController {
         ),
       )
       .orderBy(desc(schema.project.createdAt));
+    const live = projects.filter((p) => p.launchedAt);
+    const maxDays = Math.max(0, ...live.map((p) => p.backfillDays));
+    const l = schema.ingestLog;
+    const rows = live.length
+      ? await db
+          .select({ id: l.projectId, t: l.fileTime })
+          .from(l)
+          .where(
+            and(
+              inArray(
+                l.projectId,
+                live.map((p) => p.id),
+              ),
+              inArray(l.status, ['ok', 'missing', 'error']),
+              gte(
+                l.fileTime,
+                new Date(Date.now() - (maxDays * 24 + 1) * 3600e3),
+              ),
+            ),
+          )
+      : [];
+    return projects.map((p) => {
+      let status: 'draft' | 'paused' | 'backfilling' | 'running' = 'running';
+      let progress = 1;
+      if (!p.launchedAt) status = 'draft';
+      else {
+        const since = Date.now() - p.backfillDays * 24 * 3600e3;
+        const done = rows.filter(
+          (r) => r.id === p.id && r.t.getTime() >= since,
+        ).length;
+        progress = Math.min(1, done / filesFor(p.backfillDays));
+        if (p.fetchPaused) status = 'paused';
+        // A couple of files of slack: the newest 15-min file is always "missing" for a moment.
+        else if (done < filesFor(p.backfillDays) - 2) status = 'backfilling';
+      }
+      return { ...p, status, progress };
+    });
+  }
+
+  /** Start a draft: just a name. The editor autosaves into it; nothing is fetched. */
+  @Post('drafts')
+  async createDraft(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Body() body: DraftBody,
+  ) {
+    const me = await this.requireEditor(req, orgId);
+    if (!body.name?.trim())
+      throw new BadRequestException({ message: 'name is required.' });
+    const [p] = await db
+      .insert(schema.project)
+      .values({
+        organizationId: orgId,
+        name: body.name.trim(),
+        description: body.description ?? null,
+        draft: {},
+        createdBy: me.userId,
+      })
+      .returning();
+    return p;
+  }
+
+  @Get(':projectId')
+  async get(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    return this.requireProject(orgId, projectId);
+  }
+
+  /** Autosave a draft. Accepts half-finished config. */
+  @Put(':projectId/draft')
+  async saveDraft(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Body() body: DraftSaveBody,
+  ) {
+    await this.requireEditor(req, orgId);
+    const p = await this.requireProject(orgId, projectId);
+    if (p.launchedAt)
+      throw new BadRequestException({
+        message: 'Project is already launched.',
+      });
+    const [out] = await db
+      .update(schema.project)
+      .set({
+        ...(body.name?.trim() ? { name: body.name.trim() } : {}),
+        ...(body.description !== undefined
+          ? { description: body.description }
+          : {}),
+        ...(body.draft !== undefined ? { draft: body.draft } : {}),
+      })
+      .where(eq(schema.project.id, projectId))
+      .returning();
+    return out;
+  }
+
+  /** Validate the draft, save it as config v1, and start the backfill. */
+  @Post(':projectId/launch')
+  @HttpCode(200)
+  async launch(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    const me = await this.requireEditor(req, orgId);
+    const p = await this.requireProject(orgId, projectId);
+    if (p.launchedAt)
+      throw new BadRequestException({
+        message: 'Project is already launched.',
+      });
+    const d = (p.draft ?? {}) as DraftSaveBody['draft'] & object;
+    validateConfig(d);
+    const days = checkDays(d.backfillDays);
+    const out = await db.transaction(async (tx) => {
+      await tx.insert(schema.projectConfig).values({
+        projectId,
+        version: 1,
+        zones: d.zones!,
+        markets: d.markets!,
+        createdBy: me.userId,
+      });
+      const [u] = await tx
+        .update(schema.project)
+        .set({
+          launchedAt: new Date(),
+          ...(days ? { backfillDays: days } : {}),
+        })
+        .where(eq(schema.project.id, projectId))
+        .returning();
+      return u;
+    });
+    this.fetcher.kick();
+    return out;
   }
 
   @Post()
@@ -117,6 +271,7 @@ export class ProjectsController {
           name: body.name.trim(),
           description: body.description ?? null,
           ...(days ? { backfillDays: days } : {}),
+          launchedAt: new Date(),
           createdBy: me.userId,
         })
         .returning();
@@ -309,7 +464,7 @@ export class ProjectsController {
 
   private async requireProject(orgId: string, projectId: string) {
     const [p] = await db
-      .select({ id: schema.project.id })
+      .select()
       .from(schema.project)
       .where(
         and(
@@ -318,6 +473,7 @@ export class ProjectsController {
         ),
       );
     if (!p) throw new NotFoundException({ message: 'Project not found.' });
+    return p;
   }
 
   private async requireEditor(req: Request, orgId: string) {

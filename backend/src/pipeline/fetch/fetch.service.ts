@@ -19,7 +19,17 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { db, schema } from '../../db/client';
 import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
@@ -139,6 +149,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         and(
           isNull(schema.project.archivedAt),
           eq(schema.project.fetchPaused, false),
+          isNotNull(schema.project.launchedAt),
         ),
       )
       .orderBy(schema.project.createdAt, desc(schema.projectConfig.version));
