@@ -25,7 +25,7 @@ News events stay in Parquet + DuckDB, not Postgres.
 - Anyone in the organization can see its projects; editing depends on role.
 
 ## 4. Project config
-- Config = zones + markets/themes (same shape as `source/config/zones.yaml` and `markets.yaml`).
+- Config = zones + markets/themes (same shape as `backend/config/zones.yaml` and `markets.yaml`).
 - Every edit saves a new version (`project_config`); old versions are never changed.
 - A config is validated with the classifier's `buildRules` before saving; invalid configs are rejected.
 - Endpoints: `GET` / `PUT` the project's current config.

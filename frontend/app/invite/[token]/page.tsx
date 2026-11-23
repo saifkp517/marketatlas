@@ -4,7 +4,7 @@ import { InviteFlow } from "./invite-flow";
 
 export const metadata = { title: "Join workspace · MarketAtlas" };
 
-// Landing page for the link in invite emails. The token is checked by source/src/invites.
+// Landing page for the link in invite emails. The token is checked by backend/src/invites.
 export default function InvitePage() {
   return (
     <AuthShell>

@@ -32,7 +32,7 @@ const post = (path: string) =>
     .then(async (res) => ({ ok: res.ok, body: (await res.json().catch(() => null)) as { message?: string } | null }))
     .catch(() => ({ ok: false, body: null }));
 
-// Landing page for the emailed link. The URL holds a one-time token (source/src/invites).
+// Landing page for the emailed link. The URL holds a one-time token (backend/src/invites).
 export function InviteFlow() {
   const { token } = useParams<{ token: string }>();
   const { data: session, isPending } = authClient.useSession();

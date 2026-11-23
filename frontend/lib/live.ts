@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { apiUrl } from "./auth-client";
 
-// One live connection per tab to GET /api/events (source/src/realtime), shared by every
+// One live connection per tab to GET /api/events (backend/src/realtime), shared by every
 // component that listens. EventSource reconnects on its own after drops.
 export type LiveEvent =
   | { type: "activity"; organizationId: string; event: ActivityEvent }

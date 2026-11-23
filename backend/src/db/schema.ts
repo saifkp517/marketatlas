@@ -81,7 +81,7 @@ export const projectConfig = pgTable(
       .notNull()
       .references(() => project.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
-    // Same shape as source/config/zones.yaml and markets.yaml, validated by buildRules.
+    // Same shape as backend/config/zones.yaml and markets.yaml, validated by buildRules.
     zones: jsonb('zones').notNull(),
     markets: jsonb('markets').notNull(),
     createdBy: byUser('created_by'),

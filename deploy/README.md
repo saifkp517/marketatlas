@@ -9,7 +9,7 @@ waitlist page (`waitlist/dist`, served by nginx) and the backend (pm2), runs mig
    ```bash
    sudo -u postgres psql -c "create user marketatlas with password 'CHANGE_ME'" -c "create database marketatlas owner marketatlas"
    ```
-2. `~/marketatlas/source/.env` (create the folder first: `mkdir -p ~/marketatlas/source`):
+2. `~/marketatlas/backend/.env` (create the folder first: `mkdir -p ~/marketatlas/backend`):
    ```
    DATABASE_URL=postgres://marketatlas:CHANGE_ME@localhost:5432/marketatlas
    BETTER_AUTH_SECRET=<openssl rand -base64 32>

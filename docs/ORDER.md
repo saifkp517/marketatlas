@@ -4,7 +4,7 @@ Build one slice at a time: backend + frontend together, test it end to end, then
 One slice per Claude session keeps context small.
 
 ## Status
-- [x] Database schema (`source/src/db/schema.ts`, `drizzle/0000_init.sql`)
+- [x] Database schema (`backend/src/db/schema.ts`, `drizzle/0000_init.sql`)
 - [ ] Local DB set up and migrated (see below)
 
 ## Slices
@@ -27,8 +27,8 @@ One slice per Claude session keeps context small.
 ```bash
 sudo -u postgres createuser -s saif
 createdb marketatlas
-cp source/.env.example source/.env   # then fill in values
-cd source && npm run db:migrate
+cp backend/.env.example backend/.env   # then fill in values
+cd backend && npm run db:migrate
 ```
 
 ## Starting a session

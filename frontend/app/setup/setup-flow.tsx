@@ -58,7 +58,7 @@ function Setup() {
   useEffect(() => {
     if (!userId) return;
     void authClient.organization.list().then(({ data }) => {
-      // Every user's own workspace has slug personal-<their id> (source/src/auth/auth.ts).
+      // Every user's own workspace has slug personal-<their id> (backend/src/auth/auth.ts).
       const own = `personal-${userId}`.toLowerCase();
       const org = data?.find((o) => o.slug === own) ?? data?.[0];
       if (!org) return;

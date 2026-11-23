@@ -1,12 +1,12 @@
 name: Deploy
 
-# Every push to main that touches the backend, the waitlist page or the deploy files:
+# Every push to main that touches backend/ (Python scripts included), the waitlist page or the deploy files:
 # check the backend, then update the VPS over SSH.
 on:
   push:
     branches: [main]
     paths:
-      - 'source/**'
+      - 'backend/**'
       - 'waitlist/**'
       - 'deploy/**'
       - '.github/workflows/deploy.yml'
@@ -20,14 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: source
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: source/package-lock.json
+          cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test

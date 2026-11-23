@@ -13,7 +13,7 @@ export const authClient = createAuthClient({
   plugins: [
     emailOTPClient(),
     organizationClient({ ac, roles }),
-    // Mirrors user.additionalFields in source/src/auth/auth.ts.
+    // Mirrors user.additionalFields in backend/src/auth/auth.ts.
     inferAdditionalFields({ user: { role: { type: "string", required: false } } }),
   ],
 });

@@ -12,7 +12,7 @@ import { input, outlined, solid } from "@/lib/ui";
 export function WorkspaceSwitcher() {
   const { data: session } = authClient.useSession();
   const { data: orgs } = authClient.useListOrganizations();
-  // Your own workspace has slug personal-<your id> (source/src/auth/auth.ts).
+  // Your own workspace has slug personal-<your id> (backend/src/auth/auth.ts).
   const isPersonal = (slug: string) => slug === `personal-${session?.user.id}`.toLowerCase();
   const { data: active, isPending } = authClient.useActiveOrganization();
   const [creating, setCreating] = useState(false);

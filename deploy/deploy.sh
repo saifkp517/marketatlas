@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the VPS after the code is updated: build, migrate, restart.
-# Needs source/.env (see source/.env.example). Safe to run by hand: bash deploy/deploy.sh
+# Needs backend/.env (see backend/.env.example). Safe to run by hand: bash deploy/deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -8,7 +8,7 @@ echo "[deploy] waitlist page"
 (cd waitlist && npm ci --no-audit --no-fund && npm run build)
 
 echo "[deploy] backend"
-cd source
+cd backend
 npm ci --no-audit --no-fund
 npm run build
 

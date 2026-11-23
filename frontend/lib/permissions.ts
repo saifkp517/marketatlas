@@ -6,7 +6,7 @@ import {
   ownerAc,
 } from "better-auth/plugins/organization/access";
 
-// Workspace roles. Keep in sync with source/src/auth/permissions.ts.
+// Workspace roles. Keep in sync with backend/src/auth/permissions.ts.
 // owner/admin manage people; member does the work; viewer only reads.
 const statement = {
   ...defaultStatements,
