@@ -262,9 +262,21 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
 }
 
 // Page header from docs/UI_UX.md §6: title, one quiet line, action on the right, hairline below.
-export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  action,
+  divider = true,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  divider?: boolean;
+}) {
   return (
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+    <header
+      className={`mb-8 flex flex-wrap items-end justify-between gap-4 ${divider ? "border-b border-line pb-6" : ""}`}
+    >
       <div className="min-w-0">
         <h1 className="text-[28px] leading-[1.15] tracking-[-0.025em] text-fg">{title}</h1>
         {description && <p className="mt-2 text-[14px] text-fg-3">{description}</p>}

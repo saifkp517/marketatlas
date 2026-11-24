@@ -452,6 +452,20 @@ export class ProjectsController {
       .select({ n: count() })
       .from(schema.article)
       .where(eq(schema.article.projectId, projectId));
+    // Most recently processed files, for the row list on the project page.
+    const files = await db
+      .select({
+        stamp: l.fileStamp,
+        status: l.status,
+        rows: l.rowCount,
+        attempts: l.attempts,
+        error: l.error,
+        at: l.updatedAt,
+      })
+      .from(l)
+      .where(eq(l.projectId, projectId))
+      .orderBy(desc(l.updatedAt))
+      .limit(50);
     return {
       serverFetchOn: this.fetcher.enabled,
       paused: proj.fetchPaused,
@@ -459,6 +473,7 @@ export class ProjectsController {
       filesTotal: filesFor(proj.backfillDays),
       byStatus: Object.fromEntries(rows.map((r) => [r.status, r.files])),
       articles: n,
+      files,
     };
   }
 

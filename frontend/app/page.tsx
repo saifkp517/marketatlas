@@ -61,6 +61,7 @@ function Overview({ name }: { name: string }) {
     <>
       <PageHeader
         title="Projects"
+        divider={false}
         description={`${projects.length} in ${org?.name ?? "this workspace"}`}
         action={
           <button type="button" className={`${solid} gap-2`} onClick={() => setDialog({ template: "" })}>
@@ -69,7 +70,7 @@ function Overview({ name }: { name: string }) {
           </button>
         }
       />
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="grid gap-2">
         {projects.map((p) => (
           <Row key={p.id} p={p} orgId={orgId} />
         ))}
@@ -83,7 +84,7 @@ function Row({ p, orgId }: { p: Project; orgId: string }) {
   const zones = Object.keys((p.draft?.zones as { zones?: object } | undefined)?.zones ?? {}).length;
   const href = p.launchedAt ? `/projects/${p.id}` : `/projects/${p.id}/setup`;
   return (
-    <li className="flex items-center gap-4 py-3">
+    <li className="flex items-center gap-4 border border-line bg-surface px-5 py-4 transition-colors hover:border-line-strong">
       <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[p.status]}`} aria-hidden />
       <Link href={href} className="min-w-0 flex-1">
         <span className="block truncate text-[15px] text-fg hover:underline">{p.name}</span>
