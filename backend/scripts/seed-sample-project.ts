@@ -11,10 +11,14 @@
  *   npm run seed:sample                       # create (or reuse) the project and keep running
  *   npm run seed:sample -- --fresh            # delete an earlier sample first
  *   npm run seed:sample -- --stop-after=backfill   # exit once the backfill replay is done
+ *   npm run seed:sample -- --create-only      # create, send the Discord test, exit; the running
+ *                                             # backend's worker picks it up (use this on the VPS)
  *   env: SAMPLE_BACKFILL_DAYS (default 2), SAMPLE_ORG_ID (default: first workspace, or a new one)
  */
 import '../src/env';
-process.env.FETCH_ENABLED = '1'; // this process IS the worker
+const createOnly = process.argv.includes('--create-only');
+// this process IS the worker, unless --create-only leaves the work to the running backend
+process.env.FETCH_ENABLED = createOnly ? '0' : '1';
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -157,6 +161,15 @@ async function main() {
     console.log(
       'DISCORD_WEBHOOK_URL is not set: no Discord messages will be sent.',
     );
+
+  if (createOnly) {
+    await app.close();
+    await pool.end();
+    console.log(
+      `done. project ${projectId}: the running backend's worker starts it within 15 min.`,
+    );
+    return;
+  }
 
   const stopAfterBackfill = arg('stop-after=backfill');
   let stop = false;
