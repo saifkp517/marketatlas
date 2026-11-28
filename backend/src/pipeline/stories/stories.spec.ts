@@ -391,8 +391,48 @@ sqlDescribe('stories (Postgres + pgvector)', () => {
       await alert(small.storyId, ['building'], [dSmall1], s1);
       await alert(small.storyId, ['spike'], [dSmall2], s2);
 
+      // hourly snapshots: both stories at hour 1 (they fold), only the absorbed one at hour 2
+      const snap = (
+        story: string,
+        h: number,
+        n: number,
+        d: number,
+        o: number,
+      ) =>
+        pool.query(
+          `INSERT INTO story_snapshot (story_id, project_id, taken_at, article_count, dup_count, outlet_count, status, rank_score)
+           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7)`,
+          [story, p, at(h), n, d, o, n],
+        );
+      await snap(keeperId, 1, 2, 1, 2);
+      await snap(small.storyId, 1, 1, 0, 1);
+      await snap(small.storyId, 2, 1, 0, 1);
+
       const res = await runNightly(pool, at(4));
       expect(res.merged).toBe(2); // one in p, one in other
+
+      // the absorbed story's snapshots moved to the survivor (hour 1 folded into its row)
+      const snaps = await pool.query(
+        `SELECT story_id, taken_at, article_count, dup_count, outlet_count FROM story_snapshot
+          WHERE project_id = $1 ORDER BY taken_at`,
+        [p],
+      );
+      expect(snaps.rows).toEqual([
+        {
+          story_id: keeperId,
+          taken_at: at(1),
+          article_count: 3,
+          dup_count: 1,
+          outlet_count: 2,
+        },
+        {
+          story_id: keeperId,
+          taken_at: at(2),
+          article_count: 1,
+          dup_count: 0,
+          outlet_count: 1,
+        },
+      ]);
 
       // the absorbed story's detections and alerts now belong to the survivor
       const dets = await pool.query(
@@ -542,7 +582,13 @@ sqlDescribe('stories (Postgres + pgvector)', () => {
       // second consecutive run: nothing to do, nothing changes, nothing re-embedded
       const emb2 = new FakeEmbedder();
       const run2 = await attachPending(pool, emb2, p);
-      expect(run2).toEqual({ embedded: 0, created: 0, attached: 0, dup: 0 });
+      expect(run2).toEqual({
+        embedded: 0,
+        created: 0,
+        attached: 0,
+        dup: 0,
+        snapshots: 0,
+      });
       expect(emb2.calls).toHaveLength(0);
       const after = await stories(p);
       expect(after.map((r) => r.id)).toEqual(before.map((r) => r.id));

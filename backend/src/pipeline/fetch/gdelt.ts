@@ -24,6 +24,16 @@ export function gkgUrl(stamp: string): string {
   return `${GDELT_BASE}/${stamp}.gkg.csv.zip`;
 }
 
+/** GDELT 2.0 Mentions table for one slice (http:// redirects here). */
+export function mentionsUrl(stamp: string): string {
+  return `${GDELT_BASE}/${stamp}.mentions.CSV.zip`;
+}
+
+/** GDELT 2.0 Events table for one slice (the "export" file). */
+export function eventsUrl(stamp: string): string {
+  return `${GDELT_BASE}/${stamp}.export.CSV.zip`;
+}
+
 /** Find the GKG file stamp in lastupdate.txt ("size md5 url" per line). */
 export function parseLastUpdate(text: string): string | null {
   const m = /\/(\d{14})\.gkg\.csv\.zip\s*$/m.exec(text);

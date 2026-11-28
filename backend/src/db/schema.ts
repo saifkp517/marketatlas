@@ -2,10 +2,12 @@
 // Better Auth tables (user, organization, member, ...) live in ./auth-schema.ts (generated).
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -374,6 +376,9 @@ export const article = pgTable(
     places: text('places').array().notNull(), // location names
     themes: text('themes').array().notNull(), // GKG theme codes
     orgs: text('orgs').array().notNull(),
+    // Rows kept before these columns existed stay null; new rows always fill them.
+    persons: text('persons').array(), // GKG V2Persons names
+    tone: doublePrecision('tone'), // first value of GKG V2Tone (overall tone)
     // Title embedding, computed once per kept row. Null until the embedder has seen it.
     embedding: vector('embedding', { dimensions: 384 }),
     storyId: uuid('story_id').references(() => stories.id, {
@@ -387,6 +392,131 @@ export const article = pgTable(
     index('article_countries_idx').using('gin', t.countries),
     index('article_story_idx').on(t.storyId),
     index('article_project_stamp_idx').on(t.projectId, t.fileStamp),
+  ],
+);
+
+// ---------- Storyline inputs ----------
+// Raw material for grouping stories into situations later. Nothing here is read by the pipeline.
+
+// A GDELT 2.0 event (Events/export file) that at least one kept article mentions.
+// Linked to articles through article_event, which is keyed by Mentions rows, not by SOURCEURL.
+export const gdeltEvent = pgTable(
+  'gdelt_event',
+  {
+    globalEventId: bigint('global_event_id', { mode: 'number' }).primaryKey(),
+    eventDate: date('event_date', { mode: 'string' }),
+    actor1Name: text('actor1_name'),
+    actor1Country: text('actor1_country'),
+    actor1Type: text('actor1_type'), // Actor1Type1Code
+    actor2Name: text('actor2_name'),
+    actor2Country: text('actor2_country'),
+    actor2Type: text('actor2_type'), // Actor2Type1Code
+    eventCode: text('event_code'), // CAMEO, text so "043" keeps its zero
+    eventBaseCode: text('event_base_code'),
+    eventRootCode: text('event_root_code'),
+    quadClass: integer('quad_class'),
+    goldstein: doublePrecision('goldstein'),
+    numMentions: integer('num_mentions'),
+    numSources: integer('num_sources'),
+    numArticles: integer('num_articles'),
+    avgTone: doublePrecision('avg_tone'),
+    actionGeoName: text('action_geo_name'),
+    actionGeoCountry: text('action_geo_country'),
+    actionGeoLat: doublePrecision('action_geo_lat'),
+    actionGeoLon: doublePrecision('action_geo_lon'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('gdelt_event_root_idx').on(t.eventRootCode)],
+);
+
+// kept article <-> GDELT event, from the Mentions file (MentionIdentifier == article.url).
+// article_id is the article's gkg_record_id (the article primary key is project + gkg_record_id).
+// No FK to gdelt_event: the link is stored even while the event row is still missing
+// (see gdelt_event_pending and fetch/events.ts).
+export const articleEvent = pgTable(
+  'article_event',
+  {
+    projectId: uuid('project_id').notNull(),
+    articleId: text('article_id').notNull(),
+    globalEventId: bigint('global_event_id', { mode: 'number' }).notNull(),
+    confidence: integer('confidence'), // Mentions.Confidence, 10..100, highest seen
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.projectId, t.articleId],
+      foreignColumns: [article.projectId, article.gkgRecordId],
+    }).onDelete('cascade'),
+    uniqueIndex('article_event_uq').on(
+      t.projectId,
+      t.articleId,
+      t.globalEventId,
+    ),
+    index('article_event_event_idx').on(t.globalEventId),
+  ],
+);
+
+// Events a kept article mentions whose row was not in that slice's Events file. Filled when a
+// later-processed Events file has them; dropped after 72 hours.
+export const gdeltEventPending = pgTable(
+  'gdelt_event_pending',
+  {
+    globalEventId: bigint('global_event_id', { mode: 'number' }).primaryKey(),
+    // The slice whose Events file holds the row: Mentions.EventTimeDate (when GDELT first
+    // recorded the event). Only that slice's file is searched for it. Null = search every file.
+    eventStamp: text('event_stamp'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('gdelt_event_pending_stamp_idx').on(t.eventStamp),
+    index('gdelt_event_pending_created_idx').on(t.createdAt),
+  ],
+);
+
+// An hourly picture of a project's active stories, taken at hour boundaries of SLICE time
+// (so a backfill replay writes the same history live would). Kept 30 days.
+export const storySnapshot = pgTable(
+  'story_snapshot',
+  {
+    storyId: uuid('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    takenAt: timestamp('taken_at', { withTimezone: true }).notNull(),
+    articleCount: integer('article_count').notNull(),
+    dupCount: integer('dup_count').notNull(),
+    outletCount: integer('outlet_count').notNull(),
+    status: storyStatus('status').notNull(),
+    rankScore: doublePrecision('rank_score').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.storyId, t.takenAt] }),
+    index('story_snapshot_project_taken_idx').on(t.projectId, t.takenAt),
+  ],
+);
+
+// Articles the relevance filter dropped at stages 2-4 (weak-location, roundup, topic); stage 1
+// is not recorded. A capped sample per slice and stage. Kept 30 days.
+export const droppedArticle = pgTable(
+  'dropped_article',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    gkgRecordId: text('gkg_record_id').notNull(),
+    title: text('title').notNull(),
+    url: text('url').notNull(),
+    stage: text('stage').notNull(), // weak-location | roundup | topic
+    sliceTs: timestamp('slice_ts', { withTimezone: true }).notNull(),
+    droppedAt: timestamp('dropped_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.gkgRecordId] }),
+    index('dropped_article_slice_idx').on(t.sliceTs),
   ],
 );
 

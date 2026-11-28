@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { pool } from '../../db/client';
+import { cleanupRetention } from '../retention';
 import { attachPending, AttachStats } from './attach';
 import { STORY_CONFIG } from './config';
 import { defaultEmbedder, Embedder } from './embedder';
@@ -68,6 +69,14 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
       );
     } catch (e) {
       this.log.error(`nightly failed: ${(e as Error).message}`);
+    }
+    try {
+      const r = await cleanupRetention(pool);
+      this.log.log(
+        `nightly cleanup: ${r.snapshots} snapshots, ${r.dropped} dropped samples, ${r.pending} pending ids, ${r.events} unlinked events`,
+      );
+    } catch (e) {
+      this.log.error(`nightly cleanup failed: ${(e as Error).message}`);
     }
   }
 }

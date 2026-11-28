@@ -12,10 +12,19 @@
  *     centroid is a time-decayed mean (see decayBlend: weights halve every centroidHalfLifeHours)
  *   - outlets / places / orgs are merged and first_seen / last_seen widened either way.
  *
+ * Story snapshots: attachPending walks the articles oldest to newest, and each time the next
+ * article's SLICE time (its GDELT file stamp) crosses an hour boundary it first writes a
+ * story_snapshot of the project's active stories, taken_at = that boundary. Because the stories
+ * at that moment hold exactly the articles before the boundary, a backfill replay writes the
+ * same history live would, whatever the wall-clock time. A boundary with no articles in it is
+ * written too (same state) as long as a later article arrives; a snapshot is for stories
+ * active at the boundary (not dormant, last_seen within dormantHours of it).
+ *
  * Every attach runs in one transaction under a per-project advisory lock, so the
  * nightly merge and the ingest worker never interleave on the same project.
  */
 import type { Pool, PoolClient } from 'pg';
+import { stampToDate } from '../fetch/gdelt';
 import { STORY_CONFIG, StoryConfig } from './config';
 import type { Embedder } from './embedder';
 import { decayBlend, fromSql, toSql } from './vectors';
@@ -164,6 +173,7 @@ export async function attachArticle(
 
 interface PendingRow {
   gkg_record_id: string;
+  file_stamp: string;
   at: Date;
   source: string;
   title: string;
@@ -177,6 +187,57 @@ export interface AttachStats {
   created: number;
   attached: number;
   dup: number;
+  /** story_snapshot rows written. */
+  snapshots: number;
+}
+
+const HOUR_MS = 3_600_000;
+/** Never write more than this many boundaries for one gap in the news (30 days of hours). */
+const MAX_GAP_BOUNDARIES = 24 * 30;
+const hourOf = (t: Date) => Math.floor(t.getTime() / HOUR_MS) * HOUR_MS;
+
+/** Slice time of an article row: its GDELT file stamp, else its own timestamp. */
+const sliceTime = (r: { file_stamp: string; at: Date }): Date =>
+  /^\d{14}$/.test(r.file_stamp) ? stampToDate(r.file_stamp) : r.at;
+
+/**
+ * Write the snapshot of one project's active stories as of `takenAt` (an hour boundary).
+ * Idempotent: a story already snapshotted at that boundary keeps its row.
+ */
+export async function snapshotStories(
+  q: Pick<Pool, 'query'>,
+  projectId: string,
+  takenAt: Date,
+  cfg: StoryConfig = STORY_CONFIG,
+): Promise<number> {
+  const r = await q.query(
+    `INSERT INTO story_snapshot (story_id, project_id, taken_at, article_count, dup_count, outlet_count, status, rank_score)
+     SELECT s.id, s.project_id, $2::timestamptz, s.article_count, s.dup_count, cardinality(s.outlets), s.status,
+            ln(1 + cardinality(s.outlets)) + ln(1 + s.article_count)
+              + exp(-GREATEST(extract(epoch FROM ($2::timestamptz - s.last_seen)), 0) / 3600.0 / $4::float8)
+       FROM stories s
+      WHERE s.project_id = $1 AND s.status = 'active'
+        AND s.last_seen > $2::timestamptz - make_interval(hours => $3::int)
+     ON CONFLICT (story_id, taken_at) DO NOTHING`,
+    [projectId, takenAt, cfg.dormantHours, cfg.recencyDecayHours],
+  );
+  return r.rowCount ?? 0;
+}
+
+/** Slice time of the newest article already attached: where the snapshots left off. */
+async function lastAttachedSlice(
+  pool: Pool,
+  projectId: string,
+): Promise<Date | null> {
+  const { rows } = await pool.query<{ stamp: string | null; at: Date | null }>(
+    `SELECT max(file_stamp) FILTER (WHERE file_stamp ~ '^[0-9]{14}$') AS stamp,
+            max(COALESCE(ts, created_at)) AS at
+       FROM article WHERE project_id = $1 AND story_id IS NOT NULL`,
+    [projectId],
+  );
+  const r = rows[0];
+  if (r?.stamp) return stampToDate(r.stamp);
+  return r?.at ?? null;
 }
 
 /**
@@ -190,10 +251,19 @@ export async function attachPending(
   projectId: string,
   cfg: StoryConfig = STORY_CONFIG,
 ): Promise<AttachStats> {
-  const stats: AttachStats = { embedded: 0, created: 0, attached: 0, dup: 0 };
+  const stats: AttachStats = {
+    embedded: 0,
+    created: 0,
+    attached: 0,
+    dup: 0,
+    snapshots: 0,
+  };
+  // the hour (slice time) the stories are currently "in"; null until the first article is seen
+  const done = await lastAttachedSlice(pool, projectId);
+  let hour: number | null = done ? hourOf(done) : null;
   for (;;) {
     const { rows } = await pool.query<PendingRow>(
-      `SELECT gkg_record_id, COALESCE(ts, created_at) AS at, source, title, places, orgs,
+      `SELECT gkg_record_id, file_stamp, COALESCE(ts, created_at) AS at, source, title, places, orgs,
               embedding::text AS embedding
          FROM article
         WHERE project_id = $1 AND story_id IS NULL AND title <> ''
@@ -221,6 +291,23 @@ export async function attachPending(
 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
+      const h = hourOf(sliceTime(r));
+      if (hour === null) hour = h;
+      else if (h > hour) {
+        // crossing into a later hour: the stories now are the stories at each boundary passed
+        for (
+          let b = Math.max(hour + HOUR_MS, h - MAX_GAP_BOUNDARIES * HOUR_MS);
+          b <= h;
+          b += HOUR_MS
+        )
+          stats.snapshots += await snapshotStories(
+            pool,
+            projectId,
+            new Date(b),
+            cfg,
+          );
+        hour = h;
+      }
       const { outcome } = await attachArticle(
         pool,
         {

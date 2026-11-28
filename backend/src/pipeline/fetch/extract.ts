@@ -1,11 +1,23 @@
-/** Turn a GKG file's text into the articles one project keeps. Pure, no I/O. */
+/** Turn a GKG file's lines into the articles one project keeps. Pure, no I/O. */
 import type { schema } from '../../db/client';
 import { classify, parseLine, prefilter } from '../classify/classify';
 import type { Rules } from '../classify/classify';
 import { failedStage, noDrops } from '../filters/filters';
 import type { DropCounts } from '../filters/filters';
+import type { Stage } from '../filters/config';
 
 export type Article = typeof schema.article.$inferInsert;
+
+/** A record the filter dropped at stages 2-4 (stage 1 is not recorded). */
+export interface DroppedSample {
+  gkgRecordId: string;
+  title: string;
+  url: string;
+  stage: Exclude<Stage, 'location'>;
+}
+
+/** Most dropped samples kept per stage per slice (counts in `dropped` stay exact). */
+export const DROPPED_SAMPLE_CAP = 100;
 
 const uniq = (xs: Iterable<string>) => [...new Set(xs)].filter(Boolean).sort();
 
@@ -13,42 +25,58 @@ const uniq = (xs: Iterable<string>) => [...new Set(xs)].filter(Boolean).sort();
  * The relevance filter decides keep or drop (stage 1 is classify(), stages 2-4 are in filters/);
  * the article keeps raw GDELT fields. `dropped` counts, per stage, the records that got as far as
  * being parsed: lines the cheap prefilter rejects are not counted.
+ *
+ * Feed it one line at a time (`push`), so the worker can stream a file without holding it.
  */
-export function extract(
-  text: string,
-  projectId: string,
-  fileStamp: string,
-  rules: Rules,
-): { lines: number; articles: Article[]; dropped: DropCounts } {
-  const articles: Article[] = [];
-  const seen = new Set<string>();
-  const dropped = noDrops();
-  let lines = 0;
-  for (const line of text.split('\n')) {
-    if (!line) continue;
-    lines++;
-    if (!prefilter(line, rules)) continue;
+export class Extractor {
+  readonly articles: Article[] = [];
+  readonly dropped: DropCounts = noDrops();
+  readonly droppedSamples: DroppedSample[] = [];
+  lines = 0;
+  private readonly seen = new Set<string>();
+  private readonly sampled: Record<string, number> = {};
+
+  constructor(
+    private readonly projectId: string,
+    private readonly fileStamp: string,
+    private readonly rules: Rules,
+  ) {}
+
+  push(line: string): void {
+    if (!line) return;
+    this.lines++;
+    if (!prefilter(line, this.rules)) return;
     const rec = parseLine(line);
-    if (!rec?.gkg_record_id || seen.has(rec.gkg_record_id)) continue;
-    const rows = classify(rec, rules);
+    if (!rec?.gkg_record_id || this.seen.has(rec.gkg_record_id)) return;
+    const rows = classify(rec, this.rules);
     if (!rows.length) {
-      dropped.location++;
-      continue;
+      this.dropped.location++;
+      return;
     }
     const stage = failedStage(
       rec,
       rows.map((r) => r.zone),
-      rules,
+      this.rules,
     );
     if (stage) {
-      dropped[stage]++;
-      continue;
+      this.dropped[stage]++;
+      if (
+        (this.sampled[stage] = (this.sampled[stage] ?? 0) + 1) <=
+        DROPPED_SAMPLE_CAP
+      )
+        this.droppedSamples.push({
+          gkgRecordId: rec.gkg_record_id,
+          title: rec.title,
+          url: rec.url,
+          stage,
+        });
+      return;
     }
-    seen.add(rec.gkg_record_id);
-    articles.push({
-      projectId,
+    this.seen.add(rec.gkg_record_id);
+    this.articles.push({
+      projectId: this.projectId,
       gkgRecordId: rec.gkg_record_id,
-      fileStamp,
+      fileStamp: this.fileStamp,
       ts: rec.ts,
       source: rec.source,
       url: rec.url,
@@ -57,7 +85,30 @@ export function extract(
       places: uniq(rec.locations.map((l) => l.name)),
       themes: uniq(rec.themes),
       orgs: uniq(rec.orgs),
+      persons: uniq(rec.persons),
+      tone: rec.tone,
     });
   }
-  return { lines, articles, dropped };
+}
+
+/** Whole-text convenience over Extractor (tests, scripts). */
+export function extract(
+  text: string,
+  projectId: string,
+  fileStamp: string,
+  rules: Rules,
+): {
+  lines: number;
+  articles: Article[];
+  dropped: DropCounts;
+  droppedSamples: DroppedSample[];
+} {
+  const ex = new Extractor(projectId, fileStamp, rules);
+  for (const line of text.split('\n')) ex.push(line);
+  return {
+    lines: ex.lines,
+    articles: ex.articles,
+    dropped: ex.dropped,
+    droppedSamples: ex.droppedSamples,
+  };
 }

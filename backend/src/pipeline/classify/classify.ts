@@ -31,6 +31,7 @@ const C_ID = 0,
   C_URL = 4;
 const C_V2THEMES = 8,
   C_V2LOCATIONS = 10,
+  C_V2PERSONS = 12,
   C_V2ORGS = 14,
   C_V2TONE = 15;
 const C_AMOUNTS = 24,
@@ -67,6 +68,7 @@ export interface GkgRecord {
   themes: Set<string>;
   locations: Location[];
   orgs: string[];
+  persons: string[];
   tone: number | null;
   amounts: string;
   translated: boolean;
@@ -646,6 +648,7 @@ export function parseLine(line: string): GkgRecord | null {
     themes: new Set(parseOffsetList(cols[C_V2THEMES])),
     locations: parseLocations(cols[C_V2LOCATIONS]),
     orgs: parseOffsetList(cols[C_V2ORGS]),
+    persons: parseOffsetList(cols[C_V2PERSONS]),
     tone,
     amounts: cols[C_AMOUNTS],
     translated: cols[C_TRANSLATION].trim() !== '',

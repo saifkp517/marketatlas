@@ -105,6 +105,7 @@ describe('extract', () => {
     expect(a.themes).toContain('MARITIME');
     expect(a.fileStamp).toBe('20261123120000');
     expect(a.projectId).toBe('proj-1');
-    expect(a).not.toHaveProperty('tone');
+    expect(a.tone).toBe(-2); // first value of V2Tone
+    expect(a.persons).toEqual([]);
   });
 });

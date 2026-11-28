@@ -115,6 +115,37 @@ export async function mergeProject(
       `UPDATE detections SET story_id = $1 WHERE story_id = ANY($2::uuid[])`,
       [keep.id, ids],
     );
+    // hourly snapshots move too. Both stories may have one at the same hour: fold the absorbed
+    // story's numbers into the survivor's (counts add; outlets overlap so the larger is kept)
+    await c.query(
+      `UPDATE story_snapshot k SET
+         article_count = k.article_count + a.article_count,
+         dup_count = k.dup_count + a.dup_count,
+         outlet_count = GREATEST(k.outlet_count, a.outlet_count),
+         rank_score = GREATEST(k.rank_score, a.rank_score)
+       FROM (SELECT taken_at, sum(article_count)::int AS article_count, sum(dup_count)::int AS dup_count,
+                    max(outlet_count) AS outlet_count, max(rank_score) AS rank_score
+               FROM story_snapshot WHERE story_id = ANY($2::uuid[]) GROUP BY taken_at) a
+       WHERE k.story_id = $1 AND k.taken_at = a.taken_at`,
+      [keep.id, ids],
+    );
+    await c.query(
+      `DELETE FROM story_snapshot a WHERE a.story_id = ANY($2::uuid[]) AND EXISTS (
+         SELECT 1 FROM story_snapshot k WHERE k.story_id = $1 AND k.taken_at = a.taken_at)`,
+      [keep.id, ids],
+    );
+    // what is left of the absorbed stories' snapshots: several of them may share an hour
+    await c.query(
+      `INSERT INTO story_snapshot (story_id, project_id, taken_at, article_count, dup_count, outlet_count, status, rank_score)
+       SELECT $1::uuid, $3::uuid, taken_at, sum(article_count)::int, sum(dup_count)::int,
+              max(outlet_count), 'active', max(rank_score)
+         FROM story_snapshot WHERE story_id = ANY($2::uuid[]) GROUP BY taken_at`,
+      [keep.id, ids, projectId],
+    );
+    await c.query(
+      `DELETE FROM story_snapshot WHERE story_id = ANY($1::uuid[])`,
+      [ids],
+    );
     for (const id of ids) {
       // one alert per scope + slice: if the survivor already has one for that slice, fold this
       // one into it (kinds, detection ids) and drop it; move the rest

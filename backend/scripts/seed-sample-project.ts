@@ -13,7 +13,9 @@
  *   npm run seed:sample -- --stop-after=backfill   # exit once the backfill replay is done
  *   npm run seed:sample -- --create-only      # create, send the Discord test, exit; the running
  *                                             # backend's worker picks it up (use this on the VPS)
- *   env: SAMPLE_BACKFILL_DAYS (default 2), SAMPLE_ORG_ID (default: first workspace, or a new one)
+ *   env: SAMPLE_BACKFILL_DAYS (default 2), SAMPLE_ORG_ID (default: first workspace, or a new one),
+ *        SAMPLE_NAME (default "Strait of Hormuz (sample)"; a different name makes a separate project,
+ *        e.g. SAMPLE_NAME="Strait of Hormuz (15d)" SAMPLE_BACKFILL_DAYS=15 ... -- --create-only)
  */
 import '../src/env';
 const createOnly = process.argv.includes('--create-only');
@@ -30,7 +32,7 @@ import { sendDiscord, webhookFor } from '../src/pipeline/bursts/discord';
 import { ProjectsModule } from '../src/projects/projects.module';
 import { ProjectsService } from '../src/projects/projects.service';
 
-const NAME = 'Strait of Hormuz (sample)';
+const NAME = process.env.SAMPLE_NAME || 'Strait of Hormuz (sample)';
 const arg = (k: string) =>
   process.argv.find((a) => a === `--${k}` || a.startsWith(`--${k}=`));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

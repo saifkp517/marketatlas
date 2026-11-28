@@ -1,0 +1,1496 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9c84c75e-27af-464c-8654-7713911ed712",
+  "prevIds": [
+    "5e6aece4-9b2f-411e-9f8f-c569873cbb02"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "article_event"
+      ],
+      "writes": [
+        "s|tbl|public.article_event",
+        "n|tbl|public.article_event",
+        "e|tbl|public.article_event",
+        "n|rel|public.article_event",
+        "n|type|public.article_event"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "dropped_article"
+      ],
+      "writes": [
+        "s|tbl|public.dropped_article",
+        "n|tbl|public.dropped_article",
+        "e|tbl|public.dropped_article",
+        "n|rel|public.dropped_article",
+        "n|type|public.dropped_article",
+        "n|rel|public.dropped_article_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "gdelt_event"
+      ],
+      "writes": [
+        "s|tbl|public.gdelt_event",
+        "n|tbl|public.gdelt_event",
+        "e|tbl|public.gdelt_event",
+        "n|rel|public.gdelt_event",
+        "n|type|public.gdelt_event",
+        "n|rel|public.gdelt_event_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "gdelt_event_pending"
+      ],
+      "writes": [
+        "s|tbl|public.gdelt_event_pending",
+        "n|tbl|public.gdelt_event_pending",
+        "e|tbl|public.gdelt_event_pending",
+        "n|rel|public.gdelt_event_pending",
+        "n|type|public.gdelt_event_pending",
+        "n|rel|public.gdelt_event_pending_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "story_snapshot"
+      ],
+      "writes": [
+        "s|tbl|public.story_snapshot",
+        "n|tbl|public.story_snapshot",
+        "e|tbl|public.story_snapshot",
+        "n|rel|public.story_snapshot",
+        "n|type|public.story_snapshot",
+        "n|rel|public.story_snapshot_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.story_status"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "article",
+        "persons"
+      ],
+      "writes": [
+        "s|col|public.article.persons",
+        "n|col|public.article.persons",
+        "e|col|public.article.persons"
+      ],
+      "reads": [
+        "n|tbl|public.article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "article",
+        "tone"
+      ],
+      "writes": [
+        "s|col|public.article.tone",
+        "n|col|public.article.tone",
+        "e|col|public.article.tone"
+      ],
+      "reads": [
+        "n|tbl|public.article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "article_event",
+        "article_event_uq"
+      ],
+      "writes": [
+        "s|idx|public.article_event_uq",
+        "n|idx|public.article_event_uq",
+        "e|idx|public.article_event_uq",
+        "n|rel|public.article_event_uq"
+      ],
+      "reads": [
+        "n|tbl|public.article_event",
+        "n|sch|public",
+        "n|col|public.article_event.project_id",
+        "n|col|public.article_event.article_id",
+        "n|col|public.article_event.global_event_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "article_event",
+        "article_event_event_idx"
+      ],
+      "writes": [
+        "s|idx|public.article_event_event_idx",
+        "n|idx|public.article_event_event_idx",
+        "e|idx|public.article_event_event_idx",
+        "n|rel|public.article_event_event_idx"
+      ],
+      "reads": [
+        "n|tbl|public.article_event",
+        "n|sch|public",
+        "n|col|public.article_event.global_event_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dropped_article",
+        "dropped_article_slice_idx"
+      ],
+      "writes": [
+        "s|idx|public.dropped_article_slice_idx",
+        "n|idx|public.dropped_article_slice_idx",
+        "e|idx|public.dropped_article_slice_idx",
+        "n|rel|public.dropped_article_slice_idx"
+      ],
+      "reads": [
+        "n|tbl|public.dropped_article",
+        "n|sch|public",
+        "n|col|public.dropped_article.slice_ts"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "gdelt_event",
+        "gdelt_event_root_idx"
+      ],
+      "writes": [
+        "s|idx|public.gdelt_event_root_idx",
+        "n|idx|public.gdelt_event_root_idx",
+        "e|idx|public.gdelt_event_root_idx",
+        "n|rel|public.gdelt_event_root_idx"
+      ],
+      "reads": [
+        "n|tbl|public.gdelt_event",
+        "n|sch|public",
+        "n|col|public.gdelt_event.event_root_code"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "gdelt_event_pending",
+        "gdelt_event_pending_stamp_idx"
+      ],
+      "writes": [
+        "s|idx|public.gdelt_event_pending_stamp_idx",
+        "n|idx|public.gdelt_event_pending_stamp_idx",
+        "e|idx|public.gdelt_event_pending_stamp_idx",
+        "n|rel|public.gdelt_event_pending_stamp_idx"
+      ],
+      "reads": [
+        "n|tbl|public.gdelt_event_pending",
+        "n|sch|public",
+        "n|col|public.gdelt_event_pending.event_stamp"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "gdelt_event_pending",
+        "gdelt_event_pending_created_idx"
+      ],
+      "writes": [
+        "s|idx|public.gdelt_event_pending_created_idx",
+        "n|idx|public.gdelt_event_pending_created_idx",
+        "e|idx|public.gdelt_event_pending_created_idx",
+        "n|rel|public.gdelt_event_pending_created_idx"
+      ],
+      "reads": [
+        "n|tbl|public.gdelt_event_pending",
+        "n|sch|public",
+        "n|col|public.gdelt_event_pending.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "story_snapshot",
+        "story_snapshot_project_taken_idx"
+      ],
+      "writes": [
+        "s|idx|public.story_snapshot_project_taken_idx",
+        "n|idx|public.story_snapshot_project_taken_idx",
+        "e|idx|public.story_snapshot_project_taken_idx",
+        "n|rel|public.story_snapshot_project_taken_idx"
+      ],
+      "reads": [
+        "n|tbl|public.story_snapshot",
+        "n|sch|public",
+        "n|col|public.story_snapshot.project_id",
+        "n|col|public.story_snapshot.taken_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "article_event"
+      ],
+      "writes": [
+        "s|fk|public.article_event.article_event_6DuWhELfWAaz_fkey",
+        "n|fk|public.article_event.article_event_6DuWhELfWAaz_fkey",
+        "e|fk|public.article_event.article_event_6DuWhELfWAaz_fkey",
+        "n|con|public.article_event.article_event_6DuWhELfWAaz_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.article_event",
+        "n|sch|public",
+        "n|tbl|public.article",
+        "n|sch|public",
+        "n|col|public.article_event.project_id",
+        "n|col|public.article_event.article_id",
+        "n|col|public.article.project_id",
+        "n|col|public.article.gkg_record_id",
+        "e|uniqueness|public.article.gkg_record_id.project_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "dropped_article"
+      ],
+      "writes": [
+        "s|fk|public.dropped_article.dropped_article_project_id_project_id_fkey",
+        "n|fk|public.dropped_article.dropped_article_project_id_project_id_fkey",
+        "e|fk|public.dropped_article.dropped_article_project_id_project_id_fkey",
+        "n|con|public.dropped_article.dropped_article_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.dropped_article",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.dropped_article.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "story_snapshot"
+      ],
+      "writes": [
+        "s|fk|public.story_snapshot.story_snapshot_story_id_stories_id_fkey",
+        "n|fk|public.story_snapshot.story_snapshot_story_id_stories_id_fkey",
+        "e|fk|public.story_snapshot.story_snapshot_story_id_stories_id_fkey",
+        "n|con|public.story_snapshot.story_snapshot_story_id_stories_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.story_snapshot",
+        "n|sch|public",
+        "n|tbl|public.stories",
+        "n|sch|public",
+        "n|col|public.story_snapshot.story_id",
+        "n|col|public.stories.id",
+        "e|uniqueness|public.stories.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "story_snapshot"
+      ],
+      "writes": [
+        "s|fk|public.story_snapshot.story_snapshot_project_id_project_id_fkey",
+        "n|fk|public.story_snapshot.story_snapshot_project_id_project_id_fkey",
+        "e|fk|public.story_snapshot.story_snapshot_project_id_project_id_fkey",
+        "n|con|public.story_snapshot.story_snapshot_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.story_snapshot",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.story_snapshot.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "article_event",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "dropped_article",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "gdelt_event",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "gdelt_event_pending",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "story_snapshot",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article",
+        "name": "persons",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article",
+        "name": "tone",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "article_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "global_event_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "confidence",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "gkg_record_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "stage",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "slice_ts",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "dropped_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "global_event_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "event_date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "actor1_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "actor1_country",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "actor1_type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "actor2_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "actor2_country",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "actor2_type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "event_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "event_base_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "event_root_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "quad_class",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "goldstein",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "num_mentions",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "num_sources",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "num_articles",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "avg_tone",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "action_geo_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "action_geo_country",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "action_geo_lat",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "action_geo_lon",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event_pending",
+        "name": "global_event_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event_pending",
+        "name": "event_stamp",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event_pending",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "story_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "taken_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "article_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "dup_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "outlet_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "status",
+        "type": "story_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "rank_score",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "article_event_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "article_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "global_event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "article_event_event_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "global_event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "dropped_article_slice_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "slice_ts",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "gdelt_event_root_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "event_root_code",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event_pending",
+        "name": "gdelt_event_pending_stamp_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "event_stamp",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event_pending",
+        "name": "gdelt_event_pending_created_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "story_snapshot_project_taken_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "taken_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_event",
+        "name": "article_event_6DuWhELfWAaz_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id",
+          "article_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "article",
+        "columnsTo": [
+          "project_id",
+          "gkg_record_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "dropped_article_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "story_snapshot_story_id_stories_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "story_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "stories",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "story_snapshot_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dropped_article",
+        "name": "dropped_article_pkey",
+        "columns": [
+          "project_id",
+          "gkg_record_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "story_snapshot",
+        "name": "story_snapshot_pkey",
+        "columns": [
+          "story_id",
+          "taken_at"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event",
+        "name": "gdelt_event_pkey",
+        "columns": [
+          "global_event_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gdelt_event_pending",
+        "name": "gdelt_event_pending_pkey",
+        "columns": [
+          "global_event_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

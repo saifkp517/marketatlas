@@ -9,6 +9,10 @@
  * Projects take turns one file at a time, so a new project sees today's news
  * within seconds and older days fill in behind. One download at a time overall.
  * Each file's articles are saved as soon as it is done, so readers see them right away.
+ * Files are streamed line by line (fetch/stream.ts), never held whole: the VPS has 512 MB.
+ * After a slice's GKG file is saved, its GDELT Mentions and Events are linked to the kept
+ * articles (fetch/events.ts) and a sample of what filter stages 2-4 dropped is stored; neither
+ * can fail the slice.
  *
  * Once a project has every file in its window, its new articles are embedded and attached
  * to stories (see ../stories/attach.ts), oldest first, so stories build in the order of the news.
@@ -35,21 +39,22 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
-import { db, schema } from '../../db/client';
+import { db, pool, schema } from '../../db/client';
 import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
 import { BurstsService } from '../bursts/bursts.service';
 import { StoriesService } from '../stories/stories.service';
 import { dropLine } from '../filters/filters';
-import { extract } from './extract';
+import { Extractor } from './extract';
+import { linkSlice } from './events';
 import {
   LAST_UPDATE_URL,
   gkgUrl,
   parseLastUpdate,
   recentStamps,
   stampToDate,
-  unzipFirst,
 } from './gdelt';
+import { openLines } from './stream';
 
 const TICK_MS = 15 * 60 * 1000;
 const LATEST_REFRESH_MS = 60 * 1000;
@@ -226,31 +231,73 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
 
   private async processFile(p: ActiveProject, stamp: string) {
     try {
-      const res = await fetch(gkgUrl(stamp));
-      if (res.status === 404) {
+      const lines = await openLines(gkgUrl(stamp));
+      if (!lines) {
         await this.mark(p.id, stamp, 'missing');
-      } else {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = unzipFirst(Buffer.from(await res.arrayBuffer())).toString(
-          'utf8',
-        );
-        const out = extract(text, p.id, stamp, p.rules);
-        await db.transaction(async (tx) => {
-          for (let i = 0; i < out.articles.length; i += CHUNK)
-            await tx
-              .insert(schema.article)
-              .values(out.articles.slice(i, i + CHUNK))
-              .onConflictDoNothing();
-        });
-        await this.mark(p.id, stamp, 'ok', out.articles.length);
-        this.log.log(
-          `project ${p.id} ${stamp}: ${out.lines} lines, ${dropLine(out.articles.length, out.dropped)}`,
-        );
+        return;
       }
+      // streamed line by line: only this slice's kept articles are held in memory
+      const ex = new Extractor(p.id, stamp, p.rules);
+      for await (const line of lines) ex.push(line);
+      await db.transaction(async (tx) => {
+        for (let i = 0; i < ex.articles.length; i += CHUNK)
+          await tx
+            .insert(schema.article)
+            .values(ex.articles.slice(i, i + CHUNK))
+            .onConflictDoNothing();
+      });
+      await this.mark(p.id, stamp, 'ok', ex.articles.length);
+      this.log.log(
+        `project ${p.id} ${stamp}: ${ex.lines} lines, ${dropLine(ex.articles.length, ex.dropped)}`,
+      );
+      // Extras below never fail the slice: it is already saved and marked done.
+      await this.saveDropped(p.id, stamp, ex);
+      await this.linkEvents(p.id, stamp);
     } catch (e) {
       const msg = (e as Error).message;
       this.log.warn(`project ${p.id} ${stamp}: ${msg}`);
       await this.mark(p.id, stamp, 'error', null, msg);
+    }
+  }
+
+  /** Samples of what filter stages 2-4 dropped (see dropped_article). */
+  private async saveDropped(projectId: string, stamp: string, ex: Extractor) {
+    if (!ex.droppedSamples.length) return;
+    try {
+      const sliceTs = stampToDate(stamp);
+      for (let i = 0; i < ex.droppedSamples.length; i += CHUNK)
+        await db
+          .insert(schema.droppedArticle)
+          .values(
+            ex.droppedSamples
+              .slice(i, i + CHUNK)
+              .map((d) => ({ ...d, projectId, sliceTs })),
+          )
+          .onConflictDoNothing();
+    } catch (e) {
+      this.log.warn(
+        `project ${projectId} ${stamp}: dropped samples not saved: ${(e as Error).message}`,
+      );
+    }
+  }
+
+  /** Link this slice's Mentions/Events to the project's articles (see ./events.ts). */
+  private async linkEvents(projectId: string, stamp: string) {
+    try {
+      const r = await linkSlice(pool, {
+        projectId,
+        stamp,
+        open: openLines,
+        warn: (m) => this.log.warn(`project ${projectId}: ${m}`),
+      });
+      if (r.links || r.eventsStored || r.mentions === 'missing')
+        this.log.log(
+          `project ${projectId} ${stamp}: mentions ${r.mentions} (${r.mentionRows} rows), ${r.links} links, events ${r.events}, ${r.eventsStored} stored (${r.pendingResolved} from pending), ${r.pendingAdded} pending`,
+        );
+    } catch (e) {
+      this.log.warn(
+        `project ${projectId} ${stamp}: event links failed: ${(e as Error).message}`,
+      );
     }
   }
 
