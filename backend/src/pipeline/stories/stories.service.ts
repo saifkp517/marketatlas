@@ -7,7 +7,7 @@ import {
 import { pool } from '../../db/client';
 import { attachPending, AttachStats } from './attach';
 import { STORY_CONFIG } from './config';
-import { Embedder, HttpEmbedder } from './embedder';
+import { defaultEmbedder, Embedder } from './embedder';
 import { runNightly } from './nightly';
 import { rankStories } from './rank';
 
@@ -16,7 +16,7 @@ import { rankStories } from './rank';
 export class StoriesService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(StoriesService.name);
   private timer?: NodeJS.Timeout;
-  private embedder: Embedder = new HttpEmbedder();
+  private embedder: Embedder = defaultEmbedder();
 
   get enabled() {
     return process.env.FETCH_ENABLED === '1';
