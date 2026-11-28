@@ -1,0 +1,92 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { db, schema } from '../db/client';
+import { buildRules } from '../pipeline/classify/classify';
+import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
+import {
+  FetchService,
+  MAX_BACKFILL_DAYS,
+} from '../pipeline/fetch/fetch.service';
+
+export function checkDays(d: unknown): number | undefined {
+  if (d === undefined || d === null) return undefined;
+  const n = Number(d);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_BACKFILL_DAYS)
+    throw new BadRequestException({
+      message: `backfillDays must be a whole number from 1 to ${MAX_BACKFILL_DAYS}.`,
+    });
+  return n;
+}
+
+/** Throws 400 if the classifier can't build rules from this config. */
+export function validateConfig(b: {
+  zones?: Record<string, unknown>;
+  markets?: Record<string, unknown>;
+}) {
+  if (!b.zones || !b.markets)
+    throw new BadRequestException({
+      message: 'zones and markets are required.',
+    });
+  try {
+    buildRules(
+      b.zones as unknown as ZonesConfig,
+      b.markets as unknown as MarketsConfig,
+    );
+  } catch (e) {
+    throw new BadRequestException({
+      message: `Invalid config: ${(e as Error).message}`,
+    });
+  }
+}
+
+export interface NewProject {
+  name: string;
+  description?: string;
+  /** Days of GDELT history to fill in, 1-30. Default 7. */
+  backfillDays?: number;
+  zones: Record<string, unknown>;
+  markets: Record<string, unknown>;
+  /** Burst alerts go here. Null: the DISCORD_WEBHOOK_URL env fallback. */
+  discordWebhookUrl?: string | null;
+}
+
+/** What POST /api/workspaces/:orgId/projects does. The seed script calls the same method. */
+@Injectable()
+export class ProjectsService {
+  constructor(private readonly fetcher: FetchService) {}
+
+  /** Validate, save the project with config v1 already launched, and start the fetch loop. */
+  async createAndLaunch(
+    orgId: string,
+    userId: string | null,
+    body: NewProject,
+  ) {
+    if (!body.name?.trim())
+      throw new BadRequestException({ message: 'name is required.' });
+    validateConfig(body);
+    const days = checkDays(body.backfillDays);
+    const project = await db.transaction(async (tx) => {
+      const [p] = await tx
+        .insert(schema.project)
+        .values({
+          organizationId: orgId,
+          name: body.name.trim(),
+          description: body.description ?? null,
+          ...(days ? { backfillDays: days } : {}),
+          discordWebhookUrl: body.discordWebhookUrl ?? null,
+          launchedAt: new Date(),
+          createdBy: userId,
+        })
+        .returning();
+      await tx.insert(schema.projectConfig).values({
+        projectId: p.id,
+        version: 1,
+        zones: body.zones,
+        markets: body.markets,
+        createdBy: userId,
+      });
+      return p;
+    });
+    this.fetcher.kick();
+    return project;
+  }
+}

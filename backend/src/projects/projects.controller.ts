@@ -21,13 +21,9 @@ import { and, count, desc, eq, gte, inArray, isNull, max } from 'drizzle-orm';
 import type { Request } from 'express';
 import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
-import { buildRules } from '../pipeline/classify/classify';
-import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
-import {
-  FetchService,
-  filesFor,
-  MAX_BACKFILL_DAYS,
-} from '../pipeline/fetch/fetch.service';
+import { FetchService, filesFor } from '../pipeline/fetch/fetch.service';
+import { StoriesService } from '../pipeline/stories/stories.service';
+import { checkDays, ProjectsService, validateConfig } from './projects.service';
 
 export class ConfigBody {
   /** Same shape as zones.yaml: { zone_groups, zones, prefilter_country_codes, ... } */
@@ -64,40 +60,16 @@ export class ProjectSettingsBody {
   backfillDays?: number;
 }
 
-function checkDays(d: unknown): number | undefined {
-  if (d === undefined || d === null) return undefined;
-  const n = Number(d);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_BACKFILL_DAYS)
-    throw new BadRequestException({
-      message: `backfillDays must be a whole number from 1 to ${MAX_BACKFILL_DAYS}.`,
-    });
-  return n;
-}
-
-/** Throws 400 if the classifier can't build rules from this config. */
-function validateConfig(b: Partial<ConfigBody>) {
-  if (!b.zones || !b.markets)
-    throw new BadRequestException({
-      message: 'zones and markets are required.',
-    });
-  try {
-    buildRules(
-      b.zones as unknown as ZonesConfig,
-      b.markets as unknown as MarketsConfig,
-    );
-  } catch (e) {
-    throw new BadRequestException({
-      message: `Invalid config: ${(e as Error).message}`,
-    });
-  }
-}
-
 // Projects and their config. Every project needs its own config: no defaults.
 // Saving a config starts that project's GDELT backfill right away.
 @ApiTags('projects')
 @Controller('api/workspaces/:orgId/projects')
 export class ProjectsController {
-  constructor(private readonly fetcher: FetchService) {}
+  constructor(
+    private readonly fetcher: FetchService,
+    private readonly stories: StoriesService,
+    private readonly projects: ProjectsService,
+  ) {}
 
   /** Projects with a status for the sidebar dot: draft | paused | backfilling | running. */
   @Get()
@@ -261,31 +233,7 @@ export class ProjectsController {
     const me = await this.requireEditor(req, orgId);
     if (!body.name?.trim())
       throw new BadRequestException({ message: 'name is required.' });
-    validateConfig(body);
-    const days = checkDays(body.backfillDays);
-    const project = await db.transaction(async (tx) => {
-      const [p] = await tx
-        .insert(schema.project)
-        .values({
-          organizationId: orgId,
-          name: body.name.trim(),
-          description: body.description ?? null,
-          ...(days ? { backfillDays: days } : {}),
-          launchedAt: new Date(),
-          createdBy: me.userId,
-        })
-        .returning();
-      await tx.insert(schema.projectConfig).values({
-        projectId: p.id,
-        version: 1,
-        zones: body.zones,
-        markets: body.markets,
-        createdBy: me.userId,
-      });
-      return p;
-    });
-    this.fetcher.kick();
-    return project;
+    return this.projects.createAndLaunch(orgId, me.userId, body);
   }
 
   @Get(':projectId/config')
@@ -424,6 +372,30 @@ export class ProjectsController {
       .where(eq(schema.article.projectId, projectId))
       .orderBy(desc(schema.article.ts))
       .limit(n);
+  }
+
+  /**
+   * Stories ranked by ln(1+outlets) + ln(1+articles) + recency.
+   * ?status=active (default) | dormant, ?limit=1-200 (default 20).
+   */
+  @Get(':projectId/stories')
+  async storyList(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    if (status && status !== 'active' && status !== 'dormant')
+      throw new BadRequestException('status must be active or dormant');
+    const n = Math.min(Math.max(Number(limit) || 20, 1), 200);
+    return this.stories.stories(
+      projectId,
+      n,
+      status as 'active' | 'dormant' | undefined,
+    );
   }
 
   /** Backfill progress: how many of the window's 15-min files are done. */

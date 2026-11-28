@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -16,6 +17,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  vector,
 } from 'drizzle-orm/pg-core';
 import { organization, user } from './auth-schema';
 
@@ -51,6 +53,7 @@ export const ruleTarget = pgEnum('rule_target', [
 export const spikeScope = pgEnum('spike_scope', ['zone', 'theme', 'market']);
 export const deliveryStatus = pgEnum('delivery_status', ['sent', 'failed']);
 export const ingestStatus = pgEnum('ingest_status', ['ok', 'missing', 'error']);
+export const storyStatus = pgEnum('story_status', ['active', 'dormant']);
 
 // ---------- 3. Projects ----------
 export const project = pgTable(
@@ -67,6 +70,8 @@ export const project = pgTable(
     // GDELT ingest: how many days back to keep filled, and a user pause switch.
     backfillDays: integer('backfill_days').default(7).notNull(),
     fetchPaused: boolean('fetch_paused').default(false).notNull(),
+    // Burst alerts are posted here as Discord embeds. Null: fall back to env DISCORD_WEBHOOK_URL.
+    discordWebhookUrl: text('discord_webhook_url'),
     // Null = draft: the editor autosaves to `draft`, nothing is fetched until launch.
     launchedAt: timestamp('launched_at', { withTimezone: true }),
     draft: jsonb('draft'),
@@ -301,6 +306,56 @@ export const ingestLog = pgTable(
   ],
 );
 
+// A story is a persistent group of articles about one event, inside one project.
+// Each kept article is attached to the best matching active story, or starts a new one.
+// Attach rules and thresholds: src/pipeline/stories/config.ts.
+export const stories = pgTable(
+  'stories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    // Unit-length, time-decayed mean of the member embeddings (all-MiniLM-L6-v2, 384-dim):
+    // recent articles count more. centroid_weight is the decayed article weight as of
+    // centroid_updated_at; article_count below stays a plain count.
+    centroid: vector('centroid', { dimensions: 384 }).notNull(),
+    centroidWeight: doublePrecision('centroid_weight').default(1).notNull(),
+    centroidUpdatedAt: timestamp('centroid_updated_at', {
+      withTimezone: true,
+    }).notNull(),
+    articleCount: integer('article_count').default(1).notNull(),
+    // Near-identical copies (cosine >= dup threshold) are counted here, not in articleCount.
+    dupCount: integer('dup_count').default(0).notNull(),
+    outlets: text('outlets').array().notNull(),
+    places: text('places').array().notNull(),
+    orgs: text('orgs').array().notNull(),
+    firstSeen: timestamp('first_seen', { withTimezone: true }).notNull(),
+    lastSeen: timestamp('last_seen', { withTimezone: true }).notNull(),
+    status: storyStatus('status').default('active').notNull(),
+    // Burst detection state (src/pipeline/bursts): EWMA of this story's own 15-min article
+    // counts, and its running CUSUM score.
+    sliceEwma: doublePrecision('slice_ewma').default(0).notNull(),
+    cusumScore: doublePrecision('cusum_score').default(0).notNull(),
+    // Filled later by the summary job (not part of attach).
+    summary: text('summary'),
+    summaryAt: timestamp('summary_at', { withTimezone: true }),
+    summaryArticleCount: integer('summary_article_count'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('stories_project_status_seen_idx').on(
+      t.projectId,
+      t.status,
+      t.lastSeen,
+    ),
+    index('stories_centroid_hnsw_idx').using(
+      'hnsw',
+      t.centroid.op('vector_cosine_ops'),
+    ),
+  ],
+);
+
 // A GDELT article a project's config kept. Raw GDELT fields only; places and
 // themes are kept so clusters can be labelled later without AI.
 export const article = pgTable(
@@ -319,12 +374,88 @@ export const article = pgTable(
     places: text('places').array().notNull(), // location names
     themes: text('themes').array().notNull(), // GKG theme codes
     orgs: text('orgs').array().notNull(),
+    // Title embedding, computed once per kept row. Null until the embedder has seen it.
+    embedding: vector('embedding', { dimensions: 384 }),
+    storyId: uuid('story_id').references(() => stories.id, {
+      onDelete: 'set null',
+    }),
     createdAt: createdAt(),
   },
   (t) => [
     primaryKey({ columns: [t.projectId, t.gkgRecordId] }),
     index('article_project_ts_idx').on(t.projectId, t.ts),
     index('article_countries_idx').using('gin', t.countries),
+    index('article_story_idx').on(t.storyId),
+    index('article_project_stamp_idx').on(t.projectId, t.fileStamp),
+  ],
+);
+
+// ---------- Bursts ----------
+// Seasonal baseline of articles per 15-min slice, one row per project:
+// expected = level * hour_factors[hour] * weekday_factors[weekday] (UTC). Refit nightly.
+// The same row keeps the project's CUSUM score and the last slice the detectors have seen.
+export const projectBaselines = pgTable('project_baselines', {
+  projectId: uuid('project_id')
+    .primaryKey()
+    .references(() => project.id, { onDelete: 'cascade' }),
+  mode: text('mode').notNull(), // flat | hour | hour_weekday
+  level: doublePrecision('level').notNull(),
+  hourFactors: jsonb('hour_factors').$type<number[]>().notNull(), // 24
+  weekdayFactors: jsonb('weekday_factors').$type<number[] | null>(), // 7, Sunday first
+  daysOfData: doublePrecision('days_of_data').notNull(),
+  slicesUsed: integer('slices_used').notNull(),
+  fittedAt: timestamp('fitted_at', { withTimezone: true }).notNull(),
+  cusumScore: doublePrecision('cusum_score').default(0).notNull(),
+  lastSliceTs: timestamp('last_slice_ts', { withTimezone: true }),
+});
+
+// One row per detector hit. Detectors only write here; alerts are built from these.
+export const detections = pgTable(
+  'detections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    storyId: uuid('story_id').references(() => stories.id, {
+      onDelete: 'cascade',
+    }),
+    kind: text('kind').notNull(), // spike (Poisson, last 60 min) | building (CUSUM, one slice)
+    sliceTs: timestamp('slice_ts', { withTimezone: true }).notNull(),
+    observed: doublePrecision('observed').notNull(),
+    expected: doublePrecision('expected').notNull(),
+    luckChance: doublePrecision('luck_chance'),
+    cusumScore: doublePrecision('cusum_score'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('detections_project_slice_idx').on(t.projectId, t.sliceTs)],
+);
+
+// The merged, delivered form of detections: one per scope (project or story) per slice.
+// The unique index makes delivery idempotent.
+export const burstAlert = pgTable(
+  'burst_alert',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    storyId: uuid('story_id').references(() => stories.id, {
+      onDelete: 'cascade',
+    }),
+    sliceTs: timestamp('slice_ts', { withTimezone: true }).notNull(),
+    kinds: text('kinds').array().notNull(),
+    detectionIds: uuid('detection_ids').array().notNull(),
+    facts: jsonb('facts').$type<Record<string, unknown>>().notNull(),
+    discordStatus: text('discord_status'), // sent | failed | skipped (no webhook)
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('burst_alert_scope_slice_uq').on(
+      t.projectId,
+      sql`coalesce(${t.storyId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      t.sliceTs,
+    ),
   ],
 );
 

@@ -10,6 +10,11 @@
  * within seconds and older days fill in behind. One download at a time overall.
  * Each file's articles are saved as soon as it is done, so readers see them right away.
  *
+ * Once a project has every file in its window, its new articles are embedded and attached
+ * to stories (see ../stories/attach.ts), oldest first, so stories build in the order of the news.
+ * Right after that the burst detectors run (../bursts/detect.ts): the first pass replays the
+ * backfill to warm baselines and scores without alerting; later passes check each new slice.
+ *
  * Users control each project (backfill days, pause). FETCH_ENABLED=1 in .env is only
  * a server-wide switch so dev and tests don't hit GDELT.
  */
@@ -33,6 +38,8 @@ import {
 import { db, schema } from '../../db/client';
 import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
+import { BurstsService } from '../bursts/bursts.service';
+import { StoriesService } from '../stories/stories.service';
 import { extract } from './extract';
 import {
   LAST_UPDATE_URL,
@@ -67,6 +74,11 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
   private again = false;
   private latest: { stamp: string; at: number } | null = null;
   private rulesCache = new Map<string, { version: number; rules: Rules }>();
+
+  constructor(
+    private readonly stories: StoriesService,
+    private readonly bursts: BurstsService,
+  ) {}
 
   get enabled() {
     return process.env.FETCH_ENABLED === '1';
@@ -104,7 +116,15 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           const latest = await this.latestStamp();
           for (const p of await this.activeProjects()) {
             const stamp = await this.nextFile(p, latest);
-            if (!stamp) continue;
+            if (!stamp) {
+              // Caught up: embed and attach what is still unattached, oldest first.
+              // (During backfill files arrive newest first, so attaching waits for the end.)
+              // Then the burst detectors run over the slices that are new since last time.
+              // If attaching failed (embedder down) they wait: story counts would be short.
+              if (await this.stories.attachPending(p.id))
+                await this.bursts.afterAttach(p.id);
+              continue;
+            }
             await this.processFile(p, stamp);
             worked = true;
           }
