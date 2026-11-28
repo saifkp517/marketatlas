@@ -40,6 +40,7 @@ import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
 import { BurstsService } from '../bursts/bursts.service';
 import { StoriesService } from '../stories/stories.service';
+import { dropLine } from '../filters/filters';
 import { extract } from './extract';
 import {
   LAST_UPDATE_URL,
@@ -243,7 +244,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         });
         await this.mark(p.id, stamp, 'ok', out.articles.length);
         this.log.log(
-          `project ${p.id} ${stamp}: ${out.lines} lines, kept ${out.articles.length}`,
+          `project ${p.id} ${stamp}: ${out.lines} lines, ${dropLine(out.articles.length, out.dropped)}`,
         );
       }
     } catch (e) {

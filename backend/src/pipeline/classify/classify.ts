@@ -17,6 +17,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decode as htmlUnescape } from 'he';
 import { parse as parseYaml } from 'yaml';
+import { COUNTRY_NAMES, normName } from '../filters/countries';
+import { resolveFilters } from '../filters/config';
+import type { FilterSettings } from '../filters/config';
 
 export const EARTH_R_KM = 6371.0088;
 export const OTHER = 'other';
@@ -184,6 +187,8 @@ export class Zone {
   polygon: number[][] | null = null; // [lon, lat] ring
   bbox: BBox | null = null;
   nameRe: RegExp | null = null;
+  /** Like nameRe but without names that are only a country ("Iran", "UAE"): see filters/. */
+  specificNameRe: RegExp | null = null;
   featureIds = new Set<string>();
   conditional = false;
   collisionAdm1 = new Set<string>();
@@ -383,6 +388,9 @@ export interface Rules {
   coordExclude: Set<string>; // lowercased place names never used for coordinate matches
   coordExcludeAdm1: Set<string>; // ADM1 codes never used for coordinate matches
   allNameRe: RegExp | null;
+  filters: FilterSettings; // stages 2-4 settings, defaults filled in
+  roundupRe: RegExp | null; // stage 3: titles that match are digests
+  countryNames: ReadonlySet<string>; // normalised, for stage 2
 }
 
 /** Shape of zones.yaml (also what a user's config will hold). */
@@ -421,6 +429,8 @@ export interface BucketConfig {
 
 export interface MarketsConfig {
   buckets: Record<string, BucketConfig>;
+  /** Relevance filter stages; see pipeline/filters/config.ts. Missing = defaults. */
+  filters?: unknown;
 }
 
 export function buildRules(
@@ -432,6 +442,11 @@ export function buildRules(
     for (const z of members) groupOf.set(z, g);
   }
 
+  const filters = resolveFilters(marketsCfg.filters);
+  const countryNames = new Set([
+    ...COUNTRY_NAMES,
+    ...filters.weakLocation.extraCountryNames,
+  ]);
   const zones: Zone[] = [],
     allNames: string[] = [];
   for (const [zid, z] of Object.entries(zonesCfg.zones)) {
@@ -451,6 +466,9 @@ export function buildRules(
     const names: string[] = z.names ?? [];
     allNames.push(...names);
     zone.nameRe = namePattern(names);
+    zone.specificNameRe = namePattern(
+      names.filter((n) => !countryNames.has(normName(n))),
+    );
     zone.featureIds = new Set((z.feature_ids ?? []).map(String));
     zone.conditional = Boolean(z.conditional ?? false);
     const col = z.collision ?? {};
@@ -502,6 +520,19 @@ export function buildRules(
     ),
     prefilterRe: new RegExp(pfParts.join('|'), 'iu'),
     allNameRe: nameAlt,
+    filters,
+    countryNames,
+    roundupRe: filters.roundup.phrases.length
+      ? new RegExp(
+          filters.roundup.phrases
+            .map(
+              (p) =>
+                `${NB}(?:${phraseAlternation([p])})${/[\p{L}\p{N}_]$/u.test(p) ? NA : ''}`,
+            )
+            .join('|'),
+          'iu',
+        )
+      : null,
     coordExclude: new Set(
       (zonesCfg.coord_exclude_places ?? []).map((n) => n.toLowerCase()),
     ),

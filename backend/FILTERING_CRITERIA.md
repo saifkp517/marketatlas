@@ -25,6 +25,19 @@ Every stored row carries **both** a `zone` / `zone_group` and a `market_bucket`,
 
 ---
 
+## 1b. Relevance filter (per-project pipeline)
+
+In the per-project pipeline an article must also pass stages 2-4, in order; the first failing stage drops it (code: `src/pipeline/filters/`, defaults in `filters/config.ts`).
+
+1. **location**: steps 1-2 above (zone match). No switch.
+2. **weak-location**: if the only zone evidence is country-level (a zone name that is just a country, e.g. "Iran", "UAE"), require a GDELT city/landmark point inside the zone, a listed FeatureID, or a specific place name from the zone's name list.
+3. **roundup**: drop titles containing news in brief, morning briefing, evening briefing, live updates, live:, what to know, top stories, headlines, daily digest, week in review.
+4. **topic**: must match at least one signal bucket (themes, orgs or keywords).
+
+Stages 2-4 are on by default; a project overrides them under `filters` in its markets config (`weak_location`, `roundup`, `topic`, each with `enabled`; `roundup.phrases` replaces the blocklist; `weak_location.extra_country_names` adds names to the country list). Each processed file logs `kept N, dropped: location X, weak-location Y, roundup Z, topic W`.
+
+---
+
 ## 2. Locations (zones)
 
 ### 2.1 Circle zones (haversine distance ≤ radius)
