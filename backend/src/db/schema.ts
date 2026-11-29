@@ -335,6 +335,13 @@ export const stories = pgTable(
     outlets: text('outlets').array().notNull(),
     places: text('places').array().notNull(),
     orgs: text('orgs').array().notNull(),
+    // Union of member persons and linked GDELT GlobalEventIDs: attach scores rare shared
+    // entities (IDF-weighted) and shared events.
+    persons: text('persons').array().default(sql`'{}'::text[]`).notNull(),
+    eventIds: bigint('event_ids', { mode: 'number' })
+      .array()
+      .default(sql`'{}'::bigint[]`)
+      .notNull(),
     firstSeen: timestamp('first_seen', { withTimezone: true }).notNull(),
     lastSeen: timestamp('last_seen', { withTimezone: true }).notNull(),
     status: storyStatus('status').default('active').notNull(),

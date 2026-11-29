@@ -3,15 +3,31 @@ export const STORY_CONFIG = {
   /** Attach when cosine(article, story centroid) + entity bonus reaches this. */
   attachThreshold: 0.75,
   /** Attach also requires cosine(article, story anchor) to reach this: the anchor is the founding headline. */
-  anchorFloor: 0.6,
-  /** Added to the score when the story shares a place or an org with the article. */
+  anchorFloor: 0.65,
+  /** Most a story can gain for rare places/orgs/persons it shares with the article (IDF-weighted). */
   entityBonus: 0.05,
+  /** Summed IDF of the shared entities that earns the full entityBonus. */
+  idfFull: 12,
+  /** Only entities at least this rare (IDF >= idfMin) count; "Iran" or "Hormuz" never do. */
+  idfMin: 3,
+  /** IDF is counted over the project's articles from this many days before the article. */
+  idfDays: 30,
+  /** Added when the story and the article share a GDELT GlobalEventID. */
+  eventBonus: 0.03,
+  /** A story stops taking articles this many hours after its first one: a later incident is a new story. */
+  maxAgeHours: 96,
+  /** Stories scored per article: the nearest by centroid, then bonuses decide among them. */
+  candidates: 20,
   /** An article this close to one already in the story is a copy: dup_count, not article_count. */
   dupThreshold: 0.9,
   /** Candidates: active stories whose last_seen is within this many hours before the article. */
   windowHours: 72,
   /** Nightly: merge active stories in one project whose centroids are at least this close. */
   mergeThreshold: 0.85,
+  /** ...and that started within this many hours of each other (same incident, different words)... */
+  mergeGapHours: 12,
+  /** ...and whose anchors are at least this close. */
+  mergeAnchorFloor: 0.7,
   /** Nightly: active stories not seen for this many hours go dormant. */
   dormantHours: 72,
   /** Centroid memory: an article's weight halves every this many hours. */

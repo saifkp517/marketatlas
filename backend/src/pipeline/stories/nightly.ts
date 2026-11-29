@@ -1,6 +1,9 @@
 /**
  * Nightly story upkeep, per project:
- *   1. merge active stories whose centroids and anchors are both at least mergeThreshold similar (cosine)
+ *   1. merge active stories that look like one incident told twice: centroids at least
+ *      mergeThreshold similar, started within mergeGapHours of each other, anchors at least
+ *      mergeAnchorFloor similar. Stories that started days apart never merge: with similar
+ *      headlines they are usually repeated incidents (tuned on the 15-day Hormuz replay)
  *   2. mark active stories not seen for dormantHours as dormant
  *
  * Merging keeps the bigger / older story's id (so ids stay stable), moves the other
@@ -36,8 +39,9 @@ export async function mergeProject(
        ON b.project_id = a.project_id AND b.id <> a.id
       WHERE a.project_id = $1 AND a.status = 'active' AND b.status = 'active'
         AND 1 - (a.centroid <=> b.centroid) >= $2::float8
-        AND 1 - (COALESCE(a.anchor, a.centroid) <=> COALESCE(b.anchor, b.centroid)) >= $2::float8`,
-    [projectId, cfg.mergeThreshold],
+        AND abs(extract(epoch FROM a.first_seen - b.first_seen)) <= $3::float8 * 3600
+        AND 1 - (COALESCE(a.anchor, a.centroid) <=> COALESCE(b.anchor, b.centroid)) >= $4::float8`,
+    [projectId, cfg.mergeThreshold, cfg.mergeGapHours, cfg.mergeAnchorFloor],
   );
   if (pairs.rowCount === 0) return 0;
 
@@ -61,8 +65,13 @@ export async function mergeProject(
     for (const other of live) {
       if (other === keep || gone.has(other.id)) continue;
       if (dot(keep.centroid, other.centroid) < cfg.mergeThreshold) continue;
-      // same founding event too, not just centroids that drifted together; keep's anchor stays
-      if (dot(keep.anchor, other.anchor) < cfg.mergeThreshold) continue;
+      // same incident: started together and founded on similar headlines; keep's anchor stays
+      if (
+        Math.abs(keep.first_seen.getTime() - other.first_seen.getTime()) >
+        cfg.mergeGapHours * 3_600_000
+      )
+        continue;
+      if (dot(keep.anchor, other.anchor) < cfg.mergeAnchorFloor) continue;
       const m = decayMerge(
         {
           centroid: keep.centroid,
@@ -100,7 +109,9 @@ export async function mergeProject(
          first_seen = $5, last_seen = $6,
          outlets = ${unionArr('s.outlets', '(SELECT array_agg(x) FROM (SELECT unnest(outlets) x FROM stories WHERE id = ANY($7::uuid[])) t)')},
          places  = ${unionArr('s.places', '(SELECT array_agg(x) FROM (SELECT unnest(places) x FROM stories WHERE id = ANY($7::uuid[])) t)')},
-         orgs    = ${unionArr('s.orgs', '(SELECT array_agg(x) FROM (SELECT unnest(orgs) x FROM stories WHERE id = ANY($7::uuid[])) t)')}
+         orgs    = ${unionArr('s.orgs', '(SELECT array_agg(x) FROM (SELECT unnest(orgs) x FROM stories WHERE id = ANY($7::uuid[])) t)')},
+         persons = ${unionArr('s.persons', '(SELECT array_agg(x) FROM (SELECT unnest(persons) x FROM stories WHERE id = ANY($7::uuid[])) t)')},
+         event_ids = ARRAY(SELECT DISTINCT x FROM unnest(s.event_ids || (SELECT array_agg(x) FROM (SELECT unnest(event_ids) x FROM stories WHERE id = ANY($7::uuid[])) t)) x WHERE x IS NOT NULL ORDER BY x)
        WHERE s.id = $1`,
       [
         keep.id,

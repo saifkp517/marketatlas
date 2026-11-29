@@ -2,17 +2,23 @@
  * Attach kept articles to persistent stories. Plain SQL on node-postgres.
  *
  * For one article (already embedded):
- *   candidates = the project's active stories seen within the window before the article
- *   score      = cosine(article, centroid) + bonus if they share a place or an org
+ *   candidates = the project's active stories seen within the window before the article,
+ *                started at most maxAgeHours before it, whose anchor (founding headline's
+ *                embedding, never updated) is within anchorFloor; the nearest `candidates` by centroid
+ *   score      = cosine(article, centroid)
+ *                + entity bonus: IDF-weighted over shared places/orgs/persons, counted over the
+ *                  project's earlier articles, so common names ("Iran", "Hormuz") add nothing
+ *                + eventBonus if they share a GDELT GlobalEventID
  *   score >= threshold -> join the best story, else start a new one
+ *
+ * Tuned offline on the 15-day Hormuz replay (experiments/clustering/cluster.py), which this
+ * mirrors: the anchor stops slow drift, the age cap splits repeated incidents into stories.
  *
  * Joining a story:
  *   - a copy (cosine >= dupThreshold to an article already in it) bumps dup_count and
  *     leaves the centroid and article_count alone; otherwise article_count += 1 and the
  *     centroid is a time-decayed mean (see decayBlend: weights halve every centroidHalfLifeHours)
- *   - a story is only a candidate if the article is within anchorFloor of its anchor (the
- *     founding headline's embedding, never updated), so the moving centroid cannot drift far
- *   - outlets / places / orgs are merged and first_seen / last_seen widened either way.
+ *   - outlets / places / orgs / persons / event ids are merged and first_seen / last_seen widened either way.
  *
  * Story snapshots: attachPending walks the articles oldest to newest, and each time the next
  * article's SLICE time (its GDELT file stamp) crosses an hour boundary it first writes a
@@ -39,7 +45,55 @@ export interface AttachInput {
   source: string;
   places: string[];
   orgs: string[];
+  persons?: string[];
+  /** GDELT GlobalEventIDs the article mentions (article_event). */
+  events?: number[];
   embedding: number[];
+}
+
+/** Entity keys as the IDF counts them: one namespace per GKG field. */
+const entityKeys = (places: string[], orgs: string[], persons: string[]) =>
+  new Set([
+    ...places.filter(Boolean).map((x) => 'p:' + x),
+    ...orgs.filter(Boolean).map((x) => 'o:' + x),
+    ...persons.filter(Boolean).map((x) => 'n:' + x),
+  ]);
+
+/**
+ * IDF of each key over the project's already-attached articles from the last idfDays before ts:
+ * ln((n + 1) / (df + 1)).
+ */
+async function idfOf(
+  c: PoolClient,
+  projectId: string,
+  ts: Date,
+  keys: string[],
+  cfg: StoryConfig,
+): Promise<Map<string, number>> {
+  const pick = (k: string) => keys.filter((x) => x.startsWith(k)).map((x) => x.slice(2));
+  const { rows } = await c.query<{ k: string; df: number; n: number }>(
+    `WITH seen AS (
+       SELECT places, orgs, COALESCE(persons, '{}') AS persons FROM article
+        WHERE project_id = $1 AND story_id IS NOT NULL
+          AND COALESCE(ts, created_at) >= $2::timestamptz - make_interval(days => $3::int))
+     SELECT k, count(*)::int AS df, (SELECT count(*)::int FROM seen) AS n FROM (
+       SELECT 'p:' || e AS k FROM seen, unnest(places) e WHERE e = ANY($4::text[])
+       UNION ALL SELECT 'o:' || e FROM seen, unnest(orgs) e WHERE e = ANY($5::text[])
+       UNION ALL SELECT 'n:' || e FROM seen, unnest(persons) e WHERE e = ANY($6::text[])
+     ) t GROUP BY k`,
+    [projectId, ts, cfg.idfDays, pick('p:'), pick('o:'), pick('n:')],
+  );
+  const n =
+    rows[0]?.n ??
+    (
+      await c.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM article WHERE project_id = $1 AND story_id IS NOT NULL
+            AND COALESCE(ts, created_at) >= $2::timestamptz - make_interval(days => $3::int)`,
+        [projectId, ts, cfg.idfDays],
+      )
+    ).rows[0].n;
+  const df = new Map(rows.map((r) => [r.k, r.df]));
+  return new Map(keys.map((k) => [k, Math.log((n + 1) / ((df.get(k) ?? 0) + 1))]));
 }
 
 export type AttachOutcome = 'created' | 'attached' | 'dup';
@@ -62,38 +116,70 @@ export async function attachArticle(
     await lockProject(c, a.projectId);
     const vec = toSql(a.embedding);
 
-    const best = await c.query<{
+    const persons = a.persons ?? [];
+    const events = a.events ?? [];
+    const cands = await c.query<{
       id: string;
       centroid: string;
       centroid_weight: number;
       centroid_updated_at: Date;
-      score: number;
+      places: string[];
+      orgs: string[];
+      persons: string[];
+      shares_event: boolean;
+      cos: number;
     }>(
       `SELECT id, centroid::text AS centroid, centroid_weight, centroid_updated_at,
-              1 - (centroid <=> $2::vector)
-                + CASE WHEN places && $3::text[] OR orgs && $4::text[] THEN $7::float8 ELSE 0 END AS score
+              places, orgs, persons, event_ids && $7::bigint[] AS shares_event,
+              1 - (centroid <=> $2::vector) AS cos
          FROM stories
         WHERE project_id = $1 AND status = 'active'
-          AND last_seen > $5::timestamptz - make_interval(hours => $6::int)
-          AND 1 - (COALESCE(anchor, centroid) <=> $2::vector) >= $8::float8
-        ORDER BY score DESC
-        LIMIT 1`,
+          AND last_seen > $3::timestamptz - make_interval(hours => $4::int)
+          AND first_seen >= $3::timestamptz - make_interval(hours => $5::int)
+          AND 1 - (COALESCE(anchor, centroid) <=> $2::vector) >= $6::float8
+        ORDER BY centroid <=> $2::vector
+        LIMIT $8`,
       [
         a.projectId,
         vec,
-        a.places,
-        a.orgs,
         a.ts,
         cfg.windowHours,
-        cfg.entityBonus,
+        cfg.maxAgeHours,
         cfg.anchorFloor,
+        events,
+        cfg.candidates,
       ],
     );
 
+    // entity bonus: only rare shared entities count, so IDF is looked up only when something is shared
+    const mine = entityKeys(a.places, a.orgs, persons);
+    const shared = cands.rows.map((s) =>
+      [...entityKeys(s.places, s.orgs, s.persons)].filter((k) => mine.has(k)),
+    );
+    const anyShared = [...new Set(shared.flat())];
+    const idf = anyShared.length
+      ? await idfOf(c, a.projectId, a.ts, anyShared, cfg)
+      : new Map<string, number>();
+    let hit: (typeof cands.rows)[number] | undefined;
+    let hitScore = -Infinity;
+    cands.rows.forEach((s, i) => {
+      const w = shared[i]
+        .map((k) => idf.get(k) ?? 0)
+        .filter((x) => x >= cfg.idfMin)
+        .reduce((x, y) => x + y, 0);
+      const score =
+        s.cos +
+        cfg.entityBonus * Math.min(1, w / cfg.idfFull) +
+        (s.shares_event ? cfg.eventBonus : 0);
+      if (score > hitScore) {
+        hit = s;
+        hitScore = score;
+      }
+    });
+
     let storyId: string;
     let outcome: AttachOutcome;
-    const hit = best.rows[0];
-    if (hit && hit.score >= cfg.attachThreshold) {
+    if (hit && hitScore >= cfg.attachThreshold) {
       storyId = hit.id;
       const copy = await c.query(
         `SELECT 1 FROM article
@@ -127,6 +213,8 @@ export async function attachArticle(
            outlets = ${unionArr('outlets', '$5')},
            places = ${unionArr('places', '$6')},
            orgs = ${unionArr('orgs', '$7')},
+           persons = ${unionArr('persons', '$11')},
+           event_ids = ARRAY(SELECT DISTINCT x FROM unnest(event_ids || $12::bigint[]) x ORDER BY x),
            first_seen = LEAST(first_seen, $8::timestamptz),
            last_seen = GREATEST(last_seen, $8::timestamptz)
          WHERE id = $1`,
@@ -141,13 +229,15 @@ export async function attachArticle(
           a.ts,
           next?.weight ?? null,
           next?.updatedAt ?? null,
+          persons,
+          events,
         ],
       );
     } else {
       outcome = 'created';
       const ins = await c.query<{ id: string }>(
-        `INSERT INTO stories (project_id, centroid, anchor, centroid_weight, centroid_updated_at, outlets, places, orgs, first_seen, last_seen)
-         VALUES ($1, $2::vector, $2::vector, 1, $6, $3::text[], $4::text[], $5::text[], $6, $6)
+        `INSERT INTO stories (project_id, centroid, anchor, centroid_weight, centroid_updated_at, outlets, places, orgs, persons, event_ids, first_seen, last_seen)
+         VALUES ($1, $2::vector, $2::vector, 1, $6, $3::text[], $4::text[], $5::text[], $7::text[], $8::bigint[], $6, $6)
          RETURNING id`,
         [
           a.projectId,
@@ -156,6 +246,8 @@ export async function attachArticle(
           [...new Set(a.places.filter(Boolean))].sort(),
           [...new Set(a.orgs.filter(Boolean))].sort(),
           a.ts,
+          [...new Set(persons.filter(Boolean))].sort(),
+          [...new Set(events)].sort((x, y) => x - y),
         ],
       );
       storyId = ins.rows[0].id;
@@ -183,6 +275,8 @@ interface PendingRow {
   title: string;
   places: string[];
   orgs: string[];
+  persons: string[] | null;
+  events: string[];
   embedding: string | null;
 }
 
@@ -268,7 +362,9 @@ export async function attachPending(
   for (;;) {
     const { rows } = await pool.query<PendingRow>(
       `SELECT gkg_record_id, file_stamp, COALESCE(ts, created_at) AS at, source, title, places, orgs,
-              embedding::text AS embedding
+              persons, embedding::text AS embedding,
+              ARRAY(SELECT global_event_id::text FROM article_event e
+                     WHERE e.project_id = article.project_id AND e.article_id = article.gkg_record_id) AS events
          FROM article
         WHERE project_id = $1 AND story_id IS NULL AND title <> ''
         ORDER BY COALESCE(ts, created_at), gkg_record_id
@@ -321,6 +417,8 @@ export async function attachPending(
           source: r.source,
           places: r.places,
           orgs: r.orgs,
+          persons: r.persons ?? [],
+          events: r.events.map(Number),
           embedding: vectors[i] as number[],
         },
         cfg,
