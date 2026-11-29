@@ -322,6 +322,9 @@ export const stories = pgTable(
     // recent articles count more. centroid_weight is the decayed article weight as of
     // centroid_updated_at; article_count below stays a plain count.
     centroid: vector('centroid', { dimensions: 384 }).notNull(),
+    // The founding headline's embedding, never updated: what the story was first about.
+    // Attach and merge both require closeness to it, so the centroid cannot drift far.
+    anchor: vector('anchor', { dimensions: 384 }),
     centroidWeight: doublePrecision('centroid_weight').default(1).notNull(),
     centroidUpdatedAt: timestamp('centroid_updated_at', {
       withTimezone: true,

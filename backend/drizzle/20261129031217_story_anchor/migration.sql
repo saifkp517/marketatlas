@@ -1,0 +1,1 @@
+ALTER TABLE "stories" ADD COLUMN "anchor" vector(384);

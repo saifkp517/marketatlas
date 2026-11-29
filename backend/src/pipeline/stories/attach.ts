@@ -10,6 +10,8 @@
  *   - a copy (cosine >= dupThreshold to an article already in it) bumps dup_count and
  *     leaves the centroid and article_count alone; otherwise article_count += 1 and the
  *     centroid is a time-decayed mean (see decayBlend: weights halve every centroidHalfLifeHours)
+ *   - a story is only a candidate if the article is within anchorFloor of its anchor (the
+ *     founding headline's embedding, never updated), so the moving centroid cannot drift far
  *   - outlets / places / orgs are merged and first_seen / last_seen widened either way.
  *
  * Story snapshots: attachPending walks the articles oldest to newest, and each time the next
@@ -73,6 +75,7 @@ export async function attachArticle(
          FROM stories
         WHERE project_id = $1 AND status = 'active'
           AND last_seen > $5::timestamptz - make_interval(hours => $6::int)
+          AND 1 - (COALESCE(anchor, centroid) <=> $2::vector) >= $8::float8
         ORDER BY score DESC
         LIMIT 1`,
       [
@@ -83,6 +86,7 @@ export async function attachArticle(
         a.ts,
         cfg.windowHours,
         cfg.entityBonus,
+        cfg.anchorFloor,
       ],
     );
 
@@ -142,8 +146,8 @@ export async function attachArticle(
     } else {
       outcome = 'created';
       const ins = await c.query<{ id: string }>(
-        `INSERT INTO stories (project_id, centroid, centroid_weight, centroid_updated_at, outlets, places, orgs, first_seen, last_seen)
-         VALUES ($1, $2::vector, 1, $6, $3::text[], $4::text[], $5::text[], $6, $6)
+        `INSERT INTO stories (project_id, centroid, anchor, centroid_weight, centroid_updated_at, outlets, places, orgs, first_seen, last_seen)
+         VALUES ($1, $2::vector, $2::vector, 1, $6, $3::text[], $4::text[], $5::text[], $6, $6)
          RETURNING id`,
         [
           a.projectId,

@@ -1,6 +1,6 @@
 /**
  * Nightly story upkeep, per project:
- *   1. merge active stories whose centroids are at least mergeThreshold similar (cosine)
+ *   1. merge active stories whose centroids and anchors are both at least mergeThreshold similar (cosine)
  *   2. mark active stories not seen for dormantHours as dormant
  *
  * Merging keeps the bigger / older story's id (so ids stay stable), moves the other
@@ -16,6 +16,7 @@ import { decayMerge, dot, fromSql, toSql } from './vectors';
 interface Row {
   id: string;
   centroid: number[];
+  anchor: number[];
   article_count: number;
   centroid_weight: number;
   centroid_updated_at: Date;
@@ -34,13 +35,14 @@ export async function mergeProject(
     `SELECT DISTINCT a.id FROM stories a JOIN stories b
        ON b.project_id = a.project_id AND b.id <> a.id
       WHERE a.project_id = $1 AND a.status = 'active' AND b.status = 'active'
-        AND 1 - (a.centroid <=> b.centroid) >= $2::float8`,
+        AND 1 - (a.centroid <=> b.centroid) >= $2::float8
+        AND 1 - (COALESCE(a.anchor, a.centroid) <=> COALESCE(b.anchor, b.centroid)) >= $2::float8`,
     [projectId, cfg.mergeThreshold],
   );
   if (pairs.rowCount === 0) return 0;
 
-  const { rows } = await c.query<Row & { centroid: string }>(
-    `SELECT id, centroid::text AS centroid, article_count, centroid_weight, centroid_updated_at, dup_count, first_seen, last_seen
+  const { rows } = await c.query<Row & { centroid: string; anchor: string }>(
+    `SELECT id, centroid::text AS centroid, COALESCE(anchor, centroid)::text AS anchor, article_count, centroid_weight, centroid_updated_at, dup_count, first_seen, last_seen
        FROM stories WHERE id = ANY($1::uuid[])
       ORDER BY article_count DESC, first_seen, id`,
     [pairs.rows.map((r) => r.id)],
@@ -48,6 +50,7 @@ export async function mergeProject(
   const live: Row[] = rows.map((r) => ({
     ...r,
     centroid: fromSql(r.centroid),
+    anchor: fromSql(r.anchor),
   }));
 
   let merged = 0;
@@ -58,6 +61,8 @@ export async function mergeProject(
     for (const other of live) {
       if (other === keep || gone.has(other.id)) continue;
       if (dot(keep.centroid, other.centroid) < cfg.mergeThreshold) continue;
+      // same founding event too, not just centroids that drifted together; keep's anchor stays
+      if (dot(keep.anchor, other.anchor) < cfg.mergeThreshold) continue;
       const m = decayMerge(
         {
           centroid: keep.centroid,

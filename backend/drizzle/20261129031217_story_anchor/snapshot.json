@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f97393e5-9779-48bb-84b0-f4c1f3719f3e",
+  "prevIds": [
+    "9c84c75e-27af-464c-8654-7713911ed712"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "stories",
+        "anchor"
+      ],
+      "writes": [
+        "s|col|public.stories.anchor",
+        "n|col|public.stories.anchor",
+        "e|col|public.stories.anchor"
+      ],
+      "reads": [
+        "n|tbl|public.stories",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "stories",
+        "name": "anchor",
+        "type": "vector(384)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
