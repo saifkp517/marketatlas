@@ -108,15 +108,15 @@ function BriefView({ brief, base }: { brief: Brief | null; base: string }) {
     return (
       <section className="mb-10">
         <SectionLabel>Daily brief</SectionLabel>
-        <Empty>No brief yet. It is written once a day from the storylines.</Empty>
+        <Empty>No brief yet. It is written once a day from the top stories.</Empty>
       </section>
     );
   return (
     <section className="mb-10">
       <SectionLabel
         action={
-          <Link href={`${base}/storylines`} className={textLink}>
-            All storylines
+          <Link href={`${base}/top-stories`} className={textLink}>
+            All top stories
           </Link>
         }
       >
@@ -128,7 +128,7 @@ function BriefView({ brief, base }: { brief: Brief | null; base: string }) {
           <li key={s.storylineId} className="py-4 pr-2 pl-3">
             <div className="flex items-start justify-between gap-4">
               <Link
-                href={`${base}/storylines/${s.storylineId}`}
+                href={`${base}/top-stories/${s.storylineId}`}
                 className="text-[15px] leading-snug text-fg hover:underline"
               >
                 {s.title}

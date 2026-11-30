@@ -29,7 +29,7 @@ function Storylines({ orgId, project, base }: ProjectContext) {
           </a>
         }
       >
-        {data ? `${data.length} storylines` : "Storylines"}
+        {data ? `${data.length} top stories` : "Top stories"}
         {asOf && ` · counts as of ${dayLabel(asOf)}`}
       </SectionLabel>
 
@@ -38,18 +38,18 @@ function Storylines({ orgId, project, base }: ProjectContext) {
           {error}
         </p>
       ) : !data ? null : !data.length ? (
-        <Empty>No storylines yet. They form once two related incidents are reported.</Empty>
+        <Empty>No top stories yet. They form once two related incidents are reported.</Empty>
       ) : (
         <div className="border-y border-line">
           <div className={`hidden gap-4 border-b border-line py-2.5 pr-2 pl-3 md:grid ${COLS}`}>
-            <span className={mono}>Storyline</span>
+            <span className={mono}>Story</span>
             <span className={`${mono} text-right`}>7 days</span>
             <span className={`${mono} text-right`}>Incidents</span>
             <span className={`${mono} text-right`}>Trend</span>
           </div>
           <ul className="divide-y divide-line">
             {data.map((l) => (
-              <Row key={l.id} line={l} href={`${base}/storylines/${l.id}`} />
+              <Row key={l.id} line={l} href={`${base}/top-stories/${l.id}`} />
             ))}
           </ul>
         </div>

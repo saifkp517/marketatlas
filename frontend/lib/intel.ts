@@ -71,21 +71,6 @@ export type Brief = {
   sources: Source[];
 };
 
-export type Answer = {
-  id?: string;
-  question?: string;
-  outcome: "answered" | "no_storyline" | "no_history" | "no_change";
-  text: string;
-  sources: Source[];
-  storylineId: string | null;
-  storylineTitle?: string | null;
-  sinceDay: string | null;
-  toDay: string | null;
-  numbersOk: boolean;
-  linksOk: boolean;
-  createdAt?: string;
-};
-
 export const intelPath = (orgId: string, projectId: string) => `/api/workspaces/${orgId}/projects/${projectId}`;
 
 /** GET a project endpoint once (and on reload()). `data` is undefined while loading. */

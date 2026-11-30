@@ -1,6 +1,6 @@
 /**
  * Read-only queries for the project pages: storyline list, one storyline with its stories and
- * their headlines, and past agent answers. Nothing here computes a number the pipeline did not
+ * their headlines,. Nothing here computes a number the pipeline did not
  * save: counts in time windows and the trend come from the newest storyline_day row.
  */
 import type { Pool } from 'pg';
@@ -172,29 +172,13 @@ export async function storylineDetail(
     ...line,
     sources: summary.rows[0]?.sources ?? [],
     days: days.rows,
-    stories: stories.rows.map(
-      (r): StoryRow => ({
-        id: r.id,
-        label: r.label ?? null,
-        reason: r.reason ?? null,
-        firstSeen: iso(r.first_seen)!,
-        lastSeen: iso(r.last_seen)!,
-        headlines: r.headlines,
-      }),
-    ),
+    stories: stories.rows.map((r): StoryRow => ({
+      id: r.id,
+      label: r.label ?? null,
+      reason: r.reason ?? null,
+      firstSeen: iso(r.first_seen)!,
+      lastSeen: iso(r.last_seen)!,
+      headlines: r.headlines,
+    })),
   };
-}
-
-/** The newest questions put to the agent, with their answers. */
-export async function recentAnswers(pool: Q, projectId: string, limit = 20) {
-  const { rows } = await pool.query(
-    `SELECT a.id, a.question, a.outcome, a.text, a.sources, a.storyline_id AS "storylineId",
-            l.title AS "storylineTitle",
-            to_char(a.since_day, 'YYYY-MM-DD') AS "sinceDay", to_char(a.to_day, 'YYYY-MM-DD') AS "toDay",
-            a.numbers_ok AS "numbersOk", a.links_ok AS "linksOk", a.created_at AS "createdAt"
-       FROM agent_answer a LEFT JOIN storyline l ON l.id = a.storyline_id
-      WHERE a.project_id = $1 ORDER BY a.created_at DESC LIMIT $2`,
-    [projectId, limit],
-  );
-  return rows;
 }

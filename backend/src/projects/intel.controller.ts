@@ -34,11 +34,7 @@ import {
   validateDomain,
 } from '../pipeline/labels/domain';
 import { incidentsCsv } from '../pipeline/storylines/csv';
-import {
-  listStorylines,
-  recentAnswers,
-  storylineDetail,
-} from '../pipeline/storylines/views';
+import { listStorylines, storylineDetail } from '../pipeline/storylines/views';
 
 export class DomainBody {
   /** Short name, e.g. geopolitics, tech. */
@@ -176,18 +172,6 @@ export class IntelController {
     const line = await storylineDetail(pool, projectId, storylineId);
     if (!line) throw new NotFoundException({ message: 'Storyline not found.' });
     return line;
-  }
-
-  /** The newest questions put to the agent and their answers. */
-  @Get('answers')
-  async answers(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-  ) {
-    await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    return recentAnswers(pool, projectId);
   }
 
   /** "What is new in <storyline> since <day>?" Answered from saved daily rows. */

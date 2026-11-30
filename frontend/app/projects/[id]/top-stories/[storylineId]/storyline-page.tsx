@@ -30,9 +30,9 @@ function Storyline({ orgId, project, base }: ProjectContext) {
   const { data: l, error } = useIntel<StorylineDetail>(orgId, `/projects/${project.id}/storylines/${storylineId}`);
 
   const back = (
-    <Link href={`${base}/storylines`} className={`${textLink} mb-6 inline-flex items-center gap-1.5`}>
+    <Link href={`${base}/top-stories`} className={`${textLink} mb-6 inline-flex items-center gap-1.5`}>
       <ArrowLeft size={14} strokeWidth={1.5} aria-hidden />
-      All storylines
+      All top stories
     </Link>
   );
 
