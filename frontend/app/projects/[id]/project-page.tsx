@@ -92,12 +92,11 @@ function Overview({ orgId, project, base }: ProjectContext) {
   }, [loadIngest, loading]);
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="max-w-[860px]">
       <div className="min-w-0">
         {brief.data !== undefined && <BriefView brief={brief.data} base={base} />}
-        <Feed articles={articles} fresh={fresh} loading={loading} />
+        <Feed articles={articles} fresh={fresh} loading={loading} status={ingest && ingestStatus(ingest)} />
       </div>
-      <aside className="lg:sticky lg:top-6 lg:self-start">{ingest && <IngestPanel ingest={ingest} />}</aside>
     </div>
   );
 }
@@ -147,92 +146,33 @@ function BriefView({ brief, base }: { brief: Brief | null; base: string }) {
   );
 }
 
-function IngestPanel({ ingest }: { ingest: Ingest }) {
-  const { done, percent, loading } = progress(ingest);
-  const errors = ingest.byStatus.error ?? 0;
-
-  const headline = !ingest.serverFetchOn
-    ? "Fetching is off on this server"
-    : ingest.paused
-      ? "Paused"
-      : loading
-        ? `Backfilling… ${Math.floor(percent)}%`
-        : "Up to date";
-
-  return (
-    <section>
-      <p className={`${mono} mb-3`}>Ingest</p>
-      <p className="text-[15px] text-fg">{headline}</p>
-      <p className="mt-1 text-[13px] text-fg-3">{ingest.articles.toLocaleString()} articles kept</p>
-      <div className="mt-4">
-        <p className={mono}>
-          {done} / {ingest.filesTotal} files · {ingest.backfillDays}d
-          {errors > 0 && <span className="text-danger"> · {errors} failed</span>}
-        </p>
-      </div>
-      <div
-        className="mt-3 h-1 w-full bg-surface-2"
-        role="progressbar"
-        aria-valuenow={Math.floor(percent)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <div
-          className={`h-full transition-[width] duration-500 ${loading ? "bg-amber" : "bg-success"}`}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-
-      <p className={`${mono} mt-8 mb-2`}>Latest files</p>
-      {ingest.files?.length ? (
-        <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto border-y border-line">
-          {ingest.files.map((f) => (
-            <FileItem key={f.stamp} f={f} />
-          ))}
-        </ul>
-      ) : (
-        <p className="text-[13px] text-fg-3">No files yet.</p>
-      )}
-    </section>
-  );
+// One quiet line instead of a panel: people care about the news, not the files behind it.
+function ingestStatus(i: Ingest) {
+  const { percent, loading } = progress(i);
+  if (loading) return `Backfilling ${Math.floor(percent)}%`;
+  return `${i.articles.toLocaleString()} articles${i.paused ? " · paused" : ""}`;
 }
 
-const DOT: Record<FileRow["status"], string> = {
-  ok: "bg-success",
-  missing: "bg-fg-4",
-  error: "bg-danger",
-};
-
-function FileItem({ f }: { f: FileRow }) {
-  const detail =
-    f.status === "ok"
-      ? `${(f.rows ?? 0).toLocaleString()} kept`
-      : f.status === "missing"
-        ? "not on GDELT"
-        : `failed ×${f.attempts}`;
-  return (
-    <li className="flex items-center gap-3 py-2 text-[12px]" title={f.error ?? undefined}>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[f.status]}`} aria-hidden />
-      <span className="shrink-0 font-mono text-fg">{fileTime(f.stamp)}</span>
-      <span className={`min-w-0 flex-1 truncate ${f.status === "error" ? "text-danger" : "text-fg-3"}`}>
-        {detail}
-      </span>
-    </li>
-  );
-}
-
-// 20261114001500 -> "11-14 00:15"
-const fileTime = (s: string) => `${s.slice(4, 6)}-${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}`;
-
-function Feed({ articles, fresh, loading }: { articles: Article[] | null; fresh: Set<string>; loading: boolean }) {
+function Feed({
+  articles,
+  fresh,
+  loading,
+  status,
+}: {
+  articles: Article[] | null;
+  fresh: Set<string>;
+  loading: boolean;
+  status?: string | null;
+}) {
   return (
     <section className="min-w-0">
       <div className="mb-3 flex items-center gap-2">
         <p className={mono}>News</p>
+        {status && !loading && <span className="ml-auto text-[12px] text-fg-4 tabular-nums">{status}</span>}
         {loading && (
           <span className="flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.08em] text-amber uppercase">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber" aria-hidden />
-            Live
+            {status ?? "Live"}
           </span>
         )}
       </div>
