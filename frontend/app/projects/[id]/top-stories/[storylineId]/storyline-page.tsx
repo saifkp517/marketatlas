@@ -207,7 +207,7 @@ function HeadlineItem({ h, lead }: { h: Headline; lead: boolean }) {
         {h.ts && <span>· {timeLabel(h.ts)}</span>}
         {h.copies > 0 && <span>· {h.copies} {h.copies === 1 ? "copy" : "copies"}</span>}
         <span aria-hidden>·</span>
-        <LabelTag label={h.label} confidence={h.confidence} />
+        <LabelTag label={h.label} />
       </p>
     </li>
   );

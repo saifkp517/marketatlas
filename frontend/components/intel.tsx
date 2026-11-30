@@ -55,12 +55,11 @@ export function TrendBadge({ trend: raw }: { trend: Trend | "normal" | null }) {
 }
 
 /** Incident or commentary, as the classifier labeled a headline. */
-export function LabelTag({ label, confidence }: { label: Label | null; confidence?: number | null }) {
+export function LabelTag({ label }: { label: Label | null }) {
   if (!label) return <span className={`${mono} shrink-0`}>Unlabeled</span>;
   return (
-    <span className={`${mono} shrink-0 tabular-nums ${label === "incident" ? "text-fg-2" : ""}`}>
+    <span className={`${mono} shrink-0 ${label === "incident" ? "text-fg-2" : ""}`}>
       {label === "incident" ? "Incident" : "Commentary"}
-      {confidence != null && ` ${confidence.toFixed(2)}`}
     </span>
   );
 }
