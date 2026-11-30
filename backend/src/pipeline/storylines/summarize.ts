@@ -35,10 +35,13 @@ export { numberCheck };
 export const SUMMARY_HEADLINES = 20;
 
 const SYSTEM = [
-  'You write a short situation summary (2-4 sentences) of one ongoing news storyline.',
+  'You write a short situation summary (2-3 sentences) of one ongoing news storyline, for a reader who wants to know what is going on.',
   'You are given its saved counts and its numbered incident headlines.',
+  'Lead with what is happening now: the latest events, who did what, where. Then one sentence of how it got here, if the earlier headlines add something.',
+  'Do not recite the counts, the usual rate or the trend: the page shows them next to your text. Never say "the storyline", "incidents" or "headlines"; write about the events.',
+  'Write dates as "27 Nov", not 2026-11-27. Merge headlines that report the same event into one clause.',
   ...WRITING_RULES,
-  'Say the trend as given (escalating / new / normal). Plain text, no lists, no preamble.',
+  'Plain text, no lists, no preamble.',
 ].join('\n');
 
 export interface Summary {
@@ -84,7 +87,7 @@ export async function summarizeStoryline(
         text: reply,
         sources,
         rowNumbers: rowNumbers(row),
-        dates: [row.day],
+        dates: [row.day, ...sources.map((x) => x.date.slice(0, 10))],
       });
       return { value: c, ...c };
     },
