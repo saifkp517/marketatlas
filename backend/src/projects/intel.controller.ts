@@ -34,7 +34,11 @@ import {
   validateDomain,
 } from '../pipeline/labels/domain';
 import { incidentsCsv } from '../pipeline/storylines/csv';
-import { listStorylines, storylineDetail } from '../pipeline/storylines/views';
+import {
+  listStorylines,
+  storylineDetail,
+  storylinePlaces,
+} from '../pipeline/storylines/views';
 
 export class DomainBody {
   /** Short name, e.g. geopolitics, tech. */
@@ -157,6 +161,18 @@ export class IntelController {
     await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
     return listStorylines(pool, projectId);
+  }
+
+  /** Where the live storylines happen: cities and landmarks their headlines name. */
+  @Get('places')
+  async places(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return storylinePlaces(pool, projectId);
   }
 
   /** One storyline: daily rows, summary, and its stories with their labeled headlines. */

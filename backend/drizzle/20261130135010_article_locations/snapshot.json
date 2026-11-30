@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8703defe-5d61-4454-a70b-ae8baacabb39",
+  "prevIds": [
+    "ff17bcd9-6394-4949-ab0b-5d8f9e140bf5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "article",
+        "locations"
+      ],
+      "writes": [
+        "s|col|public.article.locations",
+        "n|col|public.article.locations",
+        "e|col|public.article.locations"
+      ],
+      "reads": [
+        "n|tbl|public.article",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article",
+        "name": "locations",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

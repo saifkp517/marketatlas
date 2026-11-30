@@ -1,10 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckNote, Cited, Empty, SectionLabel, TrendBadge } from "@/components/intel";
 import { api } from "@/lib/auth-client";
-import { dayLabel, useIntel, type Brief } from "@/lib/intel";
+import { dayLabel, useIntel, type Brief, type Place } from "@/lib/intel";
 import { projectsPath } from "@/lib/projects";
 import { mono, textLink } from "@/lib/ui";
 import { ProjectFrame, type ProjectContext } from "./project-frame";
@@ -52,6 +54,9 @@ function progress(i: Ingest) {
   return { done, percent, loading };
 }
 
+// Leaflet needs the browser.
+const PlacesMap = dynamic(() => import("@/components/places-map").then((m) => m.PlacesMap), { ssr: false });
+
 export function ProjectPage() {
   return <ProjectFrame>{(ctx) => <Overview {...ctx} />}</ProjectFrame>;
 }
@@ -64,6 +69,8 @@ function Overview({ orgId, project, base }: ProjectContext) {
   const seen = useRef<Set<string> | null>(null);
   // The newest daily brief; written once a day, so no polling.
   const brief = useIntel<Brief | null>(orgId, `/projects/${id}/brief`);
+  const places = useIntel<Place[]>(orgId, `/projects/${id}/places`);
+  const router = useRouter();
 
   const loadIngest = useCallback(async () => {
     const path = `${projectsPath(orgId)}/${id}`;
@@ -94,6 +101,12 @@ function Overview({ orgId, project, base }: ProjectContext) {
   return (
     <div className="max-w-[860px]">
       <div className="min-w-0">
+        {!!places.data?.length && (
+          <section className="mb-10">
+            <SectionLabel>Where the top stories are</SectionLabel>
+            <PlacesMap places={places.data} onOpen={(sid) => router.push(`${base}/top-stories/${sid}`)} />
+          </section>
+        )}
         {brief.data !== undefined && <BriefView brief={brief.data} base={base} />}
         <Feed articles={articles} fresh={fresh} loading={loading} status={ingest && ingestStatus(ingest)} />
       </div>

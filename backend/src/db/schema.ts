@@ -383,6 +383,15 @@ export const stories = pgTable(
 
 // A GDELT article a project's config kept. Raw GDELT fields only; places and
 // themes are kept so clusters can be labelled later without AI.
+/** One place an article mentions, as GDELT geocoded it. */
+export interface ArticleLocation {
+  name: string;
+  cc: string;
+  type: number;
+  lat: number;
+  lon: number;
+}
+
 export const article = pgTable(
   'article',
   {
@@ -397,6 +406,9 @@ export const article = pgTable(
     title: text('title').notNull(),
     countries: text('countries').array().notNull(), // FIPS codes, e.g. IR, SA
     places: text('places').array().notNull(), // location names
+    // GKG V2Locations with coordinates: [{name, cc, type, lat, lon}]. type 1 = country,
+    // 2/5 = state or region, 3/4 = city or landmark. Null on rows saved before this column.
+    locations: jsonb('locations').$type<ArticleLocation[]>(),
     themes: text('themes').array().notNull(), // GKG theme codes
     orgs: text('orgs').array().notNull(),
     // Rows kept before these columns existed stay null; new rows always fill them.

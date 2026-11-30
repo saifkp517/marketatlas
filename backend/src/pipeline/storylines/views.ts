@@ -168,8 +168,14 @@ export async function storylineDetail(
     ),
   ]);
 
+  const [places, outlets] = await Promise.all([
+    storylinePlaces(pool, projectId, storylineId),
+    storylineOutlets(pool, projectId, storylineId),
+  ]);
   return {
     ...line,
+    places,
+    outlets,
     sources: summary.rows[0]?.sources ?? [],
     days: days.rows,
     stories: stories.rows.map((r): StoryRow => ({
@@ -181,4 +187,82 @@ export async function storylineDetail(
       headlines: r.headlines,
     })),
   };
+}
+
+export interface Place {
+  name: string;
+  cc: string;
+  lat: number;
+  lon: number;
+  /** headlines (originals and copies) that mention the place */
+  headlines: number;
+  storylineId: string;
+  title: string;
+  trend: StorylineRow['trend'];
+  incident: boolean;
+}
+
+// Cities and landmarks only (GKG location types 3 and 4): country and region points are
+// centroids, not where anything happened.
+const PLACE_TYPES = [3, 4];
+
+/** Where the stories of a project's live storylines (or one of them) happen, per place. */
+export async function storylinePlaces(
+  pool: Q,
+  projectId: string,
+  storylineId?: string,
+): Promise<Place[]> {
+  const { rows } = await pool.query(
+    `WITH RECURSIVE ${STORY_ROOTS}, ${MEMBERS},
+     latest AS (
+       SELECT DISTINCT ON (storyline_id) storyline_id, trend FROM storyline_day
+        WHERE project_id = $1 ORDER BY storyline_id, day DESC)
+     SELECT loc->>'name' AS name, max(loc->>'cc') AS cc,
+            avg((loc->>'lat')::float8) AS lat, avg((loc->>'lon')::float8) AS lon,
+            count(DISTINCT a.gkg_record_id)::int AS headlines,
+            mem.storyline_id, l.title, latest.trend,
+            bool_or(lab.label = 'incident') AS incident
+       FROM mem
+       JOIN storyline l ON l.id = mem.storyline_id
+       LEFT JOIN latest ON latest.storyline_id = mem.storyline_id
+       LEFT JOIN story_label_current lab ON lab.story_id = mem.story_id
+       JOIN story_root r ON r.root = mem.story_id
+       JOIN article a ON a.story_id = r.id AND a.project_id = $1
+       CROSS JOIN LATERAL jsonb_array_elements(a.locations) loc
+      WHERE (loc->>'type')::int = ANY($3::int[])
+        AND ($2::uuid IS NULL OR mem.storyline_id = $2)
+      GROUP BY loc->>'name', mem.storyline_id, l.title, latest.trend
+      ORDER BY headlines DESC`,
+    [projectId, storylineId ?? null, PLACE_TYPES],
+  );
+  return rows.map((r) => ({
+    name: r.name,
+    cc: r.cc,
+    lat: Number(r.lat),
+    lon: Number(r.lon),
+    headlines: r.headlines,
+    storylineId: r.storyline_id,
+    title: r.title,
+    trend: r.trend ?? null,
+    incident: !!r.incident,
+  }));
+}
+
+/** Outlets that reported a storyline, with how many of its headlines each wrote. */
+export async function storylineOutlets(
+  pool: Q,
+  projectId: string,
+  storylineId: string,
+) {
+  const { rows } = await pool.query(
+    `WITH RECURSIVE ${STORY_ROOTS}, ${MEMBERS}
+     SELECT a.source, count(*)::int AS headlines
+       FROM mem
+       JOIN story_root r ON r.root = mem.story_id
+       JOIN article a ON a.story_id = r.id AND a.project_id = $1
+      WHERE mem.storyline_id = $2
+      GROUP BY a.source ORDER BY headlines DESC, a.source`,
+    [projectId, storylineId],
+  );
+  return rows as { source: string; headlines: number }[];
 }

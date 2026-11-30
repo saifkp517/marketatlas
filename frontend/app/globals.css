@@ -210,3 +210,9 @@
 ::-webkit-scrollbar-button {
   display: none;
 }
+
+/* ---------- Places map tooltip ---------- */
+.places-tip { background: var(--surface-4); border: 1px solid var(--line); border-radius: 0; box-shadow: none; color: var(--fg); padding: 6px 8px; font-size: 13px; }
+.places-tip::before { display: none; }
+.places-tip-name { display: block; }
+.places-tip-meta { display: block; color: var(--fg-3); font-size: 12px; max-width: 260px; white-space: normal; }

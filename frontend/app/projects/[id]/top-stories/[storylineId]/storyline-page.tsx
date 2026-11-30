@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { CheckNote, Cited, Empty, LabelTag, Readout, SectionLabel, TrendBadge } from "@/components/intel";
 import {
@@ -18,6 +19,9 @@ import {
 } from "@/lib/intel";
 import { mono, textLink } from "@/lib/ui";
 import { ProjectFrame, type ProjectContext } from "../../project-frame";
+
+// Leaflet needs the browser.
+const PlacesMap = dynamic(() => import("@/components/places-map").then((m) => m.PlacesMap), { ssr: false });
 
 export function StorylinePage() {
   return <ProjectFrame>{(ctx) => <Storyline {...ctx} />}</ProjectFrame>;
@@ -91,6 +95,13 @@ function Storyline({ orgId, project, base }: ProjectContext) {
         </section>
       )}
 
+      {l.places.length > 0 && (
+        <section className="mt-10">
+          <SectionLabel>Where · {l.places.length} {l.places.length === 1 ? "place" : "places"} named</SectionLabel>
+          <PlacesMap places={l.places} height={320} />
+        </section>
+      )}
+
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0">
           <section>
@@ -136,6 +147,23 @@ function Storyline({ orgId, project, base }: ProjectContext) {
             One row is saved per day and never changed. Escalating means at least 3 incidents in 7 days and twice
             the normal rate.
           </p>
+
+          {l.outlets.length > 0 && (
+            <div className="mt-10">
+              <SectionLabel>Sources · {l.outlets.length}</SectionLabel>
+              <ul className="divide-y divide-line border-y border-line text-[13px]">
+                {l.outlets.slice(0, 12).map((o) => (
+                  <li key={o.source} className="flex items-baseline justify-between gap-3 py-2 pl-1 pr-1">
+                    <span className="truncate text-fg-2">{o.source}</span>
+                    <span className="font-mono text-[12px] text-fg-4 tabular-nums">{o.headlines}</span>
+                  </li>
+                ))}
+              </ul>
+              {l.outlets.length > 12 && (
+                <p className="mt-2 text-[12px] text-fg-4">and {l.outlets.length - 12} more</p>
+              )}
+            </div>
+          )}
         </aside>
       </div>
     </>

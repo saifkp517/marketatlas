@@ -1,7 +1,8 @@
 /** Turn a GKG file's lines into the articles one project keeps. Pure, no I/O. */
 import type { schema } from '../../db/client';
 import { classify, parseLine, prefilter } from '../classify/classify';
-import type { Rules } from '../classify/classify';
+import type { Location, Rules } from '../classify/classify';
+import type { ArticleLocation } from '../../db/schema';
 import { failedStage, noDrops } from '../filters/filters';
 import type { DropCounts } from '../filters/filters';
 import type { Stage } from '../filters/config';
@@ -83,6 +84,7 @@ export class Extractor {
       title: rec.title,
       countries: uniq(rec.locations.map((l) => l.cc)),
       places: uniq(rec.locations.map((l) => l.name)),
+      locations: articleLocations(rec.locations),
       themes: uniq(rec.themes),
       orgs: uniq(rec.orgs),
       persons: uniq(rec.persons),
@@ -111,4 +113,19 @@ export function extract(
     dropped: ex.dropped,
     droppedSamples: ex.droppedSamples,
   };
+}
+
+/** Geocoded places of a GKG record, one per name, without coordinates-less ones. */
+export function articleLocations(locs: Location[]): ArticleLocation[] {
+  const out = new Map<string, ArticleLocation>();
+  for (const l of locs)
+    if (l.lat !== null && l.lon !== null && !out.has(l.name))
+      out.set(l.name, {
+        name: l.name,
+        cc: l.cc,
+        type: l.type,
+        lat: l.lat,
+        lon: l.lon,
+      });
+  return [...out.values()];
 }

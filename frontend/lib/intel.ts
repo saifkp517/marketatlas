@@ -61,7 +61,27 @@ export type DayRow = {
   added: number;
 };
 
-export type StorylineDetail = Storyline & { sources: Source[]; days: DayRow[]; stories: Story[] };
+export type Place = {
+  name: string;
+  cc: string;
+  lat: number;
+  lon: number;
+  headlines: number;
+  storylineId: string;
+  title: string;
+  trend: Trend | null;
+  incident: boolean;
+};
+
+export type Outlet = { source: string; headlines: number };
+
+export type StorylineDetail = Storyline & {
+  sources: Source[];
+  days: DayRow[];
+  stories: Story[];
+  places: Place[];
+  outlets: Outlet[];
+};
 
 export type Brief = {
   day: string;
