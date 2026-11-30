@@ -20,6 +20,10 @@ export const STORY_CONFIG = {
   candidates: 20,
   /** An article this close to one already in the story is a copy: dup_count, not article_count. */
   dupThreshold: 0.9,
+  /** Dedup before labeling and clustering (dedup.ts): a headline at least this similar to an
+   *  original from the previous dedupWindowHours is a copy of it. */
+  dedupThreshold: 0.9,
+  dedupWindowHours: 72,
   /** Candidates: active stories whose last_seen is within this many hours before the article. */
   windowHours: 72,
   /** Nightly: merge active stories in one project whose centroids are at least this close. */

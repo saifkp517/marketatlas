@@ -1,0 +1,191 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b05e9a06-2346-4d0c-900c-08c8e47522a5",
+  "prevIds": [
+    "3307bf07-3418-4d67-96d6-882543bb9129"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "job_run"
+      ],
+      "writes": [
+        "s|tbl|public.job_run",
+        "n|tbl|public.job_run",
+        "e|tbl|public.job_run",
+        "n|rel|public.job_run",
+        "n|type|public.job_run"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline_day_test"
+      ],
+      "writes": [
+        "s|tbl|public.storyline_day_test",
+        "n|tbl|public.storyline_day_test",
+        "e|tbl|public.storyline_day_test",
+        "n|rel|public.storyline_day_test",
+        "n|type|public.storyline_day_test"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "storyline_summary",
+        "test_run_id"
+      ],
+      "writes": [
+        "s|col|public.storyline_summary.test_run_id",
+        "n|col|public.storyline_summary.test_run_id",
+        "e|col|public.storyline_summary.test_run_id"
+      ],
+      "reads": [
+        "n|tbl|public.storyline_summary",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"job_run\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"storyline_day_test\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"job_run\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"job_run\",\"job\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"job_run\",\"started_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"job_run\",\"finished_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"job_run\",\"ok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"job_run\",\"error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"job_run\",\"detail\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"run_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"storyline_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"day\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"as_of\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"incident_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"new_incident_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"n7\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"n14\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"n30\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"baseline_weekly\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"trend\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"rule_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"model_versions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"domain_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"row_hash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day_test\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"test_run_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"job_run_job_started_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline_day_test\",\"storyline_day_test_project_id_project_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"storyline_day_test\",\"storyline_day_test_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"job_run\",\"job_run_pkey\"]"
+    }
+  ]
+}

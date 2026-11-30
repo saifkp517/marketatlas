@@ -1,0 +1,66 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { pool } from '../../db/client';
+import { ClaudeCliClassifier } from '../labels/claude-cli';
+import { JevClassifier } from '../labels/jev';
+import { labelArticles } from '../labels/labeler';
+import type { HeadlineClassifier } from '../labels/types';
+import { snapshotProject } from './daily';
+import { runStorylines } from './storylines';
+
+/**
+ * Incident labels, storylines and the daily saved summary. Only projects with a
+ * project_domain row take part (the pilot domain first).
+ *   label(): after each attach in the fetch loop, a capped batch of due stories
+ *   daily(): after the nightly merge: label what the merge changed, assign storylines, then
+ *            write one storyline_day row per storyline
+ */
+@Injectable()
+export class IncidentsService {
+  private readonly log = new Logger(IncidentsService.name);
+  // CLASSIFIER=claude-cli in development (no OpenRouter key needed); Jev otherwise
+  classifier: HeadlineClassifier =
+    process.env.CLASSIFIER === 'claude-cli' ? new ClaudeCliClassifier() : new JevClassifier();
+
+  get enabled() {
+    return this.classifier.name === 'claude-cli' || !!process.env.OPENROUTER_API_KEY;
+  }
+
+  /** Never throws: the next call retries. */
+  async label(projectId: string, limit?: number) {
+    if (!this.enabled) return null;
+    try {
+      const s = await labelArticles(pool, this.classifier, projectId, { limit });
+      for (const m of s.errors) this.log.warn(`project ${projectId}: ${m}`);
+      if (s.labeled || s.failed)
+        this.log.log(
+          `project ${projectId}: labeled ${s.labeled} headlines (+${s.reused} repeats, ${s.lowConfidence} low confidence), failed ${s.failed}`,
+        );
+      return s;
+    } catch (e) {
+      this.log.warn(
+        `project ${projectId}: labeling failed: ${(e as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /** The scheduled run: every domain project, real history, logged in job_run. */
+  async daily(now: Date = new Date()) {
+    const { rows } = await pool.query<{ project_id: string }>(
+      `SELECT DISTINCT d.project_id FROM project_domain d
+         JOIN project p ON p.id = d.project_id WHERE p.archived_at IS NULL`,
+    );
+    for (const { project_id } of rows) {
+      try {
+        await this.label(project_id, 500);
+        const a = await runStorylines(pool, project_id, now);
+        const saved = await snapshotProject(pool, project_id, now);
+        this.log.log(
+          `daily ${project_id}: storylines +${a.created} new, ${a.joined} joined, ${a.merged} merged, ${a.commentary} commentary; ${saved} daily rows saved`,
+        );
+      } catch (e) {
+        this.log.error(`daily ${project_id} failed: ${(e as Error).message}`);
+      }
+    }
+  }
+}

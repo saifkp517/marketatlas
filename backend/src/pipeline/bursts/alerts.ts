@@ -60,6 +60,33 @@ export function selectAlertable(groups: Group[], top: Set<string>): Group[] {
 }
 
 /**
+ * Story alerts are for incidents only: in a project with a domain definition (labels on), a
+ * story group whose story is not labeled incident (commentary, or not labeled yet) is dropped.
+ * Project-level groups stay: they measure the project's overall volume. Projects without a
+ * domain are unchanged.
+ */
+export async function dropNonIncidentStories(
+  pool: Pool,
+  projectId: string,
+  groups: Group[],
+): Promise<Group[]> {
+  const ids = groups.flatMap((g) => (g.storyId ? [g.storyId] : []));
+  if (!ids.length) return groups;
+  const { rows } = await pool.query<{
+    labeled: boolean;
+    incidents: string[] | null;
+  }>(
+    `SELECT EXISTS (SELECT 1 FROM project_domain WHERE project_id = $1) AS labeled,
+            (SELECT array_agg(story_id::text) FROM story_label_current
+              WHERE story_id = ANY($2::uuid[]) AND label = 'incident') AS incidents`,
+    [projectId, ids],
+  );
+  if (!rows[0].labeled) return groups;
+  const ok = new Set(rows[0].incidents ?? []);
+  return groups.filter((g) => g.storyId === null || ok.has(g.storyId));
+}
+
+/**
  * A spike already alerted for the same scope within `spikeCooldownSlices` before this slice:
  * drop the spike part of the group (and the group, if nothing else is left).
  */
@@ -224,6 +251,7 @@ export async function deliverAlerts(
     : [];
   const byId = new Map(ranked.map((r) => [r.id, r]));
   groups = selectAlertable(groups, new Set(byId.keys()));
+  groups = await dropNonIncidentStories(pool, projectId, groups);
   groups = await dropRepeatSpikes(pool, projectId, groups, cfg);
   if (!groups.length) return [];
 

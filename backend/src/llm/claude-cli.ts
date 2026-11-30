@@ -1,0 +1,54 @@
+/**
+ * Normal-LLM calls go through the `claude` CLI (print mode), not an API key.
+ * One call = one `claude -p` process; the prompt goes on stdin, no tools, one turn.
+ * CLAUDE_BIN overrides the binary path.
+ */
+import { spawn } from 'node:child_process';
+
+export interface ClaudeCall {
+  model: string;
+  system: string;
+  prompt: string;
+  timeoutMs?: number;
+}
+
+export interface ClaudeReply {
+  text: string;
+  model: string;
+}
+
+export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
+  const args = [
+    '-p',
+    '--output-format', 'json',
+    '--model', c.model,
+    '--system-prompt', c.system,
+    '--tools', '',
+  ];
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.env.CLAUDE_BIN || 'claude', args, {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let out = '';
+    let err = '';
+    const t = setTimeout(() => p.kill('SIGKILL'), c.timeoutMs ?? 120_000);
+    p.stdout.on('data', (d: Buffer) => (out += d.toString()));
+    p.stderr.on('data', (d: Buffer) => (err += d.toString()));
+    p.on('error', (e) => {
+      clearTimeout(t);
+      reject(new Error(`claude CLI not runnable: ${e.message}`));
+    });
+    p.on('close', (code) => {
+      clearTimeout(t);
+      try {
+        const j = JSON.parse(out) as { result?: string; is_error?: boolean };
+        if (code !== 0 || j.is_error || typeof j.result !== 'string')
+          return reject(new Error(`claude exited ${code}: ${(j.result ?? err).slice(0, 300)}`));
+        resolve({ text: j.result, model: c.model });
+      } catch {
+        reject(new Error(`claude exited ${code}: ${(err || out).slice(0, 300)}`));
+      }
+    });
+    p.stdin.end(c.prompt);
+  });
+}

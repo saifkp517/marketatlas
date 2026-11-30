@@ -70,7 +70,8 @@ async function idfOf(
   keys: string[],
   cfg: StoryConfig,
 ): Promise<Map<string, number>> {
-  const pick = (k: string) => keys.filter((x) => x.startsWith(k)).map((x) => x.slice(2));
+  const pick = (k: string) =>
+    keys.filter((x) => x.startsWith(k)).map((x) => x.slice(2));
   const { rows } = await c.query<{ k: string; df: number; n: number }>(
     `WITH seen AS (
        SELECT places, orgs, COALESCE(persons, '{}') AS persons FROM article
@@ -93,7 +94,9 @@ async function idfOf(
       )
     ).rows[0].n;
   const df = new Map(rows.map((r) => [r.k, r.df]));
-  return new Map(keys.map((k) => [k, Math.log((n + 1) / ((df.get(k) ?? 0) + 1))]));
+  return new Map(
+    keys.map((k) => [k, Math.log((n + 1) / ((df.get(k) ?? 0) + 1))]),
+  );
 }
 
 export type AttachOutcome = 'created' | 'attached' | 'dup';
@@ -267,6 +270,51 @@ export async function attachArticle(
   }
 }
 
+/** Put a near copy into its original's story: dup_count + 1, entities and seen-times widened. */
+async function attachCopy(
+  pool: Pool,
+  projectId: string,
+  r: PendingRow,
+  storyId: string,
+) {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await lockProject(c, projectId);
+    await c.query(
+      `UPDATE stories SET
+         dup_count = dup_count + 1,
+         outlets = ${unionArr('outlets', '$2')},
+         places = ${unionArr('places', '$3')},
+         orgs = ${unionArr('orgs', '$4')},
+         persons = ${unionArr('persons', '$5')},
+         event_ids = ARRAY(SELECT DISTINCT x FROM unnest(event_ids || $6::bigint[]) x ORDER BY x),
+         first_seen = LEAST(first_seen, $7::timestamptz),
+         last_seen = GREATEST(last_seen, $7::timestamptz)
+       WHERE id = $1`,
+      [
+        storyId,
+        [r.source],
+        r.places,
+        r.orgs,
+        r.persons ?? [],
+        r.events.map(Number),
+        r.at,
+      ],
+    );
+    await c.query(
+      `UPDATE article SET story_id = $3 WHERE project_id = $1 AND gkg_record_id = $2`,
+      [projectId, r.gkg_record_id, storyId],
+    );
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 interface PendingRow {
   gkg_record_id: string;
   file_stamp: string;
@@ -278,6 +326,8 @@ interface PendingRow {
   persons: string[] | null;
   events: string[];
   embedding: string | null;
+  /** Story of the original this headline is a near copy of (dedup.ts), if attached. */
+  copy_story: string | null;
 }
 
 export interface AttachStats {
@@ -363,6 +413,8 @@ export async function attachPending(
     const { rows } = await pool.query<PendingRow>(
       `SELECT gkg_record_id, file_stamp, COALESCE(ts, created_at) AS at, source, title, places, orgs,
               persons, embedding::text AS embedding,
+              (SELECT o.story_id FROM article o
+                WHERE o.project_id = article.project_id AND o.gkg_record_id = article.duplicate_of) AS copy_story,
               ARRAY(SELECT global_event_id::text FROM article_event e
                      WHERE e.project_id = article.project_id AND e.article_id = article.gkg_record_id) AS events
          FROM article
@@ -407,6 +459,12 @@ export async function attachPending(
             cfg,
           );
         hour = h;
+      }
+      // a near copy (dedup.ts) follows its original into its story as a dup
+      if (r.copy_story) {
+        await attachCopy(pool, projectId, r, r.copy_story);
+        stats.dup++;
+        continue;
       }
       const { outcome } = await attachArticle(
         pool,

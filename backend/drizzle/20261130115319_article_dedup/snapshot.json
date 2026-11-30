@@ -1,0 +1,132 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3307bf07-3418-4d67-96d6-882543bb9129",
+  "prevIds": [
+    "43750e74-ad48-497a-82f0-249738913f73"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "article",
+        "deduped_at"
+      ],
+      "writes": [
+        "s|col|public.article.deduped_at",
+        "n|col|public.article.deduped_at",
+        "e|col|public.article.deduped_at"
+      ],
+      "reads": [
+        "n|tbl|public.article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "article",
+        "duplicate_of"
+      ],
+      "writes": [
+        "s|col|public.article.duplicate_of",
+        "n|col|public.article.duplicate_of",
+        "e|col|public.article.duplicate_of"
+      ],
+      "reads": [
+        "n|tbl|public.article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "article",
+        "article_duplicate_of_idx"
+      ],
+      "writes": [
+        "s|idx|public.article_duplicate_of_idx",
+        "n|idx|public.article_duplicate_of_idx",
+        "e|idx|public.article_duplicate_of_idx",
+        "n|rel|public.article_duplicate_of_idx"
+      ],
+      "reads": [
+        "n|tbl|public.article",
+        "n|sch|public",
+        "n|col|public.article.project_id",
+        "n|col|public.article.duplicate_of"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article",
+        "name": "deduped_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article",
+        "name": "duplicate_of",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article",
+        "name": "article_duplicate_of_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "duplicate_of",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -1,0 +1,430 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "828666ef-1bad-4604-b944-100ea45163da",
+  "prevIds": [
+    "2c0a29d6-d27a-46cd-8a7a-23afcd6f7cbd"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "article_label"
+      ],
+      "writes": [
+        "s|tbl|public.article_label",
+        "n|tbl|public.article_label",
+        "e|tbl|public.article_label",
+        "n|rel|public.article_label",
+        "n|type|public.article_label",
+        "n|rel|public.article_label_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.story_label_kind",
+        "n|enum|public.story_label_reason",
+        "n|enum|public.story_label_source"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "article_label",
+        "article_label_article_idx"
+      ],
+      "writes": [
+        "s|idx|public.article_label_article_idx",
+        "n|idx|public.article_label_article_idx",
+        "e|idx|public.article_label_article_idx",
+        "n|rel|public.article_label_article_idx"
+      ],
+      "reads": [
+        "n|tbl|public.article_label",
+        "n|sch|public",
+        "n|col|public.article_label.project_id",
+        "n|col|public.article_label.gkg_record_id",
+        "n|col|public.article_label.created_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "article_label"
+      ],
+      "writes": [
+        "s|fk|public.article_label.article_label_created_by_user_id_fkey",
+        "n|fk|public.article_label.article_label_created_by_user_id_fkey",
+        "e|fk|public.article_label.article_label_created_by_user_id_fkey",
+        "n|con|public.article_label.article_label_created_by_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.article_label",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.article_label.created_by",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "article_label"
+      ],
+      "writes": [
+        "s|fk|public.article_label.article_label_VDdQNgH4ulFG_fkey",
+        "n|fk|public.article_label.article_label_VDdQNgH4ulFG_fkey",
+        "e|fk|public.article_label.article_label_VDdQNgH4ulFG_fkey",
+        "n|con|public.article_label.article_label_VDdQNgH4ulFG_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.article_label",
+        "n|sch|public",
+        "n|tbl|public.article",
+        "n|sch|public",
+        "n|col|public.article_label.project_id",
+        "n|col|public.article_label.gkg_record_id",
+        "n|col|public.article.project_id",
+        "n|col|public.article.gkg_record_id",
+        "e|uniqueness|public.article.gkg_record_id.project_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "article_label",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "gkg_record_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "label",
+        "type": "story_label_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "reason",
+        "type": "story_label_reason",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "confidence",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "source",
+        "type": "story_label_source",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "classifier",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "model_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "domain_version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "input_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "correction_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "created_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "article_label_article_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "gkg_record_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "article_label_created_by_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "article_label_VDdQNgH4ulFG_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id",
+          "gkg_record_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "article",
+        "columnsTo": [
+          "project_id",
+          "gkg_record_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "article_label",
+        "name": "article_label_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

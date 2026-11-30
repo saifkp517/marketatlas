@@ -411,53 +411,32 @@ sqlDescribe('stories (Postgres + pgvector)', () => {
       const res = await runNightly(pool, at(4));
       expect(res.merged).toBe(2); // one in p, one in other
 
-      // the absorbed story's snapshots moved to the survivor (hour 1 folded into its row)
+      // nothing is moved or deleted: the absorbed story keeps its own snapshots, detections
+      // and alerts, and its row stays, marked merged and pointing at the survivor
       const snaps = await pool.query(
-        `SELECT story_id, taken_at, article_count, dup_count, outlet_count FROM story_snapshot
-          WHERE project_id = $1 ORDER BY taken_at`,
+        `SELECT story_id, count(*)::int n FROM story_snapshot WHERE project_id = $1 GROUP BY 1`,
         [p],
       );
-      expect(snaps.rows).toEqual([
-        {
-          story_id: keeperId,
-          taken_at: at(1),
-          article_count: 3,
-          dup_count: 1,
-          outlet_count: 2,
-        },
-        {
-          story_id: keeperId,
-          taken_at: at(2),
-          article_count: 1,
-          dup_count: 0,
-          outlet_count: 1,
-        },
-      ]);
-
-      // the absorbed story's detections and alerts now belong to the survivor
+      expect(
+        Object.fromEntries(snaps.rows.map((r) => [r.story_id, r.n])),
+      ).toEqual({
+        [keeperId]: 1,
+        [small.storyId]: 2,
+      });
       const dets = await pool.query(
-        `SELECT story_id FROM detections WHERE project_id = $1`,
+        `SELECT count(*)::int n FROM detections WHERE project_id = $1`,
         [p],
       );
-      expect(dets.rows.map((r) => r.story_id)).toEqual([
-        keeperId,
-        keeperId,
-        keeperId,
-      ]);
-      const alerts = await pool.query(
-        `SELECT story_id, slice_ts, kinds, detection_ids FROM burst_alert
-          WHERE project_id = $1 ORDER BY slice_ts`,
-        [p],
+      expect(dets.rows[0].n).toBe(3);
+      const absorbed = await pool.query(
+        `SELECT status, merged_into, merged_at FROM stories WHERE id = $1`,
+        [small.storyId],
       );
-      expect(alerts.rows).toHaveLength(2);
-      expect(alerts.rows.every((r) => r.story_id === keeperId)).toBe(true);
-      expect([...alerts.rows[0].kinds].sort()).toEqual(['building', 'spike']);
-      expect([...alerts.rows[0].detection_ids].sort()).toEqual(
-        [dKeep, dSmall1].sort(),
-      );
-      expect(alerts.rows[1].detection_ids).toEqual([dSmall2]);
+      expect(absorbed.rows[0].status).toBe('merged');
+      expect(absorbed.rows[0].merged_into).toBe(keeperId);
+      expect(absorbed.rows[0].merged_at).not.toBeNull();
 
-      const rows = await stories(p);
+      const rows = (await stories(p)).filter((r) => r.status !== 'merged');
       expect(rows.map((r) => r.id).sort()).toEqual(
         [keeperId, far.storyId].sort(),
       );
@@ -483,8 +462,11 @@ sqlDescribe('stories (Postgres + pgvector)', () => {
         [far.storyId]: 1,
       });
       // projects never merge into each other
-      expect(await stories(other)).toHaveLength(1);
-      expect((await stories(other))[0].article_count).toBe(2);
+      const otherLive = (await stories(other)).filter(
+        (r) => r.status !== 'merged',
+      );
+      expect(otherLive).toHaveLength(1);
+      expect(otherLive[0].article_count).toBe(2);
       expect(twin.storyId).toBeDefined();
     });
 

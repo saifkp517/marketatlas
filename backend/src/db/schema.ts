@@ -8,6 +8,7 @@ import {
   date,
   doublePrecision,
   foreignKey,
+  type AnyPgColumn,
   index,
   integer,
   jsonb,
@@ -55,7 +56,12 @@ export const ruleTarget = pgEnum('rule_target', [
 export const spikeScope = pgEnum('spike_scope', ['zone', 'theme', 'market']);
 export const deliveryStatus = pgEnum('delivery_status', ['sent', 'failed']);
 export const ingestStatus = pgEnum('ingest_status', ['ok', 'missing', 'error']);
-export const storyStatus = pgEnum('story_status', ['active', 'dormant']);
+// merged: absorbed by the nightly merge. The row stays (ids are permanent); see stories.merged_into.
+export const storyStatus = pgEnum('story_status', [
+  'active',
+  'dormant',
+  'merged',
+]);
 
 // ---------- 3. Projects ----------
 export const project = pgTable(
@@ -337,7 +343,10 @@ export const stories = pgTable(
     orgs: text('orgs').array().notNull(),
     // Union of member persons and linked GDELT GlobalEventIDs: attach scores rare shared
     // entities (IDF-weighted) and shared events.
-    persons: text('persons').array().default(sql`'{}'::text[]`).notNull(),
+    persons: text('persons')
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
     eventIds: bigint('event_ids', { mode: 'number' })
       .array()
       .default(sql`'{}'::bigint[]`)
@@ -349,6 +358,10 @@ export const stories = pgTable(
     // counts, and its running CUSUM score.
     sliceEwma: doublePrecision('slice_ewma').default(0).notNull(),
     cusumScore: doublePrecision('cusum_score').default(0).notNull(),
+    // Set when the nightly merge absorbs this story into another. The row is never deleted, so
+    // saved summaries and links keep pointing at something real; follow merged_into to the survivor.
+    mergedInto: uuid('merged_into').references((): AnyPgColumn => stories.id),
+    mergedAt: timestamp('merged_at', { withTimezone: true }),
     // Filled later by the summary job (not part of attach).
     summary: text('summary'),
     summaryAt: timestamp('summary_at', { withTimezone: true }),
@@ -394,10 +407,16 @@ export const article = pgTable(
     storyId: uuid('story_id').references(() => stories.id, {
       onDelete: 'set null',
     }),
+    // Dedup (stories/dedup.ts): set once the headline was compared with the project's recent
+    // headlines. duplicate_of = the original's gkg_record_id when it is a near copy (cosine >=
+    // dedupThreshold); copies are never labeled and inherit the original's label and story.
+    dedupedAt: timestamp('deduped_at', { withTimezone: true }),
+    duplicateOf: text('duplicate_of'),
     createdAt: createdAt(),
   },
   (t) => [
     primaryKey({ columns: [t.projectId, t.gkgRecordId] }),
+    index('article_duplicate_of_idx').on(t.projectId, t.duplicateOf),
     index('article_project_ts_idx').on(t.projectId, t.ts),
     index('article_countries_idx').using('gin', t.countries),
     index('article_story_idx').on(t.storyId),
@@ -680,3 +699,249 @@ export const waitlistSignup = pgTable('waitlist_signup', {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+// ---------- Incident classification, storylines, daily summaries ----------
+// Plan: incidents vs commentary per story, storylines of incident stories, one saved summary
+// per storyline per day. Labels, corrections and daily rows are append-only.
+
+export const storyLabelKind = pgEnum('story_label_kind', [
+  'incident',
+  'commentary',
+]);
+export const storyLabelReason = pgEnum('story_label_reason', [
+  'physical_attack',
+  'seizure_detention',
+  'official_action',
+  'outage_breach',
+  'launch_deal',
+  'result_outcome',
+  'market_reaction',
+  'opinion_analysis',
+  'feature',
+  'preview_speculation',
+  'other',
+]);
+export const storyLabelSource = pgEnum('story_label_source', [
+  'model',
+  'second_check',
+  'human',
+]);
+export const membershipSource = pgEnum('membership_source', ['auto', 'user']);
+export const storylineTrend = pgEnum('storyline_trend', [
+  'escalating',
+  'new',
+  'steady',
+]);
+
+// A project's own short definition of "incident" vs "commentary". Append-only versions;
+// current = highest version. A project without one is not classified.
+export const projectDomain = pgTable(
+  'project_domain',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    // Short name, e.g. geopolitics, tech.
+    domain: text('domain').notNull(),
+    incidentDef: text('incident_def').notNull(),
+    commentaryDef: text('commentary_def').notNull(),
+    createdBy: byUser('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('project_domain_version_uq').on(t.projectId, t.version)],
+);
+
+// Story-level labels: human overrides only (corrections). The model labels headlines
+// (article_label); story_label_current (a view) derives the story label from them unless a
+// human story label exists.
+export const storyLabel = pgTable(
+  'story_label',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    storyId: uuid('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    label: storyLabelKind('label').notNull(),
+    reason: storyLabelReason('reason').notNull(),
+    confidence: doublePrecision('confidence'),
+    source: storyLabelSource('source').notNull(),
+    // Classifier implementation and the exact model id it called (never "latest").
+    classifier: text('classifier').notNull(),
+    modelVersion: text('model_version'),
+    domainVersion: integer('domain_version'),
+    // Story size when labeled: a story is relabeled after material growth.
+    articleCount: integer('article_count'),
+    // sha256 of the classifier input, to tell "same input, new model" from "new input".
+    inputHash: text('input_hash'),
+    correctionId: uuid('correction_id'),
+    createdBy: byUser('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('story_label_story_idx').on(t.storyId, t.createdAt),
+    index('story_label_project_idx').on(t.projectId, t.createdAt),
+  ],
+);
+
+// User corrections, append-only. Applied by writing story_label (human) or membership rows.
+export const correction = pgTable(
+  'correction',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    // not_incident | is_incident | merge | wrong_actor | wrong_place
+    kind: text('kind').notNull(),
+    storyIds: uuid('story_ids').array().notNull(),
+    payload: jsonb('payload'),
+    createdBy: byUser('created_by'),
+    createdAt: createdAt(),
+    appliedAt: timestamp('applied_at', { withTimezone: true }),
+  },
+  (t) => [index('correction_project_idx').on(t.projectId, t.createdAt)],
+);
+
+// Escalation rule parameters, append-only versions; the code uses the highest version.
+export const escalationRule = pgTable('escalation_rule', {
+  version: integer('version').primaryKey(),
+  params: jsonb('params').notNull(),
+  createdAt: createdAt(),
+});
+
+// An ongoing situation: incident stories linked by shared rare entities (storylines/).
+// Permanent id; when two storylines join, the newer one gets merged_into.
+export const storyline = pgTable(
+  'storyline',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    mergedInto: uuid('merged_into').references((): AnyPgColumn => storyline.id),
+    mergedAt: timestamp('merged_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('storyline_project_idx').on(t.projectId)],
+);
+
+// Membership history. A story is in at most one storyline at a time (removed_at IS NULL).
+// A row removed by a user (source user) stops the automatic pass from adding the story back.
+export const storylineStory = pgTable(
+  'storyline_story',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    storylineId: uuid('storyline_id')
+      .notNull()
+      .references(() => storyline.id, { onDelete: 'cascade' }),
+    storyId: uuid('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    source: membershipSource('source').notNull(),
+    addedAt: createdAt(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: membershipSource('removed_by'),
+    createdBy: byUser('created_by'),
+  },
+  (t) => [
+    uniqueIndex('storyline_story_live_uq')
+      .on(t.storyId)
+      .where(sql`${t.removedAt} IS NULL`),
+    index('storyline_story_line_idx').on(t.storylineId),
+  ],
+);
+
+// The agent's memory: one saved summary per storyline per day. Insert only (a trigger in the
+// migration refuses UPDATE). "What is new since Monday" = Monday's row vs today's row.
+export const storylineDay = pgTable(
+  'storyline_day',
+  {
+    storylineId: uuid('storyline_id')
+      .notNull()
+      .references(() => storyline.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    asOf: timestamp('as_of', { withTimezone: true }).notNull(),
+    incidentIds: uuid('incident_ids').array().notNull(),
+    newIncidentIds: uuid('new_incident_ids').array().notNull(),
+    n7: integer('n7').notNull(),
+    n14: integer('n14').notNull(),
+    n30: integer('n30').notNull(),
+    baselineWeekly: doublePrecision('baseline_weekly').notNull(),
+    trend: storylineTrend('trend').notNull(),
+    ruleVersion: integer('rule_version').notNull(),
+    // Classifier model ids and domain version behind the labels counted that day.
+    modelVersions: text('model_versions').array().notNull(),
+    domainVersion: integer('domain_version'),
+    // sha256 of the row's values at insert (daily.ts rowHash): a recomputed hash that differs
+    // means the row was changed after it was written.
+    rowHash: text('row_hash'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.storylineId, t.day] }),
+    index('storyline_day_project_day_idx').on(t.projectId, t.day),
+  ],
+);
+
+// Every label given to a headline (article). The model labels each article once, never again
+// on merge or growth; corrections append human rows. Current: article_label_current (a view).
+export const articleLabel = pgTable(
+  'article_label',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id').notNull(),
+    gkgRecordId: text('gkg_record_id').notNull(),
+    label: storyLabelKind('label').notNull(),
+    reason: storyLabelReason('reason').notNull(),
+    confidence: doublePrecision('confidence'),
+    source: storyLabelSource('source').notNull(),
+    classifier: text('classifier').notNull(),
+    modelVersion: text('model_version'),
+    domainVersion: integer('domain_version'),
+    inputHash: text('input_hash'),
+    correctionId: uuid('correction_id'),
+    createdBy: byUser('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.projectId, t.gkgRecordId],
+      foreignColumns: [article.projectId, article.gkgRecordId],
+    }).onDelete('cascade'),
+    index('article_label_article_idx').on(
+      t.projectId,
+      t.gkgRecordId,
+      t.createdAt,
+    ),
+  ],
+);
+
+// Storyline summaries (claude CLI), append-only. Written from a saved daily row
+// (storyline_day): the model only puts sentences around those numbers;
+// numbers_ok says whether every number in the text was found in that row or the incident dates.
+export const storylineSummary = pgTable(
+  'storyline_summary',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    storylineId: uuid('storyline_id')
+      .notNull()
+      .references(() => storyline.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    text: text('text').notNull(),
+    model: text('model').notNull(),
+    numbersOk: boolean('numbers_ok').notNull(),
+    badNumbers: text('bad_numbers').array(),
+    incidentIds: uuid('incident_ids').array().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('storyline_summary_line_idx').on(t.storylineId, t.createdAt)],
+);

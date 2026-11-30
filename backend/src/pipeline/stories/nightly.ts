@@ -6,8 +6,9 @@
  *      headlines they are usually repeated incidents (tuned on the 15-day Hormuz replay)
  *   2. mark active stories not seen for dormantHours as dormant
  *
- * Merging keeps the bigger / older story's id (so ids stay stable), moves the other
- * stories' articles onto it, and recomputes the centroid as the blend of the two,
+ * Merging keeps the bigger / older story's id, moves the other stories' articles onto it,
+ * marks the others status 'merged' with merged_into = the survivor (never deleted, so every
+ * story id stays valid), and recomputes the centroid as the blend of the two,
  * each weighted by its time-decayed weight (see decayMerge). A story only absorbs stories close to its own *current* centroid,
  * so a chain A~B~C does not glue A and C together.
  */
@@ -125,65 +126,14 @@ export async function mergeProject(
         keep.centroid_updated_at,
       ],
     );
-    // keep burst history: the absorbed stories' detections and alerts move to the survivor
-    // (their FKs cascade, so deleting the stories first would erase them)
+    // The absorbed stories stay as rows (permanent ids): marked merged and pointed at the
+    // survivor. Their own snapshots, detections and alerts stay on them as history; readers
+    // follow merged_into (see resolveStory) instead of the rows being moved or deleted.
     await c.query(
-      `UPDATE detections SET story_id = $1 WHERE story_id = ANY($2::uuid[])`,
+      `UPDATE stories SET status = 'merged', merged_into = $1, merged_at = now()
+        WHERE id = ANY($2::uuid[])`,
       [keep.id, ids],
     );
-    // hourly snapshots move too. Both stories may have one at the same hour: fold the absorbed
-    // story's numbers into the survivor's (counts add; outlets overlap so the larger is kept)
-    await c.query(
-      `UPDATE story_snapshot k SET
-         article_count = k.article_count + a.article_count,
-         dup_count = k.dup_count + a.dup_count,
-         outlet_count = GREATEST(k.outlet_count, a.outlet_count),
-         rank_score = GREATEST(k.rank_score, a.rank_score)
-       FROM (SELECT taken_at, sum(article_count)::int AS article_count, sum(dup_count)::int AS dup_count,
-                    max(outlet_count) AS outlet_count, max(rank_score) AS rank_score
-               FROM story_snapshot WHERE story_id = ANY($2::uuid[]) GROUP BY taken_at) a
-       WHERE k.story_id = $1 AND k.taken_at = a.taken_at`,
-      [keep.id, ids],
-    );
-    await c.query(
-      `DELETE FROM story_snapshot a WHERE a.story_id = ANY($2::uuid[]) AND EXISTS (
-         SELECT 1 FROM story_snapshot k WHERE k.story_id = $1 AND k.taken_at = a.taken_at)`,
-      [keep.id, ids],
-    );
-    // what is left of the absorbed stories' snapshots: several of them may share an hour
-    await c.query(
-      `INSERT INTO story_snapshot (story_id, project_id, taken_at, article_count, dup_count, outlet_count, status, rank_score)
-       SELECT $1::uuid, $3::uuid, taken_at, sum(article_count)::int, sum(dup_count)::int,
-              max(outlet_count), 'active', max(rank_score)
-         FROM story_snapshot WHERE story_id = ANY($2::uuid[]) GROUP BY taken_at`,
-      [keep.id, ids, projectId],
-    );
-    await c.query(
-      `DELETE FROM story_snapshot WHERE story_id = ANY($1::uuid[])`,
-      [ids],
-    );
-    for (const id of ids) {
-      // one alert per scope + slice: if the survivor already has one for that slice, fold this
-      // one into it (kinds, detection ids) and drop it; move the rest
-      await c.query(
-        `UPDATE burst_alert k SET
-           kinds = ARRAY(SELECT DISTINCT unnest(k.kinds || a.kinds)),
-           detection_ids = ARRAY(SELECT DISTINCT unnest(k.detection_ids || a.detection_ids))
-         FROM burst_alert a
-         WHERE a.story_id = $2 AND k.story_id = $1 AND k.slice_ts = a.slice_ts`,
-        [keep.id, id],
-      );
-      await c.query(
-        `DELETE FROM burst_alert a WHERE a.story_id = $2 AND EXISTS (
-           SELECT 1 FROM burst_alert k WHERE k.story_id = $1 AND k.slice_ts = a.slice_ts)`,
-        [keep.id, id],
-      );
-      await c.query(
-        `UPDATE burst_alert SET story_id = $1 WHERE story_id = $2`,
-        [keep.id, id],
-      );
-    }
-    await c.query(`DELETE FROM stories WHERE id = ANY($1::uuid[])`, [ids]);
     merged += ids.length;
   }
   return merged;

@@ -7,6 +7,8 @@ import {
 import { pool } from '../../db/client';
 import { cleanupRetention } from '../retention';
 import { attachPending, AttachStats } from './attach';
+import { dedupPending } from './dedup';
+import { IncidentsService } from '../storylines/incidents.service';
 import { STORY_CONFIG } from './config';
 import { defaultEmbedder, Embedder } from './embedder';
 import { runNightly } from './nightly';
@@ -19,6 +21,8 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private embedder: Embedder = defaultEmbedder();
 
+  constructor(private readonly incidents: IncidentsService) {}
+
   get enabled() {
     return process.env.FETCH_ENABLED === '1';
   }
@@ -29,6 +33,21 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy() {
     clearTimeout(this.timer);
+  }
+
+  /** Embed and dedup a project's new headlines (before labeling). Never throws. */
+  async dedupPending(projectId: string) {
+    try {
+      const s = await dedupPending(pool, this.embedder, projectId);
+      if (s.originals || s.copies)
+        this.log.log(
+          `project ${projectId}: dedup ${s.originals} originals, ${s.copies} near copies (embedded ${s.embedded})`,
+        );
+      return s;
+    } catch (e) {
+      this.log.warn(`project ${projectId}: dedup failed: ${(e as Error).message}`);
+      return null;
+    }
   }
 
   /** Embed and attach a project's new articles. Never throws: the next call retries. */
@@ -78,5 +97,7 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.log.error(`nightly cleanup failed: ${(e as Error).message}`);
     }
+    // after the merge: relabel merged survivors, assign storylines, save the daily summaries
+    await this.incidents.daily();
   }
 }
