@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppShell, PageHeader } from "@/components/app-shell";
-import { api, authClient } from "@/lib/auth-client";
-import { deleteProject, projectsPath, type Project } from "@/lib/projects";
-import { danger, mono, outlined } from "@/lib/ui";
+import { CheckNote, Cited, Empty, SectionLabel, TrendBadge } from "@/components/intel";
+import { api } from "@/lib/auth-client";
+import { dayLabel, useIntel, type Brief } from "@/lib/intel";
+import { projectsPath } from "@/lib/projects";
+import { mono, textLink } from "@/lib/ui";
+import { ProjectFrame, type ProjectContext } from "./project-frame";
 
 type FileRow = {
   stamp: string;
@@ -36,15 +37,6 @@ type Article = {
   places: string[];
 };
 
-type BriefSource = { n: number; url: string; title: string; date: string };
-type BriefData = {
-  day: string;
-  numbersOk: boolean;
-  linksOk: boolean;
-  sections: { storylineId: string; title: string; trend: string; numbers: string; sentences: string }[];
-  sources: BriefSource[];
-};
-
 const FEED_LIMIT = 100;
 const FRESH_MS = 10_000; // how long a newly arrived article stays highlighted
 
@@ -61,54 +53,23 @@ function progress(i: Ingest) {
 }
 
 export function ProjectPage() {
-  const { id } = useParams<{ id: string }>();
-  return <AppShell>{() => <ProjectView id={id} />}</AppShell>;
+  return <ProjectFrame>{(ctx) => <Overview {...ctx} />}</ProjectFrame>;
 }
 
-function ProjectView({ id }: { id: string }) {
-  const router = useRouter();
-  const { data: org } = authClient.useActiveOrganization();
-  const orgId = org?.id;
-  const [project, setProject] = useState<Project | null>(null);
+function Overview({ orgId, project, base }: ProjectContext) {
+  const id = project.id;
   const [ingest, setIngest] = useState<Ingest | null>(null);
   const [articles, setArticles] = useState<Article[] | null>(null);
-  const [brief, setBrief] = useState<BriefData | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const seen = useRef<Set<string> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    if (!orgId) return;
-    let live = true;
-    void api<Project>(`${projectsPath(orgId)}/${id}`).then(({ data, error }) => {
-      if (!live) return;
-      if (data) setProject(data);
-      else setError(error?.message ?? "Project not found.");
-    });
-    return () => {
-      live = false;
-    };
-  }, [orgId, id]);
-
   // The newest daily brief; written once a day, so no polling.
-  useEffect(() => {
-    if (!orgId) return;
-    let live = true;
-    void api<BriefData | null>(`${projectsPath(orgId)}/${id}/brief`).then(({ data }) => {
-      if (live) setBrief(data);
-    });
-    return () => {
-      live = false;
-    };
-  }, [orgId, id]);
+  const brief = useIntel<Brief | null>(orgId, `/projects/${id}/brief`);
 
   const loadIngest = useCallback(async () => {
-    if (!orgId) return;
-    const base = `${projectsPath(orgId)}/${id}`;
+    const path = `${projectsPath(orgId)}/${id}`;
     const [ing, arts] = await Promise.all([
-      api<Ingest>(`${base}/ingest`),
-      api<Article[]>(`${base}/articles?limit=${FEED_LIMIT}`),
+      api<Ingest>(`${path}/ingest`),
+      api<Article[]>(`${path}/articles?limit=${FEED_LIMIT}`),
     ]);
     if (ing.data) setIngest(ing.data);
     if (!arts.data) return;
@@ -130,87 +91,58 @@ function ProjectView({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [loadIngest, loading]);
 
-  async function remove() {
-    if (!orgId || !project) return;
-    if (!confirm(`Delete "${project.name}" and all its articles?`)) return;
-    setDeleting(true);
-    const { error } = await deleteProject(orgId, id);
-    if (error) {
-      setDeleting(false);
-      setError(error.message);
-    } else router.push("/");
-  }
-
-  if (error && !project)
-    return (
-      <p role="alert" className="pt-10 text-[14px] text-danger">
-        {error}
-      </p>
-    );
-  if (!project) return null;
-
   return (
-    <>
-      <PageHeader
-        title={project.name}
-        description={project.description ?? undefined}
-        action={
-          <div className="flex gap-2">
-            <Link href={`/projects/${id}/setup`} className={outlined}>
-              Edit setup
-            </Link>
-            <button type="button" className={danger} onClick={remove} disabled={deleting}>
-              {deleting ? "Deleting…" : "Delete"}
-            </button>
-          </div>
-        }
-      />
-      {error && (
-        <p role="alert" className="mb-4 text-[13px] text-danger">
-          {error}
-        </p>
-      )}
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0">
-          {brief && <Brief brief={brief} />}
-          <Feed articles={articles} fresh={fresh} loading={ingest ? progress(ingest).loading : false} />
-        </div>
-        <aside className="lg:sticky lg:top-6 lg:self-start">{ingest && <IngestPanel ingest={ingest} />}</aside>
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0">
+        {brief.data !== undefined && <BriefView brief={brief.data} base={base} />}
+        <Feed articles={articles} fresh={fresh} loading={loading} />
       </div>
-    </>
+      <aside className="lg:sticky lg:top-6 lg:self-start">{ingest && <IngestPanel ingest={ingest} />}</aside>
+    </div>
   );
 }
 
 // The daily brief: per storyline its numbers (written by code) and the model's sentences, each
 // [n] a link to the headline it rests on. A brief that failed its number or citation check says so.
-function Brief({ brief }: { brief: BriefData }) {
-  const byN = new Map(brief.sources.map((s) => [s.n, s]));
-  const cited = (text: string) =>
-    text.split(/(\[\d+\])/).map((part, i) => {
-      const src = /^\[(\d+)\]$/.test(part) ? byN.get(Number(part.slice(1, -1))) : undefined;
-      return src ? (
-        <a key={i} href={src.url} target="_blank" rel="noreferrer" title={src.title} className="text-fg-3 hover:underline">
-          {part}
-        </a>
-      ) : (
-        part
-      );
-    });
+function BriefView({ brief, base }: { brief: Brief | null; base: string }) {
+  if (!brief)
+    return (
+      <section className="mb-10">
+        <SectionLabel>Daily brief</SectionLabel>
+        <Empty>No brief yet. It is written once a day from the storylines.</Empty>
+      </section>
+    );
   return (
     <section className="mb-10">
-      <p className={`${mono} mb-3`}>
-        Daily brief · {brief.day}
-        {!(brief.numbersOk && brief.linksOk) && <span className="text-amber"> · not fully checked</span>}
-      </p>
-      <div className="divide-y divide-line border-y border-line">
+      <SectionLabel
+        action={
+          <Link href={`${base}/storylines`} className={textLink}>
+            All storylines
+          </Link>
+        }
+      >
+        Daily brief · {dayLabel(brief.day)}
+        <CheckNote ok={brief.numbersOk && brief.linksOk} />
+      </SectionLabel>
+      <ul className="divide-y divide-line border-y border-line">
         {brief.sections.map((s) => (
-          <div key={s.storylineId} className="py-3 pr-2 pl-3">
-            <p className="text-[14px] leading-snug font-medium text-fg">{s.title}</p>
-            <p className="mt-1 text-[12px] text-fg-4">{s.numbers}</p>
-            <p className="mt-2 text-[14px] leading-snug text-fg-2">{cited(s.sentences)}</p>
-          </div>
+          <li key={s.storylineId} className="py-4 pr-2 pl-3">
+            <div className="flex items-start justify-between gap-4">
+              <Link
+                href={`${base}/storylines/${s.storylineId}`}
+                className="text-[15px] leading-snug text-fg hover:underline"
+              >
+                {s.title}
+              </Link>
+              <TrendBadge trend={s.trend} />
+            </div>
+            <p className="mt-1 text-[12px] text-fg-4 tabular-nums">{s.numbers}</p>
+            <p className="mt-2 text-[14px] leading-relaxed text-fg-2">
+              <Cited text={s.sentences} sources={brief.sources} />
+            </p>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
