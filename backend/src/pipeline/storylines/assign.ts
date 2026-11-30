@@ -16,6 +16,8 @@ export interface AssignStory {
   firstSeen: Date;
   title: string;
   entities: string[];
+  /** Story centroid (unit vector); with minSimilarity, linked stories must be this close. */
+  centroid?: number[];
   storylineId: string | null;
   blocked: boolean;
 }
@@ -32,17 +34,40 @@ export interface AssignPlan {
   merges: { from: string; into: string }[];
 }
 
-export function linked(a: string[], b: string[], minShared: number): boolean {
-  const s = new Set(a);
+export interface LinkSig {
+  entities: string[];
+  centroid?: number[];
+}
+
+/**
+ * Two stories belong to one storyline when they share at least minShared rare names AND their
+ * centroids are at least minSimilarity alike. Names alone are not enough: they come from the
+ * full article text, and roundups / live blogs name everyone ("bus crash in Ras Al Khaimah" and
+ * "IRGC says tankers hit mines" shared rare names at 0.43 similarity; real members were >= 0.59
+ * on the 15-day Hormuz data). Without centroids only the names count.
+ */
+export function linked(
+  a: LinkSig,
+  b: LinkSig,
+  minShared: number,
+  minSimilarity = 0,
+): boolean {
+  const s = new Set(a.entities);
   let n = 0;
-  for (const e of b) if (s.has(e) && ++n >= minShared) return true;
-  return false;
+  for (const e of b.entities) if (s.has(e)) n++;
+  if (n < minShared) return false;
+  if (!minSimilarity || !a.centroid || !b.centroid) return true;
+  let dot = 0;
+  for (let i = 0; i < a.centroid.length; i++)
+    dot += a.centroid[i] * b.centroid[i];
+  return dot >= minSimilarity;
 }
 
 export function planAssignments(
   stories: AssignStory[],
   lines: AssignLine[],
   minShared: number,
+  minSimilarity = 0,
 ): AssignPlan {
   const plan: AssignPlan = { creates: [], joins: [], merges: [] };
   const order = new Map<string, number>(); // line id -> creation rank (older = smaller)
@@ -70,9 +95,7 @@ export function planAssignments(
     if (s.storylineId || s.blocked) continue;
     const nbrs = sorted.filter(
       (o) =>
-        o.id !== s.id &&
-        !o.blocked &&
-        linked(s.entities, o.entities, minShared),
+        o.id !== s.id && !o.blocked && linked(s, o, minShared, minSimilarity),
     );
     const found = [
       ...new Set(

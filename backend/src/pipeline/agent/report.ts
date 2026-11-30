@@ -5,6 +5,7 @@
  * Both call the claude CLI, so they run only with SUMMARIES=claude-cli (the VPS has no CLI).
  * A failed check is stored flagged; a flagged brief is not posted.
  */
+import { retitleStorylines } from '../storylines/titles';
 import type { Pool } from 'pg';
 import { sendDiscord, webhookFor } from '../bursts/discord';
 import { summarizeStoryline } from '../storylines/summarize';
@@ -41,6 +42,10 @@ export async function runReports(
     posted: null,
     errors: [],
   };
+
+  // titles first: summaries, the brief and the agent show them
+  const t = await retitleStorylines(pool, projectId, { llm: opts.llm });
+  stats.errors.push(...t.errors);
 
   const { rows } = await pool.query<DayRow>(
     `SELECT d.storyline_id, d.day::text AS day, d.n7, d.n14, d.n30, d.baseline_weekly, d.trend,

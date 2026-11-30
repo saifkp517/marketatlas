@@ -823,7 +823,12 @@ export const storyline = pgTable(
     projectId: uuid('project_id')
       .notNull()
       .references(() => project.id, { onDelete: 'cascade' }),
+    // Haiku's title from the incident headlines (storylines/titles.ts); the founding story's
+    // headline until the first one. title_incidents = incident count it was written for.
     title: text('title').notNull(),
+    titleIncidents: integer('title_incidents'),
+    titleModel: text('title_model'),
+    titledAt: timestamp('titled_at', { withTimezone: true }),
     mergedInto: uuid('merged_into').references((): AnyPgColumn => storyline.id),
     mergedAt: timestamp('merged_at', { withTimezone: true }),
     createdAt: createdAt(),

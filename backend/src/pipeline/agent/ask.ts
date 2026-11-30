@@ -10,6 +10,7 @@
  * recomputed. Answers that need no model (no match, no history, nothing changed) are written
  * by code.
  */
+import { STORY_ROOTS } from '../storylines/sql';
 import type { Pool } from 'pg';
 import type { Source } from '../../db/schema';
 import { runClaude } from '../../llm/claude-cli';
@@ -171,8 +172,24 @@ export async function ask(
   };
 
   // 1. pick the storyline and the since day
-  const { rows: lines } = await pool.query<{ id: string; title: string }>(
-    `SELECT l.id, l.title FROM storyline l
+  // each storyline with its 3 newest incident headlines: a title alone can be too vague to match
+  const { rows: lines } = await pool.query<{
+    id: string;
+    title: string;
+    recent: string[] | null;
+  }>(
+    `WITH RECURSIVE ${STORY_ROOTS}
+     SELECT l.id, l.title,
+            (SELECT array_agg(h ORDER BY fs DESC) FROM (
+               SELECT DISTINCT s.id, s.first_seen AS fs,
+                      (SELECT a.title FROM article a WHERE a.story_id = s.id ORDER BY a.ts, a.gkg_record_id LIMIT 1) AS h
+                 FROM storyline_story m
+                 JOIN story_root r ON r.id = m.story_id
+                 JOIN stories s ON s.id = r.root
+                 JOIN story_label_current lab ON lab.story_id = s.id AND lab.label = 'incident'
+                WHERE m.storyline_id = l.id AND m.removed_at IS NULL) x
+             WHERE h IS NOT NULL) AS recent
+       FROM storyline l
       WHERE l.project_id = $1 AND l.merged_into IS NULL
       ORDER BY (SELECT max(d.day) FROM storyline_day d WHERE d.storyline_id = l.id) DESC NULLS LAST,
                l.created_at
@@ -192,7 +209,13 @@ export async function ask(
       prompt: [
         `TODAY: ${today} (${weekday})`,
         'STORYLINES:',
-        ...lines.map((l, i) => `${i + 1}. ${l.title}`),
+        ...lines.map(
+          (l, i) =>
+            `${i + 1}. ${l.title}` +
+            (l.recent?.length
+              ? `\n   recent: ${l.recent.slice(0, 3).join(' | ')}`
+              : ''),
+        ),
         `QUESTION: ${q}`,
       ].join('\n'),
     });

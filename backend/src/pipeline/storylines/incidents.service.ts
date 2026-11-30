@@ -21,17 +21,23 @@ export class IncidentsService {
   private readonly log = new Logger(IncidentsService.name);
   // CLASSIFIER=claude-cli in development (no OpenRouter key needed); Jev otherwise
   classifier: HeadlineClassifier =
-    process.env.CLASSIFIER === 'claude-cli' ? new ClaudeCliClassifier() : new JevClassifier();
+    process.env.CLASSIFIER === 'claude-cli'
+      ? new ClaudeCliClassifier()
+      : new JevClassifier();
 
   get enabled() {
-    return this.classifier.name === 'claude-cli' || !!process.env.OPENROUTER_API_KEY;
+    return (
+      this.classifier.name === 'claude-cli' || !!process.env.OPENROUTER_API_KEY
+    );
   }
 
   /** Never throws: the next call retries. */
   async label(projectId: string, limit?: number) {
     if (!this.enabled) return null;
     try {
-      const s = await labelArticles(pool, this.classifier, projectId, { limit });
+      const s = await labelArticles(pool, this.classifier, projectId, {
+        limit,
+      });
       for (const m of s.errors) this.log.warn(`project ${projectId}: ${m}`);
       if (s.labeled || s.failed)
         this.log.log(

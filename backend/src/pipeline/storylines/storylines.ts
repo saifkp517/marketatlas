@@ -5,6 +5,7 @@
  */
 import type { Pool, PoolClient } from 'pg';
 import { lockProject } from '../stories/attach';
+import { fromSql } from '../stories/vectors';
 import { linked, planAssignments } from './assign';
 import { STORY_ROOTS } from './sql';
 import { STORYLINE_CONFIG, StorylineConfig } from './config';
@@ -29,6 +30,7 @@ async function loadStories(
     first_seen: Date;
     title: string | null;
     entities: string[] | null;
+    centroid: string;
     storyline_id: string | null;
     blocked: boolean;
     label: 'incident' | 'commentary';
@@ -61,7 +63,7 @@ async function loadStories(
      blocked AS (
        SELECT DISTINCT r.root FROM storyline_story m JOIN story_root r ON r.id = m.story_id
         WHERE m.removed_by = 'user')
-     SELECT s.id, s.first_seen, b.entities, line.storyline_id, lab.label,
+     SELECT s.id, s.first_seen, b.entities, s.centroid::text AS centroid, line.storyline_id, lab.label,
             (s.id IN (SELECT root FROM blocked)) AS blocked,
             (SELECT a.title FROM article a WHERE a.story_id = s.id ORDER BY a.ts, a.gkg_record_id LIMIT 1) AS title
        FROM stories s
@@ -102,11 +104,13 @@ export async function assignProject(
       firstSeen: r.first_seen,
       title: r.title ?? '(untitled)',
       entities: r.entities ?? [],
+      centroid: fromSql(r.centroid),
       storylineId: r.storyline_id,
       blocked: r.blocked,
     })),
     lines.map((l) => ({ id: l.id, createdAt: l.created_at })),
     cfg.minShared,
+    cfg.minSimilarity,
   );
   const ids = new Map<string, string>();
   for (const cr of plan.creates) {
@@ -139,7 +143,15 @@ export async function assignProject(
     const votes = new Map<string, number>();
     for (const r of rows) {
       const line = lineOf.get(r.id);
-      if (line && linked(s.entities ?? [], r.entities ?? [], cfg.minShared))
+      if (
+        line &&
+        linked(
+          { entities: s.entities ?? [], centroid: fromSql(s.centroid) },
+          { entities: r.entities ?? [], centroid: fromSql(r.centroid) },
+          cfg.minShared,
+          cfg.minSimilarity,
+        )
+      )
         votes.set(line, (votes.get(line) ?? 0) + 1);
     }
     const best = [...votes].sort(

@@ -47,7 +47,8 @@ sqlDescribe('storylines + daily summary (Postgres)', () => {
     await story(p, h(6), ['bank', 'other'], 'incident');
 
     // unrelated filler so the shared names stay under the 20% rarity cap
-    for (let i = 0; i < 20; i++) await story(p, h(30 + i), [`org${i}`, `org${i}b`], null);
+    for (let i = 0; i < 20; i++)
+      await story(p, h(30 + i), [`org${i}`, `org${i}b`], null);
     const s = await runStorylines(db.pool, p, now);
     expect(s).toMatchObject({ created: 1, joined: 2, commentary: 1 });
     const mem = await db.pool.query(

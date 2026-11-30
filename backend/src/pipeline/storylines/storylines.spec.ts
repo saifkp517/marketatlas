@@ -67,6 +67,14 @@ describe('planAssignments', () => {
     expect(p.merges).toEqual([{ from: 'L2', into: 'L1' }]);
     expect(p.joins).toEqual([{ storyId: 'c', storylineId: 'L1' }]);
   });
+  it('shared rare names are not enough when the stories are about different things', () => {
+    const u = (x: number) => [x, Math.sqrt(1 - x * x)];
+    const a = { ...st('a', 0, ['x', 'y']), centroid: [1, 0] };
+    const near = { ...st('b', 1, ['x', 'y']), centroid: u(0.8) };
+    const far = { ...st('c', 2, ['x', 'y']), centroid: u(-0.2) }; // 0.43 to b, -0.2 to a
+    const p = planAssignments([a, near, far], [], 2, 0.55);
+    expect(p.joins.map((j) => j.storyId).sort()).toEqual(['a', 'b']);
+  });
   it('blocked stories are never placed', () => {
     const p = planAssignments(
       [st('a', 0, ['x', 'y'], 'L1'), st('b', 1, ['x', 'y'], null, true)],

@@ -14,5 +14,7 @@ export const STORYLINE_CONFIG = {
   topEntities: 12,
   /** Two incident stories are linked when they share at least this many rare entities. */
   minShared: 2,
+  /** ...and their centroids are at least this similar (see assign.ts linked). */
+  minSimilarity: 0.55,
 };
 export type StorylineConfig = typeof STORYLINE_CONFIG;

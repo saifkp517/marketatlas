@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ff17bcd9-6394-4949-ab0b-5d8f9e140bf5",
+  "prevIds": [
+    "ef212677-069f-4b99-b5fb-88fb208eaa7a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "storyline",
+        "title_incidents"
+      ],
+      "writes": [
+        "s|col|public.storyline.title_incidents",
+        "n|col|public.storyline.title_incidents",
+        "e|col|public.storyline.title_incidents"
+      ],
+      "reads": [
+        "n|tbl|public.storyline",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "storyline",
+        "title_model"
+      ],
+      "writes": [
+        "s|col|public.storyline.title_model",
+        "n|col|public.storyline.title_model",
+        "e|col|public.storyline.title_model"
+      ],
+      "reads": [
+        "n|tbl|public.storyline",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "storyline",
+        "titled_at"
+      ],
+      "writes": [
+        "s|col|public.storyline.titled_at",
+        "n|col|public.storyline.titled_at",
+        "e|col|public.storyline.titled_at"
+      ],
+      "reads": [
+        "n|tbl|public.storyline",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "storyline",
+        "name": "title_incidents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "storyline",
+        "name": "title_model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "storyline",
+        "name": "titled_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

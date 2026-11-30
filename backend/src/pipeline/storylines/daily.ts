@@ -57,7 +57,6 @@ export function rowHash(v: DayValues): string {
     .digest('hex');
 }
 
-
 export async function snapshotProject(
   pool: Pick<Pool, 'query'>,
   projectId: string,
