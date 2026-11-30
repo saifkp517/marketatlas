@@ -68,7 +68,7 @@ function Row({ line: l, href }: { line: Storyline; href: string }) {
             {spanLabel(l.firstSeen, l.lastSeen)}
             {l.commentary > 0 && ` · ${l.commentary} commentary`}
           </span>
-          {l.summary && <span className="mt-2 line-clamp-2 block text-[13px] leading-relaxed text-fg-3">{strip(l.summary)}</span>}
+          {l.summary && <span className="mt-2 line-clamp-2 text-[13px] leading-relaxed text-fg-3">{strip(l.summary)}</span>}
         </span>
         <Num value={l.n7} label="7 days" />
         <Num value={l.incidents} label="Incidents" />
