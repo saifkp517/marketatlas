@@ -36,6 +36,15 @@ type Article = {
   places: string[];
 };
 
+type BriefSource = { n: number; url: string; title: string; date: string };
+type BriefData = {
+  day: string;
+  numbersOk: boolean;
+  linksOk: boolean;
+  sections: { storylineId: string; title: string; trend: string; numbers: string; sentences: string }[];
+  sources: BriefSource[];
+};
+
 const FEED_LIMIT = 100;
 const FRESH_MS = 10_000; // how long a newly arrived article stays highlighted
 
@@ -63,6 +72,7 @@ function ProjectView({ id }: { id: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [ingest, setIngest] = useState<Ingest | null>(null);
   const [articles, setArticles] = useState<Article[] | null>(null);
+  const [brief, setBrief] = useState<BriefData | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const seen = useRef<Set<string> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +85,18 @@ function ProjectView({ id }: { id: string }) {
       if (!live) return;
       if (data) setProject(data);
       else setError(error?.message ?? "Project not found.");
+    });
+    return () => {
+      live = false;
+    };
+  }, [orgId, id]);
+
+  // The newest daily brief; written once a day, so no polling.
+  useEffect(() => {
+    if (!orgId) return;
+    let live = true;
+    void api<BriefData | null>(`${projectsPath(orgId)}/${id}/brief`).then(({ data }) => {
+      if (live) setBrief(data);
     });
     return () => {
       live = false;
@@ -149,10 +171,47 @@ function ProjectView({ id }: { id: string }) {
         </p>
       )}
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <Feed articles={articles} fresh={fresh} loading={ingest ? progress(ingest).loading : false} />
+        <div className="min-w-0">
+          {brief && <Brief brief={brief} />}
+          <Feed articles={articles} fresh={fresh} loading={ingest ? progress(ingest).loading : false} />
+        </div>
         <aside className="lg:sticky lg:top-6 lg:self-start">{ingest && <IngestPanel ingest={ingest} />}</aside>
       </div>
     </>
+  );
+}
+
+// The daily brief: per storyline its numbers (written by code) and the model's sentences, each
+// [n] a link to the headline it rests on. A brief that failed its number or citation check says so.
+function Brief({ brief }: { brief: BriefData }) {
+  const byN = new Map(brief.sources.map((s) => [s.n, s]));
+  const cited = (text: string) =>
+    text.split(/(\[\d+\])/).map((part, i) => {
+      const src = /^\[(\d+)\]$/.test(part) ? byN.get(Number(part.slice(1, -1))) : undefined;
+      return src ? (
+        <a key={i} href={src.url} target="_blank" rel="noreferrer" title={src.title} className="text-fg-3 hover:underline">
+          {part}
+        </a>
+      ) : (
+        part
+      );
+    });
+  return (
+    <section className="mb-10">
+      <p className={`${mono} mb-3`}>
+        Daily brief · {brief.day}
+        {!(brief.numbersOk && brief.linksOk) && <span className="text-amber"> · not fully checked</span>}
+      </p>
+      <div className="divide-y divide-line border-y border-line">
+        {brief.sections.map((s) => (
+          <div key={s.storylineId} className="py-3 pr-2 pl-3">
+            <p className="text-[14px] leading-snug font-medium text-fg">{s.title}</p>
+            <p className="mt-1 text-[12px] text-fg-4">{s.numbers}</p>
+            <p className="mt-2 text-[14px] leading-snug text-fg-2">{cited(s.sentences)}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

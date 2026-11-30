@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { db, schema } from '../db/client';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { db, pool, schema } from '../db/client';
+import { draftDomainIfMissing } from '../pipeline/labels/domain';
 import { buildRules } from '../pipeline/classify/classify';
 import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
 import {
@@ -87,6 +88,27 @@ export class ProjectsService {
       return p;
     });
     this.fetcher.kick();
+    draftDomainLater(project.id);
     return project;
   }
+}
+
+const domainLog = new Logger('ProjectDomain');
+/**
+ * After launch, Haiku drafts the project's domain definition (labeling waits for one). Runs in
+ * the background; if the claude CLI is missing or fails, it is logged and the definition can be
+ * written with PUT .../domain.
+ */
+export function draftDomainLater(projectId: string) {
+  void draftDomainIfMissing(pool, projectId)
+    .then(
+      (d) =>
+        d &&
+        domainLog.log(
+          `project ${projectId}: drafted domain "${d.domain}" v${d.version}`,
+        ),
+    )
+    .catch((e: Error) =>
+      domainLog.warn(`project ${projectId}: domain draft failed: ${e.message}`),
+    );
 }

@@ -34,6 +34,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { stampToDate } from '../fetch/gdelt';
 import { STORY_CONFIG, StoryConfig } from './config';
+import { sameNumbers } from './dedup';
 import type { Embedder } from './embedder';
 import { decayBlend, fromSql, toSql } from './vectors';
 
@@ -49,6 +50,8 @@ export interface AttachInput {
   /** GDELT GlobalEventIDs the article mentions (article_event). */
   events?: number[];
   embedding: number[];
+  /** Headline text: enables the numbers rule (dedup.ts sameNumbers). Optional for tests. */
+  title?: string;
 }
 
 /** Entity keys as the IDF counts them: one namespace per GKG field. */
@@ -131,10 +134,14 @@ export async function attachArticle(
       persons: string[];
       shares_event: boolean;
       cos: number;
+      first_seen: Date;
+      founding: string | null;
     }>(
       `SELECT id, centroid::text AS centroid, centroid_weight, centroid_updated_at,
               places, orgs, persons, event_ids && $7::bigint[] AS shares_event,
-              1 - (centroid <=> $2::vector) AS cos
+              1 - (centroid <=> $2::vector) AS cos, first_seen,
+              (SELECT f.title FROM article f WHERE f.story_id = stories.id
+                ORDER BY f.ts, f.gkg_record_id LIMIT 1) AS founding
          FROM stories
         WHERE project_id = $1 AND status = 'active'
           AND last_seen > $3::timestamptz - make_interval(hours => $4::int)
@@ -153,6 +160,17 @@ export async function attachArticle(
         cfg.candidates,
       ],
     );
+
+    // numbers rule: a headline stating other numbers than the story's founding headline does
+    // not join a story that started more than numbersLateJoinHours before it (a repeat event)
+    if (a.title)
+      cands.rows = cands.rows.filter(
+        (s) =>
+          !s.founding ||
+          a.ts.getTime() - s.first_seen.getTime() <=
+            cfg.numbersLateJoinHours * 3_600_000 ||
+          sameNumbers(s.founding, a.title as string),
+      );
 
     // entity bonus: only rare shared entities count, so IDF is looked up only when something is shared
     const mine = entityKeys(a.places, a.orgs, persons);
@@ -184,14 +202,19 @@ export async function attachArticle(
     let outcome: AttachOutcome;
     if (hit && hitScore >= cfg.attachThreshold) {
       storyId = hit.id;
-      const copy = await c.query(
-        `SELECT 1 FROM article
+      // a copy = as similar as dupThreshold to an article already in the story AND stating the
+      // same numbers (else "three tankers" would be a copy of "two tankers")
+      const copy = await c.query<{ title: string }>(
+        `SELECT title FROM article
           WHERE project_id = $1 AND story_id = $2 AND embedding IS NOT NULL
             AND 1 - (embedding <=> $3::vector) >= $4::float8
-          LIMIT 1`,
+          LIMIT 5`,
         [a.projectId, storyId, vec, cfg.dupThreshold],
       );
-      outcome = copy.rowCount ? 'dup' : 'attached';
+      const isCopy = copy.rows.some(
+        (r) => !a.title || sameNumbers(r.title, a.title),
+      );
+      outcome = isCopy ? 'dup' : 'attached';
       // A copy adds no new information: the centroid and its weight stay as they are.
       const next =
         outcome === 'dup'
@@ -478,6 +501,7 @@ export async function attachPending(
           persons: r.persons ?? [],
           events: r.events.map(Number),
           embedding: vectors[i] as number[],
+          title: r.title,
         },
         cfg,
       );

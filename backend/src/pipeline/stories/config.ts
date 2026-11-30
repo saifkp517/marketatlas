@@ -21,9 +21,17 @@ export const STORY_CONFIG = {
   /** An article this close to one already in the story is a copy: dup_count, not article_count. */
   dupThreshold: 0.9,
   /** Dedup before labeling and clustering (dedup.ts): a headline at least this similar to an
-   *  original from the previous dedupWindowHours is a copy of it. */
+   *  original from the previous dedupWindowHours, with the same numbers, is a copy of it.
+   *  24h, not more: on the 15-day Hormuz data, copies 1-2 days later were repeat events
+   *  ("two tankers hit mines" on Nov 22 and again on Nov 24). */
   dedupThreshold: 0.9,
-  dedupWindowHours: 72,
+  dedupWindowHours: 24,
+  /** Nearest originals above the threshold checked for matching numbers. */
+  dedupCandidates: 5,
+  /** A headline whose numbers differ from a story's founding headline (dedup.ts sameNumbers)
+   *  may still join it within this many hours of the story's start (a toll update the same
+   *  day), not later (a repeat event days later: "two tankers hit mines" again). */
+  numbersLateJoinHours: 24,
   /** Candidates: active stories whose last_seen is within this many hours before the article. */
   windowHours: 72,
   /** Nightly: merge active stories in one project whose centroids are at least this close. */

@@ -4,6 +4,7 @@ import { ClaudeCliClassifier } from '../labels/claude-cli';
 import { JevClassifier } from '../labels/jev';
 import { labelArticles } from '../labels/labeler';
 import type { HeadlineClassifier } from '../labels/types';
+import { reportsEnabled, runReports } from '../agent/report';
 import { snapshotProject } from './daily';
 import { runStorylines } from './storylines';
 
@@ -12,7 +13,8 @@ import { runStorylines } from './storylines';
  * project_domain row take part (the pilot domain first).
  *   label(): after each attach in the fetch loop, a capped batch of due stories
  *   daily(): after the nightly merge: label what the merge changed, assign storylines, then
- *            write one storyline_day row per storyline
+ *            write one storyline_day row per storyline, then (SUMMARIES=claude-cli) the
+ *            storyline summaries and the daily brief
  */
 @Injectable()
 export class IncidentsService {
@@ -58,6 +60,13 @@ export class IncidentsService {
         this.log.log(
           `daily ${project_id}: storylines +${a.created} new, ${a.joined} joined, ${a.merged} merged, ${a.commentary} commentary; ${saved} daily rows saved`,
         );
+        if (reportsEnabled()) {
+          const r = await runReports(pool, project_id, now);
+          this.log.log(
+            `daily ${project_id}: ${r.summaries} summaries (${r.flagged} flagged), brief ${r.brief ? (r.brief.numbersOk && r.brief.linksOk ? 'ok' : 'flagged') : 'none'}${r.posted === null ? '' : r.posted ? ', posted' : ', post failed'}`,
+          );
+          for (const m of r.errors) this.log.warn(`daily ${project_id}: ${m}`);
+        }
       } catch (e) {
         this.log.error(`daily ${project_id} failed: ${(e as Error).message}`);
       }

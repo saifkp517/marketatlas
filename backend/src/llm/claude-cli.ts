@@ -15,6 +15,8 @@ export interface ClaudeCall {
 export interface ClaudeReply {
   text: string;
   model: string;
+  /** Token counts the CLI reported for this call (input, output, cacheRead, cacheCreate). */
+  usage?: Record<string, number>;
 }
 
 export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
@@ -41,10 +43,24 @@ export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
     p.on('close', (code) => {
       clearTimeout(t);
       try {
-        const j = JSON.parse(out) as { result?: string; is_error?: boolean };
+        const j = JSON.parse(out) as {
+          result?: string;
+          is_error?: boolean;
+          usage?: Record<string, number>;
+        };
         if (code !== 0 || j.is_error || typeof j.result !== 'string')
           return reject(new Error(`claude exited ${code}: ${(j.result ?? err).slice(0, 300)}`));
-        resolve({ text: j.result, model: c.model });
+        const u = j.usage ?? {};
+        resolve({
+          text: j.result,
+          model: c.model,
+          usage: {
+            input: u.input_tokens ?? 0,
+            output: u.output_tokens ?? 0,
+            cacheRead: u.cache_read_input_tokens ?? 0,
+            cacheCreate: u.cache_creation_input_tokens ?? 0,
+          },
+        });
       } catch {
         reject(new Error(`claude exited ${code}: ${(err || out).slice(0, 300)}`));
       }

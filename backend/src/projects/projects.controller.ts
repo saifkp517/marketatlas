@@ -23,7 +23,12 @@ import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
 import { FetchService, filesFor } from '../pipeline/fetch/fetch.service';
 import { StoriesService } from '../pipeline/stories/stories.service';
-import { checkDays, ProjectsService, validateConfig } from './projects.service';
+import {
+  checkDays,
+  draftDomainLater,
+  ProjectsService,
+  validateConfig,
+} from './projects.service';
 
 export class ConfigBody {
   /** Same shape as zones.yaml: { zone_groups, zones, prefilter_country_codes, ... } */
@@ -221,6 +226,7 @@ export class ProjectsController {
       return u;
     });
     this.fetcher.kick();
+    draftDomainLater(projectId);
     return out;
   }
 

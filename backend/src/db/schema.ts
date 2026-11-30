@@ -941,7 +941,101 @@ export const storylineSummary = pgTable(
     numbersOk: boolean('numbers_ok').notNull(),
     badNumbers: text('bad_numbers').array(),
     incidentIds: uuid('incident_ids').array().notNull(),
+    // text keeps the model's [n] markers; rendered has them replaced by the headline links
+    // (agent/validate.ts). Rows written before the citation check have these null.
+    rendered: text('rendered'),
+    sources: jsonb('sources').$type<Source[]>(),
+    linksOk: boolean('links_ok'),
+    problems: text('problems').array(),
     createdAt: createdAt(),
   },
   (t) => [index('storyline_summary_line_idx').on(t.storylineId, t.createdAt)],
+);
+
+// ---------- Briefs and agent answers (week 4) ----------
+
+/** One numbered headline an [n] marker stands for. */
+export interface Source {
+  n: number;
+  storyId: string;
+  url: string;
+  title: string;
+  date: string;
+}
+
+// The daily brief of a project: code builds the skeleton (top storylines, their numbers, their
+// numbered incident headlines), Haiku writes one or two sentences per storyline citing [n].
+// Append-only (a trigger in the migration refuses UPDATE); a regenerated brief is a new row.
+export const brief = pgTable(
+  'brief',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    // The brief as plain text with the model's [n] markers.
+    text: text('text').notNull(),
+    // The same with every [n] replaced by the headline link, as markdown (Discord, export).
+    rendered: text('rendered').notNull(),
+    // Structured form for the page: per storyline its title, trend, numbers line and sentences.
+    sections: jsonb('sections')
+      .$type<
+        {
+          storylineId: string;
+          title: string;
+          trend: string;
+          numbers: string;
+          sentences: string;
+        }[]
+      >()
+      .notNull(),
+    sources: jsonb('sources').$type<Source[]>().notNull(),
+    storylineIds: uuid('storyline_ids').array().notNull(),
+    model: text('model').notNull(),
+    numbersOk: boolean('numbers_ok').notNull(),
+    linksOk: boolean('links_ok').notNull(),
+    problems: text('problems').array().notNull(),
+    // Model calls made (1, or 2 after a failed check) and their summed token usage.
+    attempts: integer('attempts').notNull(),
+    usage: jsonb('usage').$type<Record<string, number>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('brief_project_day_idx').on(t.projectId, t.day, t.createdAt)],
+);
+
+// Questions put to the agent and the answers it gave. Append-only (trigger). The answer is
+// written from the diff of two saved storyline_day rows (facts); history is never recomputed.
+export const agentAnswer = pgTable(
+  'agent_answer',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    question: text('question').notNull(),
+    storylineId: uuid('storyline_id').references(() => storyline.id, {
+      onDelete: 'set null',
+    }),
+    sinceDay: date('since_day'),
+    toDay: date('to_day'),
+    // answered | no_storyline | no_history (no saved row for the since day) | no_change (nothing
+    // added or removed, or no row newer than the since day): written by code, no model text
+    outcome: text('outcome').notNull(),
+    // The computed diff the answer is built on (agent/diff.ts).
+    facts: jsonb('facts').$type<Record<string, unknown>>(),
+    text: text('text').notNull(),
+    rendered: text('rendered').notNull(),
+    sources: jsonb('sources').$type<Source[]>().notNull(),
+    model: text('model'), // null when code wrote the answer without the model
+    numbersOk: boolean('numbers_ok').notNull(),
+    linksOk: boolean('links_ok').notNull(),
+    problems: text('problems').array().notNull(),
+    // Model calls made: the pick call plus the write call(s). Usage is their summed tokens.
+    attempts: integer('attempts').notNull(),
+    usage: jsonb('usage').$type<Record<string, number>>(),
+    createdBy: byUser('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('agent_answer_project_idx').on(t.projectId, t.createdAt)],
 );
