@@ -26,6 +26,7 @@ import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
 import { ask, ASK_CONFIG } from '../pipeline/agent/ask';
 import { reportsEnabled } from '../pipeline/agent/report';
+import { research } from '../research/researcher';
 import {
   DomainError,
   draftDomain as draftDomainSuggestion,
@@ -52,6 +53,10 @@ export class DomainBody {
 }
 
 export class AskBody {
+  question!: string;
+}
+
+export class ResearchBody {
   question!: string;
 }
 
@@ -272,6 +277,38 @@ export class IntelController {
     const h = await storyHistory(pool, projectId, storyId);
     if (!h) throw new NotFoundException({ message: 'Story not found.' });
     return h;
+  }
+
+  /**
+   * Free-form research over the project's saved news: the model calls read-only tools and
+   * answers with [n] citations to headline URLs (research/researcher.ts). Slow: tens of seconds.
+   */
+  @Post('research')
+  @HttpCode(200)
+  async research(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Body() body: ResearchBody,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const q = typeof body?.question === 'string' ? body.question.trim() : '';
+    if (!q || q.length > ASK_CONFIG.maxQuestion)
+      throw new BadRequestException({
+        message: `question is required (at most ${ASK_CONFIG.maxQuestion} characters).`,
+      });
+    if (!reportsEnabled())
+      throw new ServiceUnavailableException({
+        message: 'Research is off on this server (SUMMARIES=claude-cli).',
+      });
+    try {
+      return await research({ pool, projectId }, q);
+    } catch (e) {
+      throw new BadGatewayException({
+        message: `The research could not be completed: ${(e as Error).message}`,
+      });
+    }
   }
 
   /** "What is new in <storyline> since <day>?" Answered from saved daily rows. */
