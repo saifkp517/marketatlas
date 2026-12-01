@@ -115,16 +115,17 @@ export async function assignProject(
   const ids = new Map<string, string>();
   for (const cr of plan.creates) {
     const { rows: r } = await c.query<{ id: string }>(
-      `INSERT INTO storyline (project_id, title) VALUES ($1, $2) RETURNING id`,
-      [projectId, cr.title],
+      `INSERT INTO storyline (project_id, title, created_at) VALUES ($1, $2, $3) RETURNING id`,
+      [projectId, cr.title, now],
     );
     ids.set(cr.tempId, r[0].id);
   }
-  for (const m of plan.merges) await mergeLines(c, m.from, m.into, 'auto');
+  for (const m of plan.merges)
+    await mergeLines(c, m.from, m.into, 'auto', null, now);
   for (const j of plan.joins)
     await c.query(
-      `INSERT INTO storyline_story (storyline_id, story_id, source) VALUES ($1, $2, 'auto')`,
-      [ids.get(j.storylineId) ?? j.storylineId, j.storyId],
+      `INSERT INTO storyline_story (storyline_id, story_id, source, created_at) VALUES ($1, $2, 'auto', $3)`,
+      [ids.get(j.storylineId) ?? j.storylineId, j.storyId, now],
     );
   // Commentary: a commentary story linked to incidents of storylines joins the storyline it
   // shares most linked incidents with (oldest on a tie). Counts never see it: they filter on
@@ -161,8 +162,8 @@ export async function assignProject(
     )[0];
     if (!best) continue;
     await c.query(
-      `INSERT INTO storyline_story (storyline_id, story_id, source) VALUES ($1, $2, 'auto')`,
-      [best[0], s.id],
+      `INSERT INTO storyline_story (storyline_id, story_id, source, created_at) VALUES ($1, $2, 'auto', $3)`,
+      [best[0], s.id, now],
     );
     commentary++;
   }
@@ -181,21 +182,22 @@ export async function mergeLines(
   into: string,
   by: 'auto' | 'user',
   userId: string | null = null,
+  now: Date = new Date(),
 ) {
   const moved = await c.query<{ story_id: string; source: string }>(
-    `UPDATE storyline_story SET removed_at = now(), removed_by = $2
+    `UPDATE storyline_story SET removed_at = $3, removed_by = $2
       WHERE storyline_id = $1 AND removed_at IS NULL
       RETURNING story_id, source`,
-    [from, by],
+    [from, by, now],
   );
   for (const m of moved.rows)
     await c.query(
-      `INSERT INTO storyline_story (storyline_id, story_id, source, created_by) VALUES ($1, $2, $3, $4)`,
-      [into, m.story_id, m.source, userId],
+      `INSERT INTO storyline_story (storyline_id, story_id, source, created_by, created_at) VALUES ($1, $2, $3, $4, $5)`,
+      [into, m.story_id, m.source, userId, now],
     );
   await c.query(
-    `UPDATE storyline SET merged_into = $2, merged_at = now() WHERE id = $1`,
-    [from, into],
+    `UPDATE storyline SET merged_into = $2, merged_at = $3 WHERE id = $1`,
+    [from, into, now],
   );
 }
 

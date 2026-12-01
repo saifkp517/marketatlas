@@ -33,7 +33,9 @@ import {
   saveDomain,
   validateDomain,
 } from '../pipeline/labels/domain';
+import { alertDays, dayRange } from '../pipeline/bursts/alert-days';
 import { incidentsCsv } from '../pipeline/storylines/csv';
+import { storylineHistory } from '../pipeline/storylines/history';
 import {
   listStorylines,
   storylineDetail,
@@ -188,6 +190,41 @@ export class IntelController {
     const line = await storylineDetail(pool, projectId, storylineId);
     if (!line) throw new NotFoundException({ message: 'Storyline not found.' });
     return line;
+  }
+
+  /** How one storyline grew: a row per saved day with what changed, its summary and its alerts. */
+  @Get('storylines/:storylineId/history')
+  async storylineHistory(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Param('storylineId', new ParseUUIDPipe()) storylineId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const h = await storylineHistory(pool, projectId, storylineId);
+    if (!h) throw new NotFoundException({ message: 'Storyline not found.' });
+    return h;
+  }
+
+  /** What alerting did per day: ?day=YYYY-MM-DD, or ?from= and ?to=, else the newest days. */
+  @Get('alerts')
+  async alerts(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Query('day') day?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const range = dayRange({ day, from, to });
+    if (!range)
+      throw new BadRequestException({
+        message: 'day, from and to must be YYYY-MM-DD, and from before to.',
+      });
+    return alertDays(pool, projectId, range);
   }
 
   /** "What is new in <storyline> since <day>?" Answered from saved daily rows. */

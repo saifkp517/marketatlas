@@ -33,6 +33,7 @@ export async function mergeProject(
   c: PoolClient,
   projectId: string,
   cfg: StoryConfig,
+  now: Date = new Date(),
 ): Promise<number> {
   // Only stories that have a close neighbour can merge: find them with one self-join.
   const pairs = await c.query<{ id: string }>(
@@ -130,9 +131,9 @@ export async function mergeProject(
     // survivor. Their own snapshots, detections and alerts stay on them as history; readers
     // follow merged_into (see resolveStory) instead of the rows being moved or deleted.
     await c.query(
-      `UPDATE stories SET status = 'merged', merged_into = $1, merged_at = now()
+      `UPDATE stories SET status = 'merged', merged_into = $1, merged_at = $3
         WHERE id = ANY($2::uuid[])`,
-      [keep.id, ids],
+      [keep.id, ids, now],
     );
     merged += ids.length;
   }
@@ -158,7 +159,7 @@ export async function runNightly(
     try {
       await c.query('BEGIN');
       await lockProject(c, project_id);
-      merged += await mergeProject(c, project_id, cfg);
+      merged += await mergeProject(c, project_id, cfg, now);
       await c.query('COMMIT');
     } catch (e) {
       await c.query('ROLLBACK').catch(() => undefined);

@@ -80,9 +80,10 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
     }, next.getTime() - Date.now());
   }
 
-  async nightly() {
+  /** The nightly run; `now` is the clock it runs at (a replay passes the night's time). */
+  async nightly(now: Date = new Date()) {
     try {
-      const s = await runNightly(pool);
+      const s = await runNightly(pool, now);
       this.log.log(
         `nightly: merged ${s.merged} stories, ${s.dormant} went dormant`,
       );
@@ -90,7 +91,7 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
       this.log.error(`nightly failed: ${(e as Error).message}`);
     }
     try {
-      const r = await cleanupRetention(pool);
+      const r = await cleanupRetention(pool, now);
       this.log.log(
         `nightly cleanup: ${r.snapshots} snapshots, ${r.dropped} dropped samples, ${r.pending} pending ids, ${r.events} unlinked events`,
       );
@@ -98,6 +99,6 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
       this.log.error(`nightly cleanup failed: ${(e as Error).message}`);
     }
     // after the merge: relabel merged survivors, assign storylines, save the daily summaries
-    await this.incidents.daily();
+    await this.incidents.daily(now);
   }
 }

@@ -63,27 +63,49 @@ export function selectAlertable(groups: Group[], top: Set<string>): Group[] {
  * Story alerts are for incidents only: in a project with a domain definition (labels on), a
  * story group whose story is not labeled incident (commentary, or not labeled yet) is dropped.
  * Project-level groups stay: they measure the project's overall volume. Projects without a
- * domain are unchanged.
+ * domain are unchanged. `dropped` says why per story: commentary, or not labeled yet.
  */
-export async function dropNonIncidentStories(
-  pool: Pool,
+export async function incidentGate(
+  pool: Pick<Pool, 'query'>,
   projectId: string,
   groups: Group[],
-): Promise<Group[]> {
+): Promise<{
+  kept: Group[];
+  dropped: Map<string, 'not_incident' | 'unlabeled'>;
+}> {
+  const dropped = new Map<string, 'not_incident' | 'unlabeled'>();
   const ids = groups.flatMap((g) => (g.storyId ? [g.storyId] : []));
-  if (!ids.length) return groups;
+  if (!ids.length) return { kept: groups, dropped };
   const { rows } = await pool.query<{
     labeled: boolean;
     incidents: string[] | null;
+    commentary: string[] | null;
   }>(
     `SELECT EXISTS (SELECT 1 FROM project_domain WHERE project_id = $1) AS labeled,
             (SELECT array_agg(story_id::text) FROM story_label_current
-              WHERE story_id = ANY($2::uuid[]) AND label = 'incident') AS incidents`,
+              WHERE story_id = ANY($2::uuid[]) AND label = 'incident') AS incidents,
+            (SELECT array_agg(story_id::text) FROM story_label_current
+              WHERE story_id = ANY($2::uuid[]) AND label = 'commentary') AS commentary`,
     [projectId, ids],
   );
-  if (!rows[0].labeled) return groups;
+  if (!rows[0].labeled) return { kept: groups, dropped };
   const ok = new Set(rows[0].incidents ?? []);
-  return groups.filter((g) => g.storyId === null || ok.has(g.storyId));
+  const com = new Set(rows[0].commentary ?? []);
+  for (const id of ids)
+    if (!ok.has(id))
+      dropped.set(id, com.has(id) ? 'not_incident' : 'unlabeled');
+  return {
+    kept: groups.filter((g) => g.storyId === null || ok.has(g.storyId)),
+    dropped,
+  };
+}
+
+export async function dropNonIncidentStories(
+  pool: Pick<Pool, 'query'>,
+  projectId: string,
+  groups: Group[],
+): Promise<Group[]> {
+  return (await incidentGate(pool, projectId, groups)).kept;
 }
 
 /**
@@ -229,6 +251,60 @@ export interface AlertRecord {
 
 const frontendUrl = () => process.env.FRONTEND_URL ?? 'http://localhost:3000';
 
+/** Why a detector hit did not become an alert (detections.reason). */
+export type SuppressReason =
+  | 'not_top_ranked'
+  | 'not_incident'
+  | 'unlabeled'
+  | 'spike_cooldown'
+  | 'already_alerted';
+
+interface Decision {
+  id: string;
+  outcome: 'fired' | 'suppressed';
+  reason: SuppressReason | null;
+  alertId: string | null;
+}
+
+/** Save what was decided for each detector hit. The first decision stands (a rerun changes nothing). */
+async function decide(pool: Pick<Pool, 'query'>, ds: Decision[]) {
+  if (!ds.length) return;
+  await pool.query(
+    `UPDATE detections d SET outcome = v.outcome, reason = v.reason, alert_id = v.alert_id
+       FROM unnest($1::uuid[], $2::text[], $3::text[], $4::uuid[]) AS v(id, outcome, reason, alert_id)
+      WHERE d.id = v.id AND d.outcome IS NULL`,
+    [
+      ds.map((d) => d.id),
+      ds.map((d) => d.outcome),
+      ds.map((d) => d.reason),
+      ds.map((d) => d.alertId),
+    ],
+  );
+}
+
+/** Hits of the groups in `before` that are no longer in `after` (a whole group, or just its spike). */
+function lost(
+  before: Group[],
+  after: Group[],
+  reason: SuppressReason | ((g: Group) => SuppressReason),
+) {
+  const key = (g: Group) => `${g.storyId ?? 'project'}|${g.sliceTs.getTime()}`;
+  const left = new Map(after.map((g) => [key(g), g]));
+  const out: Decision[] = [];
+  for (const g of before)
+    for (const k of ['spike', 'building'] as const) {
+      const d = g[k];
+      if (d && !left.get(key(g))?.[k])
+        out.push({
+          id: d.id,
+          outcome: 'suppressed',
+          reason: typeof reason === 'string' ? reason : reason(g),
+          alertId: null,
+        });
+    }
+  return out;
+}
+
 export async function deliverAlerts(
   pool: Pool,
   projectId: string,
@@ -240,6 +316,8 @@ export async function deliverAlerts(
   if (!detections.length) return [];
   let groups = mergeDetections(detections);
 
+  // Each gate that drops a hit records why (detections.outcome / reason): the alert history
+  // keeps what was suppressed, not only what fired.
   const storyGroups = groups.filter((g) => g.storyId);
   const ranked = storyGroups.length
     ? await rankStories(
@@ -250,9 +328,23 @@ export async function deliverAlerts(
       )
     : [];
   const byId = new Map(ranked.map((r) => [r.id, r]));
+  let before = groups;
   groups = selectAlertable(groups, new Set(byId.keys()));
-  groups = await dropNonIncidentStories(pool, projectId, groups);
+  const decisions = lost(before, groups, 'not_top_ranked');
+  before = groups;
+  const gate = await incidentGate(pool, projectId, groups);
+  groups = gate.kept;
+  decisions.push(
+    ...lost(
+      before,
+      groups,
+      (g) => gate.dropped.get(g.storyId as string) ?? 'not_incident',
+    ),
+  );
+  before = groups;
   groups = await dropRepeatSpikes(pool, projectId, groups, cfg);
+  decisions.push(...lost(before, groups, 'spike_cooldown'));
+  await decide(pool, decisions);
   if (!groups.length) return [];
 
   const p = (
@@ -275,21 +367,44 @@ export async function deliverAlerts(
     const kinds = [g.spike && 'spike', g.building && 'building'].filter(
       Boolean,
     ) as string[];
+    const hits = [g.spike, g.building].filter(Boolean) as Detection[];
     const saved = await pool.query<{ id: string }>(
-      `INSERT INTO burst_alert (project_id, story_id, slice_ts, kinds, detection_ids, facts)
-       VALUES ($1, $2, $3, $4::text[], $5::uuid[], $6::jsonb)
+      `INSERT INTO burst_alert (project_id, story_id, slice_ts, kinds, detection_ids, facts, created_at)
+       VALUES ($1, $2, $3, $4::text[], $5::uuid[], $6::jsonb, $7)
        ON CONFLICT DO NOTHING RETURNING id`,
       [
         projectId,
         g.storyId,
         g.sliceTs,
         kinds,
-        [g.spike?.id, g.building?.id].filter(Boolean),
+        hits.map((d) => d.id),
         JSON.stringify(facts),
+        now,
       ],
     );
-    if (!saved.rowCount) continue; // already alerted for this scope and slice
+    if (!saved.rowCount) {
+      // already alerted for this scope and slice
+      await decide(
+        pool,
+        hits.map((d) => ({
+          id: d.id,
+          outcome: 'suppressed',
+          reason: 'already_alerted',
+          alertId: null,
+        })),
+      );
+      continue;
+    }
     const id = saved.rows[0].id;
+    await decide(
+      pool,
+      hits.map((d) => ({
+        id: d.id,
+        outcome: 'fired',
+        reason: null,
+        alertId: id,
+      })),
+    );
     try {
       await senders.notify({
         organizationId: p.organization_id,

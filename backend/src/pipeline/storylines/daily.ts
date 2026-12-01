@@ -33,6 +33,8 @@ export interface DayValues {
   ruleVersion: number;
   modelVersions: string[];
   domainVersion: number | null;
+  /** burst_alert ids of the day on the storyline's stories (empty on older rows). */
+  alertIds?: string[];
 }
 
 /** sha256 over a row's values in a fixed order; stored at insert, recomputed by health checks. */
@@ -52,6 +54,9 @@ export function rowHash(v: DayValues): string {
         v.ruleVersion,
         v.modelVersions,
         v.domainVersion ?? null,
+        // Only when there are alerts, so rows written before alert_ids existed (none) and
+        // rows without alerts keep the hash they were stored with.
+        ...(v.alertIds?.length ? [[...v.alertIds].sort()] : []),
       ]),
     )
     .digest('hex');
@@ -75,6 +80,7 @@ export async function snapshotProject(
     incidents:
       { id: string; first_seen: string; model: string | null }[] | null;
     prev: string[] | null;
+    alert_ids: string[] | null;
   }>(
     `WITH RECURSIVE ${STORY_ROOTS},
      mem AS (
@@ -91,7 +97,14 @@ export async function snapshotProject(
                FROM (SELECT incident_ids FROM storyline_day d
                       WHERE d.storyline_id = l.id AND d.day < $3::date
                       ORDER BY d.day DESC LIMIT 1) p,
-                    unnest(p.incident_ids) x LEFT JOIN story_root r ON r.id = x) AS prev
+                    unnest(p.incident_ids) x LEFT JOIN story_root r ON r.id = x) AS prev,
+            -- alerts that fired in the 24 hours up to asOf on any story of the storyline
+            (SELECT array_agg(DISTINCT a.id)
+               FROM burst_alert a
+               JOIN story_root ar ON ar.id = a.story_id
+               JOIN mem ON mem.root = ar.root
+              WHERE mem.storyline_id = l.id
+                AND a.slice_ts > $2::timestamptz - interval '1 day' AND a.slice_ts <= $2::timestamptz) AS alert_ids
        FROM storyline l
       WHERE l.project_id = $1 AND l.merged_into IS NULL`,
     [projectId, asOf, day],
@@ -121,9 +134,10 @@ export async function snapshotProject(
       ruleVersion: rule.version,
       modelVersions: [...new Set(inc.map((i) => i.model ?? 'human'))].sort(),
       domainVersion: dom?.v ?? null,
+      alertIds: (r.alert_ids ?? []).sort(),
     };
     const cols = `storyline_id, day, project_id, as_of, incident_ids, new_incident_ids,
-                  n7, n14, n30, baseline_weekly, trend, rule_version, model_versions, domain_version, row_hash`;
+                  n7, n14, n30, baseline_weekly, trend, rule_version, model_versions, domain_version, row_hash, alert_ids`;
     const vals = [
       v.storylineId,
       v.day,
@@ -140,10 +154,11 @@ export async function snapshotProject(
       v.modelVersions,
       v.domainVersion,
       rowHash(v),
+      v.alertIds,
     ];
     const res = await pool.query(
       `INSERT INTO storyline_day (${cols})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        ON CONFLICT (storyline_id, day) DO NOTHING`,
       vals,
     );

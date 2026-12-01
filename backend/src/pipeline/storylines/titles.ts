@@ -24,7 +24,7 @@ const MAX_HEADLINES = 12;
 export async function retitleStorylines(
   pool: Pick<Pool, 'query'>,
   projectId: string,
-  opts: { llm?: Llm; model?: string } = {},
+  opts: { llm?: Llm; model?: string; now?: Date } = {},
 ): Promise<{ retitled: number; errors: string[] }> {
   const llm = opts.llm ?? runClaude;
   const model = opts.model ?? LABEL_CONFIG.summaryModel;
@@ -67,9 +67,9 @@ export async function retitleStorylines(
         .slice(0, 120);
       if (!title) throw new Error('empty title');
       await pool.query(
-        `UPDATE storyline SET title = $2, title_incidents = $3, title_model = $4, titled_at = now()
+        `UPDATE storyline SET title = $2, title_incidents = $3, title_model = $4, titled_at = $5
           WHERE id = $1`,
-        [r.id, title, r.n, model],
+        [r.id, title, r.n, model, opts.now ?? new Date()],
       );
       retitled++;
     } catch (e) {

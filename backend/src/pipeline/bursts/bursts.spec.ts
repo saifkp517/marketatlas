@@ -226,6 +226,14 @@ sqlDescribe('bursts (Postgres)', () => {
     expect(sent[0].url).toBe(url);
     expect(notices).toHaveLength(1);
     expect((await rows(p, 'burst_alert'))[0].discord_status).toBe('sent');
+    // the hits behind the alert say fired and point at it
+    const fired = await pool.query(
+      `SELECT outcome, reason, alert_id FROM detections WHERE project_id = $1`,
+      [p],
+    );
+    expect(fired.rows).toHaveLength(2);
+    for (const d of fired.rows)
+      expect(d).toEqual({ outcome: 'fired', reason: null, alert_id: alerts[0].id });
 
     const again = await deliverAlerts(pool, p, r.detections, senders, NOW);
     expect(again).toEqual([]);
@@ -293,6 +301,12 @@ sqlDescribe('bursts (Postgres)', () => {
     expect(alerts.some((a) => a.facts.scope === 'project')).toBe(true);
     expect(alerts).toHaveLength(3);
     expect(sent).toHaveLength(3);
+    // the hits of the story outside the top 2 are kept as suppressed, with the reason
+    const dropped = await pool.query(
+      `SELECT DISTINCT outcome, reason FROM detections WHERE project_id = $1 AND story_id = $2`,
+      [p, small],
+    );
+    expect(dropped.rows).toEqual([{ outcome: 'suppressed', reason: 'not_top_ranked' }]);
     const storyAlert = alerts.find((a) => a.facts.storyId === big)!;
     expect(storyAlert.facts.articleCount).toBe(60);
     expect(storyAlert.facts.outletCount).toBe(6);

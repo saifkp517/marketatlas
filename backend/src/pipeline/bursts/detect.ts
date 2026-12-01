@@ -366,8 +366,8 @@ async function run(
   // 5. write detections and the new state
   for (const d of pendingRows) {
     const { rows } = await c.query<{ id: string }>(
-      `INSERT INTO detections (project_id, story_id, kind, slice_ts, observed, expected, luck_chance, cusum_score)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      `INSERT INTO detections (project_id, story_id, kind, slice_ts, observed, expected, luck_chance, cusum_score, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
       [
         d.projectId,
         d.storyId,
@@ -377,6 +377,7 @@ async function run(
         d.expected,
         d.luckChance,
         d.cusumScore,
+        now,
       ],
     );
     out.push({ id: rows[0].id, ...d });

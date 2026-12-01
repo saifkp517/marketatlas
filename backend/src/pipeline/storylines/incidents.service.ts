@@ -5,6 +5,7 @@ import { JevClassifier } from '../labels/jev';
 import { labelArticles } from '../labels/labeler';
 import type { HeadlineClassifier } from '../labels/types';
 import { reportsEnabled, runReports } from '../agent/report';
+import { writeAlertDay } from '../bursts/history';
 import { snapshotProject } from './daily';
 import { runStorylines } from './storylines';
 
@@ -13,8 +14,8 @@ import { runStorylines } from './storylines';
  * project_domain row take part (the pilot domain first).
  *   label(): after each attach in the fetch loop, a capped batch of due stories
  *   daily(): after the nightly merge: label what the merge changed, assign storylines, then
- *            write one storyline_day row per storyline, then (SUMMARIES=claude-cli) the
- *            storyline summaries and the daily brief
+ *            write one storyline_day row per storyline and the day's alert_day row, then
+ *            (SUMMARIES=claude-cli) the storyline summaries and the daily brief
  */
 @Injectable()
 export class IncidentsService {
@@ -63,8 +64,10 @@ export class IncidentsService {
         await this.label(project_id, 500);
         const a = await runStorylines(pool, project_id, now);
         const saved = await snapshotProject(pool, project_id, now);
+        // after the storylines are assigned: the alert history names each story's storyline
+        const alertDay = await writeAlertDay(pool, project_id, now);
         this.log.log(
-          `daily ${project_id}: storylines +${a.created} new, ${a.joined} joined, ${a.merged} merged, ${a.commentary} commentary; ${saved} daily rows saved`,
+          `daily ${project_id}: storylines +${a.created} new, ${a.joined} joined, ${a.merged} merged, ${a.commentary} commentary; ${saved} daily rows saved, ${alertDay} alert day saved`,
         );
         if (reportsEnabled()) {
           const r = await runReports(pool, project_id, now);

@@ -597,6 +597,13 @@ export const detections = pgTable(
     expected: doublePrecision('expected').notNull(),
     luckChance: doublePrecision('luck_chance'),
     cusumScore: doublePrecision('cusum_score'),
+    // What alert delivery decided (bursts/alerts.ts): fired = part of a saved burst_alert
+    // (alert_id), suppressed = a gate dropped it, and `reason` says which. Null until decided.
+    outcome: text('outcome'), // fired | suppressed
+    reason: text('reason'), // not_top_ranked | not_incident | unlabeled | spike_cooldown | already_alerted
+    alertId: uuid('alert_id').references((): AnyPgColumn => burstAlert.id, {
+      onDelete: 'set null',
+    }),
     createdAt: createdAt(),
   },
   (t) => [index('detections_project_slice_idx').on(t.projectId, t.sliceTs)],
@@ -628,6 +635,47 @@ export const burstAlert = pgTable(
       t.sliceTs,
     ),
   ],
+);
+
+/** One detector hit of a day as alert_day lists it (bursts/history.ts). */
+export interface AlertDayEntry {
+  /** The saved burst_alert, when the hit fired. */
+  id: string | null;
+  sliceTs: string;
+  storyId: string | null;
+  /** The story's live storyline when the day row was written. */
+  storylineId: string | null;
+  outcome: 'fired' | 'suppressed';
+  /** Why a suppressed hit was dropped (see detections.reason). */
+  reason: string | null;
+  /** Detector kinds of the hits with this outcome. */
+  kinds: string[];
+  /** Every detector hit behind the entry, with its own outcome. */
+  detections: {
+    id: string;
+    kind: string;
+    outcome: string;
+    reason: string | null;
+  }[];
+}
+
+// What alerting did on each UTC day of a project: every alert fired and every would-be alert
+// that a gate suppressed, with the reason. One row per project per day, written by the nightly
+// job; insert only (a trigger in the migration refuses UPDATE), like storyline_day.
+export const alertDay = pgTable(
+  'alert_day',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    asOf: timestamp('as_of', { withTimezone: true }).notNull(),
+    alerts: jsonb('alerts').$type<AlertDayEntry[]>().notNull(),
+    fired: integer('fired').notNull(),
+    suppressed: integer('suppressed').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.day] })],
 );
 
 // ---------- Audit log ----------
@@ -898,6 +946,12 @@ export const storylineDay = pgTable(
     // Classifier model ids and domain version behind the labels counted that day.
     modelVersions: text('model_versions').array().notNull(),
     domainVersion: integer('domain_version'),
+    // burst_alert ids that fired in the day (24h to as_of) on the storyline's stories. Empty on
+    // rows written before this column; in the hash only when not empty (daily.ts rowHash).
+    alertIds: uuid('alert_ids')
+      .array()
+      .default(sql`'{}'::uuid[]`)
+      .notNull(),
     // sha256 of the row's values at insert (daily.ts rowHash): a recomputed hash that differs
     // means the row was changed after it was written.
     rowHash: text('row_hash'),

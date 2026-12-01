@@ -1,6 +1,6 @@
 /** Story alerts are for incident stories only (needs TEST_DATABASE_URL, see test-db.ts). */
 import { createTestDb, sqlDescribe } from '../test-db';
-import { dropNonIncidentStories, Group } from './alerts';
+import { dropNonIncidentStories, Group, incidentGate } from './alerts';
 
 const vec = `[${Array.from({ length: 384 }, (_, i) => (i === 0 ? 1 : 0)).join(',')}]`;
 
@@ -54,5 +54,13 @@ sqlDescribe('incident gate on burst alerts (Postgres)', () => {
     );
     const kept = await dropNonIncidentStories(db.pool, p, groups);
     expect(kept.map((g) => g.storyId)).toEqual([null, inc]);
+    // and the gate says why: commentary vs not labeled yet
+    const gate = await incidentGate(db.pool, p, groups);
+    expect(gate.dropped).toEqual(
+      new Map([
+        [com, 'not_incident'],
+        [none, 'unlabeled'],
+      ]),
+    );
   });
 });

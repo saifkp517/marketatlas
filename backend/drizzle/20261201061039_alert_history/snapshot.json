@@ -1,0 +1,389 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "42b5720a-73ae-4682-a4dc-18a15b10a20d",
+  "prevIds": [
+    "8703defe-5d61-4454-a70b-ae8baacabb39"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_day"
+      ],
+      "writes": [
+        "s|tbl|public.alert_day",
+        "n|tbl|public.alert_day",
+        "e|tbl|public.alert_day",
+        "n|rel|public.alert_day",
+        "n|type|public.alert_day",
+        "n|rel|public.alert_day_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "detections",
+        "outcome"
+      ],
+      "writes": [
+        "s|col|public.detections.outcome",
+        "n|col|public.detections.outcome",
+        "e|col|public.detections.outcome"
+      ],
+      "reads": [
+        "n|tbl|public.detections",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "detections",
+        "reason"
+      ],
+      "writes": [
+        "s|col|public.detections.reason",
+        "n|col|public.detections.reason",
+        "e|col|public.detections.reason"
+      ],
+      "reads": [
+        "n|tbl|public.detections",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "detections",
+        "alert_id"
+      ],
+      "writes": [
+        "s|col|public.detections.alert_id",
+        "n|col|public.detections.alert_id",
+        "e|col|public.detections.alert_id"
+      ],
+      "reads": [
+        "n|tbl|public.detections",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "storyline_day",
+        "alert_ids"
+      ],
+      "writes": [
+        "s|col|public.storyline_day.alert_ids",
+        "n|col|public.storyline_day.alert_ids",
+        "e|col|public.storyline_day.alert_ids"
+      ],
+      "reads": [
+        "n|tbl|public.storyline_day",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_day"
+      ],
+      "writes": [
+        "s|fk|public.alert_day.alert_day_project_id_project_id_fkey",
+        "n|fk|public.alert_day.alert_day_project_id_project_id_fkey",
+        "e|fk|public.alert_day.alert_day_project_id_project_id_fkey",
+        "n|con|public.alert_day.alert_day_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.alert_day",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.alert_day.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "detections"
+      ],
+      "writes": [
+        "s|fk|public.detections.detections_alert_id_burst_alert_id_fkey",
+        "n|fk|public.detections.detections_alert_id_burst_alert_id_fkey",
+        "e|fk|public.detections.detections_alert_id_burst_alert_id_fkey",
+        "n|con|public.detections.detections_alert_id_burst_alert_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.detections",
+        "n|sch|public",
+        "n|tbl|public.burst_alert",
+        "n|sch|public",
+        "n|col|public.detections.alert_id",
+        "n|col|public.burst_alert.id",
+        "e|uniqueness|public.burst_alert.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "alert_day",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "day",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "as_of",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "alerts",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "fired",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "suppressed",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "detections",
+        "name": "outcome",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "detections",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "detections",
+        "name": "alert_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "storyline_day",
+        "name": "alert_ids",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "alert_day_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "detections",
+        "name": "detections_alert_id_burst_alert_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "alert_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "burst_alert",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_day",
+        "name": "alert_day_pkey",
+        "columns": [
+          "project_id",
+          "day"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -11,12 +11,13 @@ import { danger, outlined } from "@/lib/ui";
 const TABS = [
   { href: "", label: "Overview" },
   { href: "/top-stories", label: "Top stories" },
+  { href: "/alerts", label: "Alerts" },
 ] as const;
 
 export type ProjectContext = { orgId: string; project: Project; base: string };
 
 // Every page inside a project: the same header (name, description, actions) and tabs,
-// so moving between Overview and Top stories only changes what is under the tabs.
+// so moving between Overview, Top stories and Alerts only changes what is under the tabs.
 export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => ReactNode }) {
   const { id } = useParams<{ id: string }>();
   return <AppShell>{() => <Inner id={id}>{children}</Inner>}</AppShell>;

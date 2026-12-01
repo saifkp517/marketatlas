@@ -58,10 +58,18 @@ export class BurstsService implements OnModuleInit, OnModuleDestroy {
     clearTimeout(this.timer);
   }
 
-  /** Detect on the project's new slices, then alert. Never throws: the next pass retries. */
-  async afterAttach(projectId: string): Promise<void> {
+  /**
+   * Detect on the project's new slices, then alert. Never throws: the next pass retries.
+   * `now` is the clock the pass runs at, `senders` where alerts go (a replay passes the slice
+   * time and senders that deliver nowhere).
+   */
+  async afterAttach(
+    projectId: string,
+    now: Date = new Date(),
+    senders: Senders = this.senders,
+  ): Promise<void> {
     try {
-      const r = await detectProject(pool, projectId);
+      const r = await detectProject(pool, projectId, now);
       if (r.stats.mode !== 'idle')
         this.log.log(
           `project ${projectId}: ${r.stats.mode} over ${r.stats.slices} slices (${r.stats.warmed} warm-only), ${r.detections.length} detections`,
@@ -70,7 +78,8 @@ export class BurstsService implements OnModuleInit, OnModuleDestroy {
         pool,
         projectId,
         r.detections,
-        this.senders,
+        senders,
+        now,
       );
       if (alerts.length)
         this.log.log(
@@ -92,12 +101,12 @@ export class BurstsService implements OnModuleInit, OnModuleDestroy {
     }, next.getTime() - Date.now());
   }
 
-  async nightly() {
+  async nightly(now: Date = new Date()) {
     try {
       const { rows } = await pool.query<{ project_id: string }>(
         `SELECT project_id FROM project_baselines`,
       );
-      for (const r of rows) await fitProject(pool, r.project_id);
+      for (const r of rows) await fitProject(pool, r.project_id, now);
       this.log.log(`nightly: refit ${rows.length} baselines`);
     } catch (e) {
       this.log.error(`nightly refit failed: ${(e as Error).message}`);

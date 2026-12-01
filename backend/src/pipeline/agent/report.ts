@@ -44,7 +44,10 @@ export async function runReports(
   };
 
   // titles first: summaries, the brief and the agent show them
-  const t = await retitleStorylines(pool, projectId, { llm: opts.llm });
+  const t = await retitleStorylines(pool, projectId, {
+    llm: opts.llm,
+    now,
+  });
   stats.errors.push(...t.errors);
 
   const { rows } = await pool.query<DayRow>(

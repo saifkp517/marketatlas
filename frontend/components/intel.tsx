@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
-import { TREND_LABEL, type Label, type Source, type Trend } from "@/lib/intel";
+import { KIND_LABEL, SUPPRESS_LABEL, TREND_LABEL, type DayAlert, type Label, type Source, type Trend } from "@/lib/intel";
 import { mono } from "@/lib/ui";
 
 // Shared pieces of the brief, storyline and answer views.
@@ -94,4 +95,43 @@ export function Readout({ label, value, hint }: { label: string; value: ReactNod
 /** Quiet empty state inside a hairline box. */
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="border-y border-line py-10 text-center text-[13px] text-fg-3">{children}</p>;
+}
+
+/** One alert: fired (signal color) or suppressed with its reason, and the story it was about. */
+export function AlertEntry({ alert: a, storyline }: { alert: DayAlert; storyline?: { title: string; href: string } }) {
+  const fired = a.outcome === "fired";
+  const kinds = a.kinds.map((k) => KIND_LABEL[k] ?? k).join(" + ");
+  return (
+    <li className="py-3">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={`${mono} ${fired ? "text-amber" : ""}`}>{fired ? "Fired" : "Suppressed"}</span>
+        <span className={mono}>· {kinds}</span>
+        <span className={mono}>· {a.sliceTs.slice(11, 16)} UTC</span>
+      </p>
+      {a.headline?.title && a.headline.url ? (
+        <a
+          href={a.headline.url}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-1 block text-[13px] leading-snug text-fg-2 hover:underline"
+        >
+          {a.headline.title}
+        </a>
+      ) : (
+        <p className="mt-1 text-[13px] leading-snug text-fg-3">{a.storyId ? "Story headline not found" : "Whole project"}</p>
+      )}
+      <p className="mt-1 text-[12px] text-fg-4">
+        {[
+          fired ? a.headline?.source : (SUPPRESS_LABEL[a.reason ?? "undecided"] ?? a.reason),
+          storyline && (
+            <Link key="line" href={storyline.href} className="transition-colors hover:text-fg-2">
+              {storyline.title}
+            </Link>
+          ),
+        ]
+          .filter(Boolean)
+          .flatMap((part, i) => (i ? [" · ", part] : [part]))}
+      </p>
+    </li>
+  );
 }

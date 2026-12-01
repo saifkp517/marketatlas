@@ -83,6 +83,60 @@ export type StorylineDetail = Storyline & {
   outlets: Outlet[];
 };
 
+/** The headline that stands for a story. */
+export type StoryHead = { id: string; title: string | null; url: string | null; source: string | null; firstSeen: string };
+
+/** One alert, fired or suppressed, as alert_day saved it. */
+export type DayAlert = {
+  /** The saved alert, when it fired. */
+  id: string | null;
+  sliceTs: string;
+  storyId: string | null;
+  storylineId: string | null;
+  outcome: "fired" | "suppressed";
+  reason: string | null;
+  kinds: string[];
+  headline: { title: string | null; url: string | null; source: string | null } | null;
+};
+
+export type HistoryDay = {
+  day: string;
+  asOf: string;
+  n7: number;
+  n14: number;
+  n30: number;
+  baselineWeekly: number;
+  trend: Trend;
+  /** Set when the trend differs from the day before. */
+  trendChange: { from: Trend; to: Trend } | null;
+  incidents: number;
+  added: number;
+  alertIds: string[];
+  newIncidents: StoryHead[];
+  summary: { text: string; sources: Source[]; numbersOk: boolean; linksOk: boolean | null; model: string } | null;
+  alerts: DayAlert[];
+};
+
+export type MergedStoryline = { id: string; title: string; mergedInto: string; mergedAt: string | null };
+
+/** GET storylines/:id/history, days oldest first. */
+export type StorylineHistory = {
+  storylineId: string;
+  title: string;
+  mergedInto: string | null;
+  merged: MergedStoryline[];
+  days: HistoryDay[];
+};
+
+/** One day of GET alerts: entries name the storyline they belong to now. */
+export type AlertDay = {
+  day: string;
+  asOf: string;
+  fired: number;
+  suppressed: number;
+  alerts: (DayAlert & { storylineTitle: string | null })[];
+};
+
 export type Brief = {
   day: string;
   numbersOk: boolean;
@@ -113,7 +167,7 @@ export function useIntel<T>(orgId: string | undefined, path: string | null) {
   return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload: load };
 }
 
-export const TREND_LABEL: Record<Trend, string> = { escalating: "Escalating", new: "New", steady: "Normal" };
+export const TREND_LABEL: Record<Trend, string> = { escalating: "Above normal", new: "New", steady: "Normal" };
 
 /** "2026-11-27" or an ISO time -> "27 Nov 2026" (UTC). */
 export function dayLabel(value: string, year = true) {
@@ -145,6 +199,18 @@ export function spanLabel(from: string | null, to: string | null) {
   if (ay === by) return `${ad} ${am} – ${b}`;
   return `${a} – ${b}`;
 }
+
+/** Why a would-be alert was dropped (detections.reason). */
+export const SUPPRESS_LABEL: Record<string, string> = {
+  not_top_ranked: "Not among the top-ranked stories",
+  not_incident: "Story is commentary, not an incident",
+  unlabeled: "Story not labeled yet",
+  spike_cooldown: "Spike repeated within the cooldown",
+  already_alerted: "Already alerted for this scope and slice",
+  undecided: "No decision recorded",
+};
+
+export const KIND_LABEL: Record<string, string> = { spike: "Spike", building: "Building" };
 
 export const REASON_LABEL: Record<string, string> = {
   physical_attack: "Attack",
