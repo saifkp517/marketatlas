@@ -33,9 +33,16 @@ process.env.FETCH_ENABLED = '0'; // the services below are used as plain classes
 // The alerts and the brief must never reach Discord, whatever .env says.
 delete process.env.DISCORD_WEBHOOK_URL;
 const realFetch = globalThis.fetch;
-globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+globalThis.fetch = ((
+  input: Parameters<typeof fetch>[0],
+  init?: RequestInit,
+) => {
   const url =
-    typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url;
   if (/discord/i.test(url)) throw new Error(`replay: refusing to call ${url}`);
   return realFetch(input, init);
 }) as typeof fetch;
@@ -46,7 +53,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pool } from '../src/db/client';
 import { buildRules } from '../src/pipeline/classify/classify';
-import type { MarketsConfig, ZonesConfig } from '../src/pipeline/classify/classify';
+import type {
+  MarketsConfig,
+  ZonesConfig,
+} from '../src/pipeline/classify/classify';
 import type { Senders } from '../src/pipeline/bursts/alerts';
 import { BurstsService } from '../src/pipeline/bursts/bursts.service';
 import { dateToStamp } from '../src/pipeline/fetch/gdelt';
@@ -66,6 +76,14 @@ import {
   sliceRange,
 } from '../src/pipeline/replay/data';
 import { StoriesService } from '../src/pipeline/stories/stories.service';
+import { lockProject } from '../src/pipeline/stories/attach';
+import { STORY_CONFIG } from '../src/pipeline/stories/config';
+import { mergeProject } from '../src/pipeline/stories/nightly';
+import { writeRankDay } from '../src/pipeline/stories/rank-day';
+import { fitProject } from '../src/pipeline/bursts/detect';
+import { writeAlertDay } from '../src/pipeline/bursts/history';
+import { snapshotProject } from '../src/pipeline/storylines/daily';
+import { runStorylines } from '../src/pipeline/storylines/storylines';
 import { toSql } from '../src/pipeline/stories/vectors';
 import { reportsEnabled, runReports } from '../src/pipeline/agent/report';
 import { IncidentsService } from '../src/pipeline/storylines/incidents.service';
@@ -216,7 +234,9 @@ function loadData(): Data {
     articles,
     events: csv('gdelt_events.csv'),
     linksBy: group(links, (l) => l.article_id),
-    droppedBy: group(csv('dropped_articles.csv'), (x) => dateToStamp(utc(x.slice_ts))),
+    droppedBy: group(csv('dropped_articles.csv'), (x) =>
+      dateToStamp(utc(x.slice_ts)),
+    ),
     byStamp: group(articles, (a) => a.stamp),
   };
 }
@@ -283,9 +303,13 @@ async function ensureProject(first: Date): Promise<string> {
         `SELECT id FROM organization ORDER BY created_at LIMIT 1`,
       )
     ).rows[0]?.id;
-  if (!org) throw new Error('no workspace (organization) in the database; pass --org');
+  if (!org)
+    throw new Error('no workspace (organization) in the database; pass --org');
   const { zones, markets } = sampleConfig();
-  buildRules(zones as unknown as ZonesConfig, markets as unknown as MarketsConfig); // validates
+  buildRules(
+    zones as unknown as ZonesConfig,
+    markets as unknown as MarketsConfig,
+  ); // validates
   // paused and with no webhook: a running worker never fetches for it or posts for it
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO project (organization_id, name, description, backfill_days, fetch_paused, launched_at, discord_webhook_url)
@@ -321,7 +345,9 @@ async function prefetchLabels(
     // the labeler's input: places and orgs capped at 6, the top three linked events by
     // Mentions confidence
     const events = (d.linksBy.get(a.id) ?? [])
-      .flatMap((l) => (ev.has(l.global_event_id) ? [{ l, e: ev.get(l.global_event_id)! }] : []))
+      .flatMap((l) =>
+        ev.has(l.global_event_id) ? [{ l, e: ev.get(l.global_event_id)! }] : [],
+      )
       .sort((x, y) => (num(y.l.confidence) ?? -1) - (num(x.l.confidence) ?? -1))
       .slice(0, 3)
       .map(({ e }) => ({
@@ -364,7 +390,9 @@ async function prefetchLabels(
         });
         c.save();
         if (++done % 10 === 0)
-          console.log(`labels: ${done}/${batches.length} calls, ${failed} headlines failed`);
+          console.log(
+            `labels: ${done}/${batches.length} calls, ${failed} headlines failed`,
+          );
       }
     }),
   );
@@ -394,8 +422,21 @@ async function insertSlice(pid: string, t: Date, d: Data) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10, $11, $12, $13, $14::vector, $15)
        ON CONFLICT DO NOTHING`,
       [
-        pid, a.id, a.stamp, a.ts, a.source, a.url, a.title, a.countries, a.places,
-        a.themes, a.orgs, a.persons, a.tone, toSql(a.embedding), t,
+        pid,
+        a.id,
+        a.stamp,
+        a.ts,
+        a.source,
+        a.url,
+        a.title,
+        a.countries,
+        a.places,
+        a.themes,
+        a.orgs,
+        a.persons,
+        a.tone,
+        toSql(a.embedding),
+        t,
       ],
     );
   const links = rows.flatMap((a) => d.linksBy.get(a.id) ?? []);
@@ -435,7 +476,9 @@ async function runSlice(pid: string, t: Date, d: Data) {
     [pid],
   );
   if (b?.last?.getTime() !== t.getTime())
-    throw new Error(`burst pass did not reach slice ${t.toISOString()} (see the warning above)`);
+    throw new Error(
+      `burst pass did not reach slice ${t.toISOString()} (see the warning above)`,
+    );
 }
 
 /** Labels first (storylines read them), then the nightly steps, then the baseline refit. */
@@ -445,9 +488,42 @@ async function nightly(pid: string, now: Date) {
     const s = await incidents.label(pid, 500);
     if (!s || s.labeled + s.reused === 0) break;
   }
-  await stories.nightly(now); // merge, dormant, retention, then incidents.daily(now)
-  await bursts.nightly(now);
-  const [st] = await q<{ lines: number; alerts: number; brief: number; candidates: number }>(
+  // The nightly steps of stories.nightly / incidents.daily / bursts.nightly, for THIS project
+  // only: those loop over every project in the database, and a replay must never touch another
+  // one (the project the replay was first written for, for instance). Retention is skipped.
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await lockProject(c, pid);
+    await mergeProject(c, pid, STORY_CONFIG, now);
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+  await pool.query(
+    `UPDATE stories SET status = 'dormant'
+      WHERE project_id = $1 AND status = 'active'
+        AND last_seen < $2::timestamptz - make_interval(hours => $3::int)`,
+    [pid, now, STORY_CONFIG.dormantHours],
+  );
+  await incidents.label(pid, 500);
+  await runStorylines(pool, pid, now);
+  await snapshotProject(pool, pid, now);
+  await writeAlertDay(pool, pid, now);
+  if (reportsEnabled()) await runReports(pool, pid, now);
+  await fitProject(pool, pid, now);
+  // The ranking of the day as the clusters stand at its end.
+  const saved = await writeRankDay(pool, pid, day);
+  console.log(`${day}: ${saved} story_rank_day rows saved`);
+  const [st] = await q<{
+    lines: number;
+    alerts: number;
+    brief: number;
+    candidates: number;
+  }>(
     `SELECT (SELECT count(*)::int FROM storyline_day WHERE project_id = $1 AND day = $2::date) AS lines,
             (SELECT count(*)::int FROM alert_day WHERE project_id = $1 AND day = $2::date) AS alerts,
             (SELECT count(*)::int FROM brief WHERE project_id = $1 AND day = $2::date) AS brief,
@@ -455,9 +531,14 @@ async function nightly(pid: string, now: Date) {
                AND cardinality(incident_ids) > 0) AS candidates`,
     [pid, day],
   );
-  if (!st.alerts) throw new Error(`${day}: no alert_day row (see the errors above)`);
+  if (!st.alerts)
+    throw new Error(`${day}: no alert_day row (see the errors above)`);
   // the CLI may have failed mid-way: the reports step skips what it already wrote, so run it again
-  for (let i = 0; reportsEnabled() && st.candidates && !st.brief && i < 3; i++) {
+  for (
+    let i = 0;
+    reportsEnabled() && st.candidates && !st.brief && i < 3;
+    i++
+  ) {
     const r = await runReports(pool, pid, now);
     console.log(
       `${day}: reports retry: ${r.summaries} summaries, brief ${r.brief ? 'written' : 'none'}${r.errors.length ? `, ${r.errors.join('; ')}` : ''}`,
@@ -512,7 +593,10 @@ async function main() {
   );
   const d = loadData();
   const times = d.articles.map((a) => a.ts.getTime());
-  const slices = sliceRange(new Date(Math.min(...times)), new Date(Math.max(...times)));
+  const slices = sliceRange(
+    new Date(Math.min(...times)),
+    new Date(Math.max(...times)),
+  );
 
   const pid = await ensureProject(slices[0]);
   if (arg('report')) return report(pid);
@@ -544,18 +628,27 @@ async function main() {
     `SELECT max(file_time) AS t FROM ingest_log WHERE project_id = $1`,
     [pid],
   );
-  const from = last?.t ? slices.findIndex((s) => s.getTime() === last.t!.getTime()) : 0;
-  const until = val('until') ? endOfDay(new Date(`${val('until')}T00:00:00Z`)) : null;
-  console.log(`replay: ${slices.length} slices, starting at ${slices[from].toISOString()}`);
+  const from = last?.t
+    ? slices.findIndex((s) => s.getTime() === last.t!.getTime())
+    : 0;
+  const until = val('until')
+    ? endOfDay(new Date(`${val('until')}T00:00:00Z`))
+    : null;
+  console.log(
+    `replay: ${slices.length} slices, starting at ${slices[from].toISOString()}`,
+  );
   const t0 = Date.now();
   for (let i = from; i < slices.length; i++) {
     const t = slices[i];
     if (until && t > until) break;
     await runSlice(pid, t, d);
-    const dayEnds = i + 1 === slices.length || slices[i + 1].getUTCDate() !== t.getUTCDate();
+    const dayEnds =
+      i + 1 === slices.length || slices[i + 1].getUTCDate() !== t.getUTCDate();
     if (dayEnds) await nightly(pid, endOfDay(t));
     if (t.getUTCMinutes() === 0 && t.getUTCHours() % 6 === 0)
-      console.log(`${t.toISOString()}  (${((Date.now() - t0) / 60000).toFixed(1)} min)`);
+      console.log(
+        `${t.toISOString()}  (${((Date.now() - t0) / 60000).toFixed(1)} min)`,
+      );
   }
   console.log('replay finished');
   await report(pid);

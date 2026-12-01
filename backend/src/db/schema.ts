@@ -678,6 +678,73 @@ export const alertDay = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.day] })],
 );
 
+/** One term of a story's score as story_rank_day saved it (stories/sampler.ts TermValue). */
+export interface SnapshotTerm {
+  raw: number;
+  scaled: number;
+  norm: number;
+  weighted: number;
+}
+
+/** Labels of a story on a day (stories/sampler.ts StoryLabels). */
+export interface SnapshotLabels {
+  coverage: string;
+  momentum: string;
+  momentumMultiple: number | null;
+  focus: string;
+  freshness: string;
+}
+
+// The ranking of a project's stories on one UTC day, saved at the end of that day: one row per story that had a
+// headline by the end of the day. scope 'all' ranks every story; scope 'incidents' ranks only the
+// incident stories (filtered before scoring, so its terms, score and rank differ). story_id is
+// the story the cluster was on that day (its root: stories merged by the end of the day are
+// folded in, listed in merged_ids), article_ids its member headlines. Written by
+// stories/rank-day.ts; insert only (a trigger in the migration refuses UPDATE), like alert_day.
+export const storyRankDay = pgTable(
+  'story_rank_day',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    scope: text('scope').notNull(), // all | incidents
+    storyId: uuid('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    asOf: timestamp('as_of', { withTimezone: true }).notNull(),
+    mergedIds: uuid('merged_ids')
+      .array()
+      .default(sql`'{}'::uuid[]`)
+      .notNull(),
+    articleIds: text('article_ids')
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
+    headlines: integer('headlines').notNull(),
+    outlets: integer('outlets').notNull(),
+    recent: integer('recent').notNull(),
+    previous: integer('previous').notNull(),
+    coherence: doublePrecision('coherence').notNull(),
+    medianAgeHours: doublePrecision('median_age_hours').notNull(),
+    velocity: doublePrecision('velocity').notNull(),
+    incident: boolean('incident').notNull(),
+    terms: jsonb('terms')
+      .$type<Record<'sources' | 'size' | 'velocity' | 'coherence', SnapshotTerm>>()
+      .notNull(),
+    score: doublePrecision('score').notNull(),
+    rank: integer('rank').notNull(),
+    // Stories ranked in this scope that day.
+    ranked: integer('ranked').notNull(),
+    labels: jsonb('labels').$type<SnapshotLabels>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.day, t.scope, t.storyId] }),
+    index('story_rank_day_story_idx').on(t.storyId, t.scope, t.day),
+  ],
+);
+
 // ---------- Audit log ----------
 // Who invited, removed or changed roles in a workspace, and when. Also feeds invite rate limits.
 export const auditEvent = pgTable(

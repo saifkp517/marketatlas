@@ -45,7 +45,9 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
         );
       return s;
     } catch (e) {
-      this.log.warn(`project ${projectId}: dedup failed: ${(e as Error).message}`);
+      this.log.warn(
+        `project ${projectId}: dedup failed: ${(e as Error).message}`,
+      );
       return null;
     }
   }

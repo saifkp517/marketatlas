@@ -34,6 +34,8 @@ import {
   validateDomain,
 } from '../pipeline/labels/domain';
 import { alertDays, dayRange } from '../pipeline/bursts/alert-days';
+import { DAY_RE, rankedStories } from '../pipeline/stories/ranked';
+import { storyHistory } from '../pipeline/stories/story-history';
 import { incidentsCsv } from '../pipeline/storylines/csv';
 import { storylineHistory } from '../pipeline/storylines/history';
 import {
@@ -225,6 +227,51 @@ export class IntelController {
         message: 'day, from and to must be YYYY-MM-DD, and from before to.',
       });
     return alertDays(pool, projectId, range);
+  }
+
+  /**
+   * Stories ranked on a day with the sampler's score: ?asOf=YYYY-MM-DD (default: the latest day),
+   * ?limit= (default 50, at most 500), ?incidents=1 to keep only incident stories. Past days are
+   * rebuilt from today's clusters, not saved snapshots.
+   */
+  @Get('stories/ranked')
+  async rankedStories(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Query('asOf') asOf?: string,
+    @Query('limit') limit?: string,
+    @Query('incidents') incidents?: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    if (asOf && (!DAY_RE.test(asOf) || isNaN(Date.parse(asOf))))
+      throw new BadRequestException({ message: 'asOf must be YYYY-MM-DD.' });
+    const n = limit === undefined ? 50 : Number(limit);
+    if (!Number.isInteger(n) || n < 1 || n > 500)
+      throw new BadRequestException({
+        message: 'limit must be a whole number from 1 to 500.',
+      });
+    return rankedStories(pool, projectId, {
+      asOf,
+      limit: n,
+      incidentsOnly: incidents === '1' || incidents === 'true',
+    });
+  }
+
+  /** How one story changed, day by day, from its first headline to the last day. */
+  @Get('stories/:storyId/history')
+  async storyHistory(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Param('storyId', new ParseUUIDPipe()) storyId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const h = await storyHistory(pool, projectId, storyId);
+    if (!h) throw new NotFoundException({ message: 'Story not found.' });
+    return h;
   }
 
   /** "What is new in <storyline> since <day>?" Answered from saved daily rows. */
