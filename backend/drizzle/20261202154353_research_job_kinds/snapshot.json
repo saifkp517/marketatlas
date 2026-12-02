@@ -1,0 +1,144 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0ca31a26-e643-4fc9-bcb8-b48241016ff5",
+  "prevIds": [
+    "374df81f-20f7-40a8-8a32-7fc1aaa4a772"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "research_job",
+        "kind"
+      ],
+      "writes": [
+        "s|col|public.research_job.kind",
+        "n|col|public.research_job.kind",
+        "e|col|public.research_job.kind"
+      ],
+      "reads": [
+        "n|tbl|public.research_job",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "research_job",
+        "spec"
+      ],
+      "writes": [
+        "s|col|public.research_job.spec",
+        "n|col|public.research_job.spec",
+        "e|col|public.research_job.spec"
+      ],
+      "reads": [
+        "n|tbl|public.research_job",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "research_job",
+        "result"
+      ],
+      "writes": [
+        "s|col|public.research_job.result",
+        "n|col|public.research_job.result",
+        "e|col|public.research_job.result"
+      ],
+      "reads": [
+        "n|tbl|public.research_job",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "research_job"
+      ],
+      "writes": [
+        "s|ck|public.research_job.research_job_kind_check",
+        "n|ck|public.research_job.research_job_kind_check",
+        "e|ck|public.research_job.research_job_kind_check",
+        "n|con|public.research_job.research_job_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.research_job",
+        "n|sch|public",
+        "n|col|public.research_job.kind"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "research_job",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'research'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "research_job",
+        "name": "spec",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "research_job",
+        "name": "result",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "research_job",
+        "name": "research_job_kind_check",
+        "value": "\"kind\" IN ('research', 'project')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
