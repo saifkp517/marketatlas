@@ -318,6 +318,8 @@ export interface ResearchOptions {
   embedder?: Embedder;
   /** Called after each step (progress for scripts). */
   onStep?: (s: TraceStep) => void;
+  /** Earlier turns of a conversation, oldest first: context for follow-up questions only. */
+  history?: { question: string; answer: string }[];
 }
 
 /** Name, span and size of the project, for the system prompt. */
@@ -359,6 +361,18 @@ export async function research(
   // numbers of the question may be repeated in an answer
   for (const m of question.match(/\d+(?:\.\d+)?/g) ?? []) reg.numbers.add(m);
 
+  // earlier turns: only to understand what a follow-up refers to; their [n] numbers are gone
+  const earlier: string[] = (opts.history ?? []).length
+    ? [
+        'EARLIER IN THIS CONVERSATION (context only, to understand what the new question refers to. Its [n] citations do not exist in this turn: do not cite them, and call tools again for any evidence you use):',
+        ...(opts.history ?? []).slice(-4).flatMap((h, k) => [
+          `[turn ${k + 1}] Q: ${h.question}`,
+          `A: ${h.answer.replace(/\[\d+\]/g, '').slice(0, 3000)}`,
+        ]),
+        '',
+      ]
+    : [];
+
   const step = (s: TraceStep) => {
     trace.push(s);
     opts.onStep?.(s);
@@ -367,6 +381,7 @@ export async function research(
   for (let i = 1; i <= maxSteps; i++) {
     const last = i === maxSteps;
     const prompt = [
+      ...earlier,
       `QUESTION: ${question}`,
       '',
       log.length ? 'WHAT YOU HAVE DONE SO FAR:' : 'You have not called any tool yet.',
