@@ -89,7 +89,7 @@ function Comparison({ d, r, onPick }: { d: StructDim; r: Structure; onPick: (f: 
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }} barCategoryGap="22%" barGap={2}>
               <CartesianGrid stroke={GRID} horizontal={false} />
-              <XAxis type="number" tick={TICK} axisLine={false} tickLine={false} tickFormatter={(x: number) => `${Math.round(x)}%`} />
+              <XAxis type="number" tick={TICK} axisLine={false} tickLine={false} tickFormatter={(x: number) => `${+x.toFixed(1)}%`} />
               <YAxis
                 type="category"
                 dataKey="label"

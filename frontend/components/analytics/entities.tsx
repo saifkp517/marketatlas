@@ -18,8 +18,11 @@ type L = SimulationLinkDatum<N> & { weight: number };
 
 /** Deterministic force layout: same data, same picture. */
 function layout(d: Entities) {
-  const maxC = Math.max(...d.nodes.map((n) => n.count), 1);
-  const nodes: N[] = d.nodes.map((n, i) => ({ ...n, r: 5 + 17 * Math.sqrt(n.count / maxC), x: W / 2 + Math.cos(i * 2.4) * 40 * Math.sqrt(i + 1), y: H / 2 + Math.sin(i * 2.4) * 40 * Math.sqrt(i + 1) }));
+  // A node with no link of its own has no place in a network: hide it (it is counted in the footer).
+  const linked = new Set(d.edges.flatMap((e) => [e.source, e.target]));
+  const shown = d.nodes.filter((n) => linked.has(n.id));
+  const maxC = Math.max(...shown.map((n) => n.count), 1);
+  const nodes: N[] = shown.map((n, i) => ({ ...n, r: 5 + 17 * Math.sqrt(n.count / maxC), x: W / 2 + Math.cos(i * 2.4) * 40 * Math.sqrt(i + 1), y: H / 2 + Math.sin(i * 2.4) * 40 * Math.sqrt(i + 1) }));
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const links: L[] = d.edges.filter((e) => byId.has(e.source) && byId.has(e.target)).map((e) => ({ source: e.source, target: e.target, weight: e.weight }));
   const maxW = Math.max(...links.map((l) => l.weight), 1);
@@ -27,7 +30,7 @@ function layout(d: Entities) {
     .force("link", forceLink<N, L>(links).id((n) => n.id).distance((l) => 140 - 80 * (l.weight / maxW)).strength((l) => 0.15 + 0.5 * (l.weight / maxW)))
     .force("charge", forceManyBody<N>().strength((n) => -60 - n.r * 9))
     .force("center", forceCenter(W / 2, H / 2))
-    .force("x", forceX(W / 2).strength(0.04))
+    .force("x", forceX(W / 2).strength(0.06))
     .force("y", forceY(H / 2).strength(0.07))
     .force("collide", forceCollide<N>((n) => n.r + 10))
     .stop();
@@ -37,7 +40,7 @@ function layout(d: Entities) {
     n.x = Math.min(W - pad, Math.max(pad, n.x ?? W / 2));
     n.y = Math.min(H - pad, Math.max(pad, n.y ?? H / 2));
   }
-  return { nodes, links: links as { source: N; target: N; weight: number }[], maxW };
+  return { nodes, links: links as { source: N; target: N; weight: number }[], maxW, hidden: d.nodes.length - shown.length };
 }
 
 export function EntitiesPanel() {
@@ -173,6 +176,7 @@ function Network({ d, onPick }: { d: Entities; onPick: (n: { name: string; key: 
         ))}
         <li className="text-fg-4">
           {g.nodes.length} entities · {g.links.length} links · {num(d.headlines)} original headlines
+          {g.hidden > 0 && ` · ${g.hidden} frequent but unlinked ${g.hidden === 1 ? "entity" : "entities"} hidden`}
         </li>
       </ul>
     </div>

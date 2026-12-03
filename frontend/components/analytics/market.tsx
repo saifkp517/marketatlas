@@ -8,7 +8,7 @@ export function MarketPanel() {
   const ax = useAx();
   const chart = useChart<Unavailable>(ax.orgId, ax.projectId, "market", ax.range, {});
   return (
-    <Panel id="market" title="Market correlation · news activity vs market moves" basis={["estimate"]} chart={chart} height={120}>
+    <Panel id="market" title="Market correlation · news activity vs market moves" basis={[]} chart={chart} height={120}>
       {() => null}
     </Panel>
   );

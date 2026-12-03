@@ -123,11 +123,18 @@ export function TopicsPanel() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-            <table className="mt-3 w-full text-left text-[12.5px]">
+            <table className="mt-3 w-full table-fixed text-left text-[12.5px]">
               <caption className="sr-only">Largest topics in the range with their lifecycle tag</caption>
+              <colgroup>
+                <col className="w-5" />
+                <col />
+                <col className="w-[90px]" />
+                <col className="w-[110px]" />
+                <col className="w-[140px]" />
+              </colgroup>
               <thead>
                 <tr className={`${mono} border-b border-line`}>
-                  <th className="w-5 py-2 font-normal" />
+                  <th className="py-2 font-normal" />
                   <th className="py-2 pr-3 font-normal">Topic</th>
                   <th className="px-3 py-2 text-right font-normal">Headlines</th>
                   <th className="px-3 py-2 text-right font-normal" title="Latest quarter of the range vs the quarter before">
@@ -151,14 +158,14 @@ export function TopicsPanel() {
                     <td className="py-2">
                       <i className="block h-2.5 w-2.5 rounded-[2px]" style={{ background: CAT[k] }} />
                     </td>
-                    <td className="max-w-0 py-2 pr-3">
+                    <td className="py-2 pr-3">
                       <span className="block truncate text-fg-2" title={x.name}>
                         {x.name}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-fg">{num(x.total)}</td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-fg-3">
-                      {x.ratio === null ? "–" : `×${x.ratio.toFixed(1)}`}
+                      {x.tag === "ended" ? "gone" : x.ratio === null ? "–" : `×${x.ratio.toFixed(1)}`}
                     </td>
                     <td className="py-2 pl-3">
                       <TagChip tag={x.tag} />

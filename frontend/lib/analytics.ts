@@ -286,7 +286,9 @@ export function bucketLabel(iso: string, bucketHours: number) {
   return bucketHours >= 24 ? day : `${day} ${iso.slice(11, 16)}`;
 }
 export const axisDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-export const axisTime = (iso: string, spanHours: number) => (spanHours <= 36 ? iso.slice(11, 16) : axisDay(iso));
+/** Axis label: the clock time on short spans; the date at midnight (date and time otherwise) on long ones. */
+export const axisTime = (iso: string, spanHours: number) =>
+  spanHours <= 36 ? iso.slice(11, 16) : iso.slice(11, 16) === "00:00" ? axisDay(iso) : `${axisDay(iso)} ${iso.slice(11, 16)}`;
 
 export function minutesLabel(m: number) {
   if (m < 60) return `${m} min`;

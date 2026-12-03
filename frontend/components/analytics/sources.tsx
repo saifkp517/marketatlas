@@ -81,7 +81,7 @@ export function SourcesPanel() {
           <>
             <div role="img" aria-label={`Publishers ranked by ${view}`} style={{ height: Math.max(180, rows.length * 27 + 28) }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barCategoryGap="24%">
+                <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 40, bottom: 0, left: 0 }} barCategoryGap="24%">
                   <CartesianGrid stroke={GRID} horizontal={false} />
                   <XAxis type="number" tick={TICK} axisLine={false} tickLine={false} tickFormatter={view === "delay" ? (v: number) => minutesLabel(v) : view === "syndicated" ? (v: number) => `${v}%` : undefined} allowDecimals={false} />
                   <YAxis type="category" dataKey="source" width={132} tick={{ ...TICK, fontFamily: "var(--font-sans)", fontSize: 11.5 }} axisLine={{ stroke: "var(--line-strong)" }} tickLine={false} interval={0} tickFormatter={(x: string) => (x.length > 22 ? `${x.slice(0, 21)}…` : x)} />
