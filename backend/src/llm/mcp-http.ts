@@ -74,34 +74,43 @@ export class LoopbackMcp {
     try {
       msg = JSON.parse(body);
     } catch {
-      return void reply(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
+      return void reply(res, 400, rpcError(null, -32700, 'parse error'));
     }
-    if (Array.isArray(msg)) {
-      return void reply(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'batches not supported' } });
-    }
-    if (msg?.id === undefined || msg?.id === null) return void res.writeHead(202).end(); // notification
-
-    const ok = (result: unknown) => reply(res, 200, { jsonrpc: '2.0', id: msg.id, result });
-    switch (msg.method) {
-      case 'initialize':
-        return ok({
-          protocolVersion: msg.params?.protocolVersion ?? '2025-03-26',
-          capabilities: { tools: {} },
-          serverInfo: { name: 'marketatlas', version: '1' },
-        });
-      case 'ping':
-        return ok({});
-      case 'tools/list':
-        return ok({ tools: h.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
-      case 'tools/call': {
-        const r = await h.call(String(msg.params?.name ?? ''), msg.params?.arguments ?? {});
-        return ok({ content: [{ type: 'text', text: r.text }], isError: r.isError });
-      }
-      default:
-        return reply(res, 200, { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `method not found: ${msg.method}` } });
-    }
+    const r = await mcpRpc(h, msg);
+    if (r.body === undefined) return void res.writeHead(r.status).end();
+    reply(res, r.status, r.body);
   }
 }
+
+/**
+ * One JSON-RPC message of the MCP protocol against a handler: the status and body to send back
+ * (no body for a notification). Shared by the loopback server and the project MCP endpoint.
+ */
+export async function mcpRpc(h: McpHandler, msg: any): Promise<{ status: number; body?: unknown }> {
+  if (Array.isArray(msg)) return { status: 400, body: rpcError(null, -32600, 'batches not supported') };
+  if (msg?.id === undefined || msg?.id === null) return { status: 202 }; // notification
+  const ok = (result: unknown) => ({ status: 200, body: { jsonrpc: '2.0', id: msg.id, result } });
+  switch (msg.method) {
+    case 'initialize':
+      return ok({
+        protocolVersion: msg.params?.protocolVersion ?? '2025-03-26',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'marketatlas', version: '1' },
+      });
+    case 'ping':
+      return ok({});
+    case 'tools/list':
+      return ok({ tools: h.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+    case 'tools/call': {
+      const r = await h.call(String(msg.params?.name ?? ''), msg.params?.arguments ?? {});
+      return ok({ content: [{ type: 'text', text: r.text }], isError: r.isError });
+    }
+    default:
+      return { status: 200, body: rpcError(msg.id, -32601, `method not found: ${msg.method}`) };
+  }
+}
+
+const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
 function reply(res: http.ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json' });
