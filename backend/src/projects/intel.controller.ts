@@ -40,7 +40,10 @@ import { storyHistory } from '../pipeline/stories/story-history';
 import { incidentsCsv } from '../pipeline/incidents/csv';
 import { storyPlaces } from '../pipeline/stories/places';
 import { backfillProgress } from '../pipeline/overview/backfill';
-import { projectOverview } from '../pipeline/overview/overview';
+import {
+  projectOverview,
+  projectSummary,
+} from '../pipeline/overview/overview';
 
 export class DomainBody {
   /** Short name, e.g. geopolitics, tech. */
@@ -182,6 +185,18 @@ export class IntelController {
     await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
     return projectOverview(pool, projectId);
+  }
+
+  /** Dates, stories and outlets of the project: the header's one-line subtitle. */
+  @Get('overview/summary')
+  async overviewSummary(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return projectSummary(pool, projectId);
   }
 
   /** Backfill progress per day, read from ingest_log: cells, files done, time left at the current pace. */

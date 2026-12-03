@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { createTestDb, sqlDescribe } from '../test-db';
 import { backfillProgress } from './backfill';
-import { projectOverview } from './overview';
+import { projectOverview, projectSummary } from './overview';
 
 const vec = `[${Array.from({ length: 384 }, (_, i) => (i === 0 ? 1 : 0)).join(',')}]`;
 const at = (s: string) => new Date(`2026-11-${s}:00Z`);
@@ -84,7 +84,13 @@ sqlDescribe('project overview (Postgres)', () => {
     // now = end of the newest file, not the real clock
     expect(o.asOf).toBe('2026-11-17T11:15:00.000Z');
     expect([o.firstDay, o.lastDay]).toEqual(['2026-11-13', '2026-11-17']);
-    expect(o.totals).toEqual({ headlines: 16, stories: 2, outlets: 3 });
+    expect(await projectSummary(t.pool, p)).toEqual({
+      firstDay: '2026-11-13',
+      lastDay: '2026-11-16',
+      headlines: 16,
+      stories: 2,
+      outlets: 3,
+    });
     expect(
       o.waves.map((w) => [
         w.day,

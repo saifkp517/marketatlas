@@ -81,7 +81,6 @@ export interface Overview {
   asOf: string | null;
   firstDay: string | null;
   lastDay: string | null;
-  totals: { headlines: number; stories: number; outlets: number };
   metrics: {
     /** Stories with a headline in the last 72 hours. */
     alive: number;
@@ -113,7 +112,6 @@ const EMPTY: Overview = {
   asOf: null,
   firstDay: null,
   lastDay: null,
-  totals: { headlines: 0, stories: 0, outlets: 0 },
   metrics: {
     alive: 0,
     newToday: 0,
@@ -166,6 +164,47 @@ async function loadRows(pool: Q, projectId: string): Promise<Row[]> {
     incident: r.incident,
     labeled: r.incident !== null,
   }));
+}
+
+export interface ProjectSummary {
+  firstDay: string | null;
+  lastDay: string | null;
+  headlines: number;
+  /** Stories (after merges) that have a headline. */
+  stories: number;
+  /** Distinct outlets (stories/sampler.ts outletKey). */
+  outlets: number;
+}
+
+/** What the page header says of a project: its dates, stories and outlets. Cheap: no ranking. */
+export async function projectSummary(
+  pool: Q,
+  projectId: string,
+): Promise<ProjectSummary> {
+  const { rows } = await pool.query<{
+    first: Date | null;
+    last: Date | null;
+    headlines: string;
+    stories: string;
+  }>(
+    `WITH RECURSIVE ${STORY_ROOTS}
+     SELECT min(a.ts) AS first, max(a.ts) AS last, count(*) AS headlines, count(DISTINCT r.root) AS stories
+       FROM article a LEFT JOIN story_root r ON r.id = a.story_id
+      WHERE a.project_id = $1 AND a.ts IS NOT NULL`,
+    [projectId],
+  );
+  const sources = await pool.query<{ source: string }>(
+    `SELECT DISTINCT source FROM article WHERE project_id = $1 AND ts IS NOT NULL`,
+    [projectId],
+  );
+  const r = rows[0];
+  return {
+    firstDay: r.first ? dayOf(r.first.getTime()) : null,
+    lastDay: r.last ? dayOf(r.last.getTime()) : null,
+    headlines: Number(r.headlines),
+    stories: Number(r.stories),
+    outlets: new Set(sources.rows.map((x) => outletKey(x.source))).size,
+  };
 }
 
 /** Story id as saved on a day -> the story it is now. */
@@ -402,11 +441,6 @@ export async function projectOverview(
     asOf: new Date(asOfMs).toISOString(),
     firstDay: days[0],
     lastDay: days[days.length - 1],
-    totals: {
-      headlines: rows.length,
-      stories: byStory.size,
-      outlets: new Set(rows.map((r) => r.outlet)).size,
-    },
     metrics: {
       alive: alive.length,
       newToday: spans.filter((s) => s.first > newSince).length,
