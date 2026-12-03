@@ -17,9 +17,10 @@ import { writeAlertDay } from '../bursts/history';
 @Injectable()
 export class IncidentsService {
   private readonly log = new Logger(IncidentsService.name);
-  // CLASSIFIER=claude-cli in development (no OpenRouter key needed); Jev otherwise
+  // CLASSIFIER=claude-cli or no OPENROUTER_API_KEY: the claude CLI; Jev otherwise
   classifier: HeadlineClassifier =
-    process.env.CLASSIFIER === 'claude-cli'
+    // No OpenRouter key: fall back to the claude CLI so every project gets classified.
+    process.env.CLASSIFIER === 'claude-cli' || !process.env.OPENROUTER_API_KEY
       ? new ClaudeCliClassifier()
       : new JevClassifier();
 

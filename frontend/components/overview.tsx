@@ -217,7 +217,7 @@ export function MetricRow({ metrics: m }: { metrics: Overview["metrics"] }) {
   return (
     <div className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4">
       <Tile label="Stories alive" value={m.alive} hint="headline in the last 72 hours" />
-      <Tile label="New today" value={m.newToday} hint="first headline in the last 24 hours" />
+      <Tile label="New stories · 24h" value={m.newToday} hint="stories whose first headline is in the last 24 hours (not headlines per day)" />
       <Tile
         label="Median lifespan"
         value={span ?? "–"}
