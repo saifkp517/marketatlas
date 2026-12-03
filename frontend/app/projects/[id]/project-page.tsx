@@ -1,6 +1,5 @@
 "use client";
 
-import { Empty } from "@/components/intel";
 import {
   AliveNow,
   BackfillStrip,
@@ -38,7 +37,7 @@ function Overview({ orgId, project, base, refreshSummary }: ProjectContext) {
           {error}
         </p>
       ) : !data || data.status === "empty" ? (
-        <Empty>Backfill hasn’t reached this project.</Empty>
+        <p className="py-10 text-center text-[13px] text-fg-3">Backfill hasn’t reached this project.</p>
       ) : (
         <>
           <MetricRow metrics={data.metrics} />
