@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Bar,
@@ -78,8 +79,8 @@ function timeLeft(seconds: number | null) {
   if (seconds === null) return "estimating time left…";
   if (seconds < 60) return "under a minute left";
   const m = Math.round(seconds / 60);
-  if (m < 60) return `about ${m} min left`;
-  return `about ${Math.floor(m / 60)} h ${m % 60} min left`;
+  if (m < 60) return `~${m} min left`;
+  return `~${Math.floor(m / 60)} h ${m % 60} min left`;
 }
 
 /** "Backfilling day snapshots · 12 of 17" with one cell per day while it runs, else "Last synced …". */
@@ -95,38 +96,36 @@ export function BackfillStrip({ progress: p }: { progress: BackfillProgress | nu
   }
   const last = p.days[p.days.length - 1];
   return (
-    <section aria-label="Backfill progress">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="flex items-baseline gap-2">
-          <span className={mono}>Backfilling day snapshots</span>
-          <span className="font-mono text-[12px] text-fg-3 tabular-nums">
-            · {p.daysDone} of {p.days.length}
-          </span>
+    <section aria-label="Backfill progress" className="rounded-xl border border-line bg-surface px-6 py-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="flex items-center gap-2.5 text-[15px] font-medium text-fg">
+          <RefreshCw aria-hidden className="size-4 animate-spin [animation-duration:2.5s] motion-reduce:animate-none" />
+          Backfilling day snapshots · {p.daysDone} of {p.days.length}
         </p>
-        <p className="text-[12px] text-fg-4">{timeLeft(p.etaSeconds)}</p>
+        <p className="text-[13px] text-fg-3">{timeLeft(p.etaSeconds)}</p>
       </div>
-      <ol className="mt-2.5 flex gap-1">
+      <ol className="mt-4 flex gap-1.5">
         {p.days.map((d) => (
           <li
             key={d.day}
             title={`${dayLabel(d.day)} · ${d.done} of ${d.files} files${d.partial ? " · partial day" : ""}`}
-            className={`relative h-5 min-w-0 flex-1 overflow-hidden border ${d.partial ? "border-dashed" : ""} ${
-              d.state === "done" ? `border-fg-3 ${d.partial ? "bg-fg-3/40" : "bg-fg-3"}` : d.state === "active" ? "border-fg" : "border-line"
+            className={`h-5 min-w-0 flex-1 rounded-[4px] ${
+              d.state === "done"
+                ? d.partial
+                  ? "bg-amber-500/60"
+                  : "bg-amber-500"
+                : d.state === "active"
+                  ? "animate-pulse bg-amber-200 motion-reduce:animate-none"
+                  : "bg-white/10"
             }`}
           >
-            {d.state === "active" && (
-              <span
-                className="absolute inset-y-0 left-0 animate-pulse bg-fg-2 motion-reduce:animate-none"
-                style={{ width: `${(d.done / d.files) * 100}%` }}
-              />
-            )}
             <span className="sr-only">
               {dayLabel(d.day)}: {d.state === "done" ? "done" : d.state === "active" ? "in progress" : "pending"}
             </span>
           </li>
         ))}
       </ol>
-      <div className="mt-1.5 flex justify-between font-mono text-[10.5px] text-fg-4">
+      <div className="mt-3 flex justify-between text-[13px] text-fg-3">
         <span>{dayLabel(p.days[0].day, false)}</span>
         <span>
           {dayLabel(last.day, false)}
