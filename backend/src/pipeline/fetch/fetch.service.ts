@@ -19,8 +19,9 @@
  * Right after that the burst detectors run (../bursts/detect.ts): the first pass replays the
  * backfill to warm baselines and scores without alerting; later passes check each new slice.
  *
- * Users control each project (backfill days, pause). FETCH_ENABLED=1 in .env is only
- * a server-wide switch so dev and tests don't hit GDELT.
+ * Users control each project (backfill days, pause). Backfill always runs: a launched project
+ * gets its `backfillDays` before launch. FETCH_ENABLED=1 in .env only switches on incoming
+ * news (files newer than the launch); without it each project's window ends at its launch.
  */
 import {
   Injectable,
@@ -53,6 +54,7 @@ import {
   LAST_UPDATE_URL,
   gkgUrl,
   parseLastUpdate,
+  dateToStamp,
   recentStamps,
   stampToDate,
 } from './gdelt';
@@ -70,6 +72,7 @@ interface ActiveProject {
   id: string;
   organizationId: string;
   backfillDays: number;
+  launchedAt: Date;
   version: number;
   rules: Rules;
 }
@@ -89,15 +92,20 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     private readonly incidents: IncidentsService,
   ) {}
 
+  /** Incoming (live) news on; backfill runs either way. */
   get enabled() {
     return process.env.FETCH_ENABLED === '1';
   }
 
   onModuleInit() {
-    if (!this.enabled) return;
-    this.log.log('GDELT fetch on: every 15 min, per-project backfill');
+    if (process.env.NODE_ENV === 'test') return;
+    this.log.log(
+      this.enabled
+        ? 'GDELT fetch on: backfill plus incoming news every 15 min'
+        : 'GDELT backfill only (FETCH_ENABLED unset: no incoming news)',
+    );
     this.kick();
-    this.timer = setInterval(() => this.kick(), TICK_MS);
+    if (this.enabled) this.timer = setInterval(() => this.kick(), TICK_MS);
   }
 
   onModuleDestroy() {
@@ -106,7 +114,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
 
   /** Start the loop now (new project, config change, timer). Safe to call anytime. */
   kick(): void {
-    if (!this.enabled) return;
+    if (process.env.NODE_ENV === 'test') return;
     if (this.running) {
       this.again = true;
       return;
@@ -170,6 +178,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         id: schema.project.id,
         organizationId: schema.project.organizationId,
         backfillDays: schema.project.backfillDays,
+        launchedAt: schema.project.launchedAt,
         version: schema.projectConfig.version,
         zones: schema.projectConfig.zones,
         markets: schema.projectConfig.markets,
@@ -207,14 +216,19 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
       }
-      out.push({ ...r, rules });
+      out.push({ ...r, launchedAt: r.launchedAt!, rules });
     }
     return out;
   }
 
   /** Newest file in the window this project hasn't finished yet. */
   private async nextFile(p: ActiveProject, latest: string) {
-    const wanted = recentStamps(latest, p.backfillDays * 24);
+    // Without incoming news the window ends at the launch: backfill only.
+    const atLaunch = dateToStamp(
+      new Date(Math.floor(p.launchedAt.getTime() / 900_000) * 900_000),
+    );
+    const end = this.enabled || atLaunch > latest ? latest : atLaunch;
+    const wanted = recentStamps(end, p.backfillDays * 24);
     const done = await this.doneStamps(p.id, wanted);
     return wanted.find((s) => !done.has(s)) ?? null;
   }
