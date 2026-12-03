@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { MoreHorizontal } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Loading } from "@/components/intel";
+import { MenuItem, Popover } from "@/components/popover";
 import { api, authClient } from "@/lib/auth-client";
+import { spanLabel, useIntel, type ProjectSummary } from "@/lib/intel";
 import { deleteProject, projectsPath, type Project } from "@/lib/projects";
-import { outlined } from "@/lib/ui";
 
 const TABS = [
   { href: "", label: "Overview" },
@@ -15,9 +17,9 @@ const TABS = [
   { href: "/alerts", label: "Alerts" },
 ] as const;
 
-export type ProjectContext = { orgId: string; project: Project; base: string };
+export type ProjectContext = { orgId: string; project: Project; base: string; refreshSummary: () => void };
 
-// Every page inside a project: the same header (name, description, actions) and tabs,
+// Every page inside a project: the same header (name, one-line summary, actions menu) and tabs,
 // so moving between Overview, Stories and Alerts only changes what is under the tabs.
 export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => ReactNode }) {
   const { id } = useParams<{ id: string }>();
@@ -33,6 +35,10 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
   const [project, setProject] = useState<{ orgId: string; p: Project } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const { data: summary, reload: refreshSummary } = useIntel<ProjectSummary>(
+    project ? orgId : undefined,
+    project ? `/projects/${id}/overview/summary` : null,
+  );
 
   useEffect(() => {
     if (!orgId) return;
@@ -67,6 +73,14 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
   if (!project || project.orgId !== orgId) return <Loading what="Loading project" />;
 
   const base = `/projects/${id}`;
+  // "13 – 29 Nov 2026 · 533 stories · 753 outlets"; the description until the project has news.
+  const subtitle = summary?.firstDay
+    ? [
+        spanLabel(summary.firstDay, summary.lastDay),
+        `${summary.stories} ${summary.stories === 1 ? "story" : "stories"}`,
+        `${summary.outlets} ${summary.outlets === 1 ? "outlet" : "outlets"}`,
+      ].join(" · ")
+    : project.p.description;
   const active = (href: string) => (href ? pathname.startsWith(base + href) : pathname === base);
 
   return (
@@ -75,21 +89,47 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
         <div className="flex flex-wrap items-end justify-between gap-4 pb-5">
           <div className="min-w-0">
             <h1 className="text-[28px] leading-[1.15] tracking-[-0.025em] text-fg">{project.p.name}</h1>
-            {project.p.description && <p className="mt-2 text-[14px] text-fg-3">{project.p.description}</p>}
+            {subtitle && <p className="mt-2 text-[14px] text-fg-3">{subtitle}</p>}
           </div>
-          <div className="flex gap-2">
-            <Link href={`${base}/setup`} className={outlined}>
-              Edit setup
-            </Link>
-            <button
-              type="button"
-              className={`${outlined} text-fg-3 hover:!border-danger/60 hover:!text-danger`}
-              onClick={remove}
-              disabled={deleting}
-            >
-              {deleting ? "Deleting…" : "Delete"}
-            </button>
-          </div>
+          <Popover
+            align="right"
+            label="Project actions"
+            trigger={({ toggle, open }) => (
+              <button
+                type="button"
+                onClick={toggle}
+                aria-expanded={open}
+                aria-haspopup="menu"
+                aria-label="Project actions"
+                className="grid h-8 w-8 place-items-center text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                <MoreHorizontal size={16} strokeWidth={1.5} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    router.push(`${base}/setup`);
+                  }}
+                >
+                  Edit setup
+                </MenuItem>
+                <MenuItem
+                  tone="danger"
+                  disabled={deleting}
+                  onClick={() => {
+                    close();
+                    void remove();
+                  }}
+                >
+                  {deleting ? "Deleting…" : "Delete"}
+                </MenuItem>
+              </>
+            )}
+          </Popover>
         </div>
         <nav aria-label="Project" className="-mb-px flex gap-6">
           {TABS.map((t) => (
@@ -116,7 +156,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
           {error}
         </p>
       )}
-      {children({ orgId: project.orgId, project: project.p, base })}
+      {children({ orgId: project.orgId, project: project.p, base, refreshSummary })}
     </>
   );
 }

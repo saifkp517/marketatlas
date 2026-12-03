@@ -141,6 +141,80 @@ export type Brief = {
   sources: Source[];
 };
 
+// ---------- Overview (GET overview, overview/summary, overview/backfill) ----------
+
+export type AgePill = { kind: "new" } | { kind: "surging" } | { kind: "day"; day: number; fading: boolean };
+
+export type AliveStory = {
+  id: string;
+  title: string | null;
+  headlines: number;
+  outlets: number;
+  /** Headlines in each of the last three 24-hour blocks, oldest first. */
+  spark: [number, number, number];
+  age: AgePill;
+};
+
+export type LifecycleBehaviour = {
+  id: "spike" | "burst" | "tail";
+  label: string;
+  stories: number;
+  /** Mean share of the story's peak day, for days 0..5 since the first headline. */
+  curve: number[];
+};
+
+export type WaveDay = {
+  day: string;
+  incident: number;
+  commentary: number;
+  unlabeled: number;
+  alerts: number;
+  /** Share (0..1) of the day's top 10 that was not in the day before's; null if unknown. */
+  newInTop: number | null;
+  partial: boolean;
+};
+
+export type Overview = {
+  status: "empty" | "ready";
+  asOf: string | null;
+  firstDay: string | null;
+  lastDay: string | null;
+  metrics: {
+    alive: number;
+    newToday: number;
+    medianLifespanDays: number | null;
+    lifespanStories: number;
+    alerts: number;
+    alertsAlive: number;
+  };
+  alive: AliveStory[];
+  lifecycle: { behaviours: LifecycleBehaviour[]; shaped: number; stories: number };
+  waves: WaveDay[];
+  meanNewInTop: number | null;
+  ranking: "saved" | "rebuilt" | "mixed" | "none";
+};
+
+export type ProjectSummary = {
+  firstDay: string | null;
+  lastDay: string | null;
+  headlines: number;
+  stories: number;
+  outlets: number;
+};
+
+export type BackfillCell = { day: string; state: "done" | "active" | "pending"; files: number; done: number; partial: boolean };
+
+export type BackfillProgress = {
+  state: "draft" | "running" | "paused" | "done";
+  filesDone: number;
+  filesTotal: number;
+  days: BackfillCell[];
+  daysDone: number;
+  /** Seconds left at the pace of the last minutes; null when too few files finished lately. */
+  etaSeconds: number | null;
+  lastSyncedAt: string | null;
+};
+
 export const intelPath = (orgId: string, projectId: string) => `/api/workspaces/${orgId}/projects/${projectId}`;
 
 /** GET a project endpoint once (and on reload()). `data` is undefined while loading. */
@@ -172,6 +246,15 @@ export function dayLabel(value: string, year = true) {
     ...(year ? { year: "numeric" } : {}),
     timeZone: "UTC",
   });
+}
+
+/** ISO time -> "just now", "12m ago", "5h ago", "3d ago". */
+export function agoLabel(iso: string) {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  if (m < 1440) return `${Math.round(m / 60)}h ago`;
+  return `${Math.round(m / 1440)}d ago`;
 }
 
 /** ISO time -> "27 Nov, 14:30 UTC". */

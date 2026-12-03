@@ -1,8 +1,54 @@
 "use client";
 
-import { ProjectFrame } from "./project-frame";
+import { Empty } from "@/components/intel";
+import {
+  AliveNow,
+  BackfillStrip,
+  LifecycleChart,
+  MetricRow,
+  OverviewSkeleton,
+  WavesChart,
+  useBackfill,
+} from "@/components/overview";
+import { useIntel, type Overview as OverviewData } from "@/lib/intel";
+import { ProjectFrame, type ProjectContext } from "./project-frame";
 
-// Overview tab: intentionally empty for now.
 export function ProjectPage() {
-  return <ProjectFrame>{() => null}</ProjectFrame>;
+  return <ProjectFrame>{(ctx) => <Overview {...ctx} />}</ProjectFrame>;
+}
+
+// Overview tab: how stories live, the daily waves of news and what is alive now, all computed
+// from this project's own data. While a backfill runs the sections are skeletons and the strip
+// above them shows the real progress, day by day.
+function Overview({ orgId, project, base, refreshSummary }: ProjectContext) {
+  const { data, error, reload } = useIntel<OverviewData>(orgId, `/projects/${project.id}/overview`);
+  const backfill = useBackfill(orgId, project.id, () => {
+    reload();
+    refreshSummary();
+  });
+  const running = backfill?.state === "running";
+
+  return (
+    <div className="space-y-6">
+      <BackfillStrip progress={backfill} />
+      {running || (!data && !error) ? (
+        <OverviewSkeleton />
+      ) : error ? (
+        <p role="alert" className="text-[13px] text-danger">
+          {error}
+        </p>
+      ) : !data || data.status === "empty" ? (
+        <Empty>Backfill hasn’t reached this project.</Empty>
+      ) : (
+        <>
+          <MetricRow metrics={data.metrics} />
+          <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+            <LifecycleChart data={data.lifecycle} />
+            <WavesChart waves={data.waves} meanNewInTop={data.meanNewInTop} asOf={data.asOf} />
+          </div>
+          <AliveNow stories={data.alive} alive={data.metrics.alive} base={base} />
+        </>
+      )}
+    </div>
+  );
 }
