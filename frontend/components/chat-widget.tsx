@@ -72,7 +72,9 @@ export function ChatWidget({ orgId, projectId, projectName }: { orgId: string; p
     return () => clearInterval(t);
   }, [base, session, running, open]);
 
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [msgs, busy, open]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs, busy, open]);
   useEffect(() => {
     if (open) setUnread(0);
   }, [open]);
