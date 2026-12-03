@@ -87,10 +87,15 @@ function timeLeft(seconds: number | null) {
 export function BackfillStrip({ progress: p }: { progress: BackfillProgress | null }) {
   if (!p || p.state === "draft") return null;
   if (p.state !== "running") {
-    if (!p.lastSyncedAt) return null;
+    const paused = p.state === "paused";
     return (
-      <p className="text-[12px] text-fg-4">
-        {p.state === "paused" ? "Fetching paused · last" : "Last"} synced {agoLabel(p.lastSyncedAt)}
+      <p className="flex items-center gap-2 text-[12px] text-fg-3">
+        <span className="relative flex size-2" aria-hidden>
+          {!paused && <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75 motion-reduce:animate-none" />}
+          <span className={`relative inline-flex size-2 rounded-full ${paused ? "bg-fg-4" : "bg-success"}`} />
+        </span>
+        <span className={paused ? "" : "text-success"}>{paused ? "Collection paused" : "Collecting live"}</span>
+        {p.lastSyncedAt && <span className="text-fg-4">· last synced {agoLabel(p.lastSyncedAt)}</span>}
       </p>
     );
   }
