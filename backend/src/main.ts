@@ -1,4 +1,7 @@
 import './env';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'net';
+// WSL has no IPv6 route: Node's 250ms dual-stack race times out IPv4 too (GDELT, OAuth). Give IPv4 time.
+setDefaultAutoSelectFamilyAttemptTimeout(3000);
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { toNodeHandler } from 'better-auth/node';
