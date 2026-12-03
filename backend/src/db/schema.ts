@@ -1177,3 +1177,122 @@ export const agentAnswer = pgTable(
   },
   (t) => [index('agent_answer_project_idx').on(t.projectId, t.createdAt)],
 );
+
+// ---------- Conversational agent ----------
+
+// A conversation with the agent about one project. `registry` is the session's citation
+// registry (agent/citations.ts, serialised): [n] in any message of the session keeps meaning
+// the same headline, across turns and research jobs.
+export const chatSession = pgTable(
+  'chat_session',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    title: text('title'),
+    registry: jsonb('registry').$type<Record<string, unknown>>().notNull().default({}),
+    createdBy: byUser('created_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+  },
+  (t) => [index('chat_session_project_idx').on(t.projectId, t.createdBy, t.updatedAt)],
+);
+
+// The messages of a session, in order (seq). Assistant messages carry what the turn did: its
+// tool calls, the citation check (null when the reply was conversation and nothing was checked),
+// the headlines it cites, the model and its cost.
+export const chatMessage = pgTable(
+  'chat_message',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => chatSession.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    role: text('role').notNull(), // user | assistant
+    text: text('text').notNull(),
+    rendered: text('rendered'),
+    sources: jsonb('sources').$type<Source[]>(),
+    trace: jsonb('trace').$type<Record<string, unknown>[]>(),
+    check: jsonb('check').$type<Record<string, unknown>>(),
+    model: text('model'),
+    usage: jsonb('usage').$type<Record<string, number>>(),
+    costUsd: doublePrecision('cost_usd'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('chat_message_session_seq_idx').on(t.sessionId, t.seq),
+    check('chat_message_role_check', sql`${t.role} IN ('user', 'assistant')`),
+  ],
+);
+
+// Heavy research the front agent hands to a stronger model in the background, so the
+// conversation never waits on it. queued -> running -> done | failed | cancelled. The report is
+// citation-checked like any evidence answer; delivered_at is set once the front agent has told
+// the user it is in.
+export const researchJob = pgTable(
+  'research_job',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => chatSession.id, { onDelete: 'cascade' }),
+    // research: a report on `question`. project: a draft project config from `spec`
+    // (name, region, topics, backfill days); `result` holds the draft's project id.
+    kind: text('kind').notNull().default('research'),
+    question: text('question').notNull(),
+    spec: jsonb('spec').$type<Record<string, unknown>>(),
+    result: jsonb('result').$type<Record<string, unknown>>(),
+    status: text('status').notNull().default('queued'),
+    model: text('model').notNull(),
+    text: text('text'),
+    rendered: text('rendered'),
+    sources: jsonb('sources').$type<Source[]>(),
+    trace: jsonb('trace').$type<Record<string, unknown>[]>(),
+    check: jsonb('check').$type<Record<string, unknown>>(),
+    usage: jsonb('usage').$type<Record<string, number>>(),
+    costUsd: doublePrecision('cost_usd'),
+    error: text('error'),
+    createdAt: createdAt(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('research_job_session_idx').on(t.sessionId, t.createdAt),
+    check('research_job_kind_check', sql`${t.kind} IN ('research', 'project')`),
+    check(
+      'research_job_status_check',
+      sql`${t.status} IN ('queued', 'running', 'done', 'failed', 'cancelled')`,
+    ),
+  ],
+);
+
+// Personal access tokens for external MCP clients (Claude Desktop, Claude Code, Cursor...): one
+// user's read-only door into one project's data tools (agent/mcp-access.ts). Only the SHA-256 of
+// the token is stored; the plaintext is shown once, when it is created. token_prefix is the first
+// characters, so the owner can tell their tokens apart.
+export const mcpToken = pgTable(
+  'mcp_token',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    tokenPrefix: text('token_prefix').notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('mcp_token_hash_idx').on(t.tokenHash),
+    index('mcp_token_project_user_idx').on(t.projectId, t.userId, t.createdAt),
+  ],
+);

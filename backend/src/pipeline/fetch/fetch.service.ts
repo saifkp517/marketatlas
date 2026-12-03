@@ -47,6 +47,7 @@ import { IncidentsService } from '../storylines/incidents.service';
 import { StoriesService } from '../stories/stories.service';
 import { dropLine } from '../filters/filters';
 import { Extractor } from './extract';
+import { MAX_BACKFILL_DAYS } from './limits';
 import { linkSlice } from './events';
 import {
   LAST_UPDATE_URL,
@@ -62,7 +63,7 @@ const LATEST_REFRESH_MS = 60 * 1000;
 const MAX_ATTEMPTS = 3;
 const CHUNK = 500;
 
-export const MAX_BACKFILL_DAYS = 30;
+export { MAX_BACKFILL_DAYS } from './limits';
 export const filesFor = (days: number) => days * 96;
 
 interface ActiveProject {

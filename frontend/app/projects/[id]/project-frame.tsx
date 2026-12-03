@@ -13,12 +13,13 @@ const TABS = [
   { href: "/top-stories", label: "Top stories" },
   { href: "/stories", label: "Stories" },
   { href: "/alerts", label: "Alerts" },
+  { href: "/settings", label: "Settings" },
 ] as const;
 
 export type ProjectContext = { orgId: string; project: Project; base: string };
 
 // Every page inside a project: the same header (name, description, actions) and tabs,
-// so moving between Overview, Top stories, Stories and Alerts only changes what is under the tabs.
+// so moving between Overview, Top stories, Stories, Alerts and Settings only changes what is under the tabs.
 export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => ReactNode }) {
   const { id } = useParams<{ id: string }>();
   return <AppShell>{() => <Inner id={id}>{children}</Inner>}</AppShell>;

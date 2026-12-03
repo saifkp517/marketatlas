@@ -1,0 +1,269 @@
+/**
+ * What the conversational agent can do, as native tools. Each capability has a JSON schema the
+ * model sees, a flag saying whether its results are evidence (headlines the answer must cite),
+ * and a handler that runs in this process.
+ *
+ * The 8 read tools of research/tools.ts are exposed as they are, through the turn's citation
+ * Registry: names in the arguments (story-A, line-B) are resolved to ids, and the result is
+ * presented with numbered headlines, letter names and no URLs, exactly as the researcher shows
+ * them. The step budget lives here too: the CLI has no turn limit, so a call past the budget is
+ * refused with "answer now".
+ */
+import { Registry } from './citations';
+import { runTool, ToolCtx } from '../research/tools';
+
+export interface CallTrace {
+  tool: string;
+  args: unknown;
+  ms: number;
+  error?: string;
+  /** Characters of the result before any cut. */
+  chars?: number;
+  truncated?: boolean;
+}
+
+/** One agent turn's state, shared by every tool call of the turn. */
+export interface TurnCtx {
+  tools: ToolCtx;
+  reg: Registry;
+  /** Tool calls allowed in this turn. */
+  maxCalls: number;
+  /** A tool result longer than this is cut (the model is told). */
+  maxResultChars: number;
+  trace: CallTrace[];
+  /** Called after each tool call (progress for scripts and streams). */
+  onCall?: (c: CallTrace) => void;
+  /** Background research of the session (steward turns only). */
+  kitchen?: KitchenHandle;
+}
+
+/** What the steward's research tools reach: the session's jobs (agent/kitchen.ts). */
+export interface KitchenHandle {
+  start(question: string): Promise<string>;
+  status(): Promise<string>;
+  get(id: string): Promise<string>;
+  cancel(id: string): Promise<string>;
+  propose(spec: Record<string, unknown>): Promise<string>;
+  launch(projectId: string): Promise<string>;
+}
+
+export interface Capability {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  /** Results are headlines: an answer that uses them is held to the citation check. */
+  evidence: boolean;
+  run(t: TurnCtx, args: Record<string, unknown>): Promise<string>;
+}
+
+export const AGENT_TOOL_CONFIG = {
+  maxCalls: 16,
+  maxResultChars: 20_000,
+};
+
+const DAY = { type: 'string', description: 'UTC day, YYYY-MM-DD' };
+const NAME = (what: string) => ({ type: 'string', description: `${what} name from an earlier result, e.g. ${what === 'story' ? 'story-A' : 'line-A'}` });
+const INT = (d: string) => ({ type: 'integer', description: d });
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
+  type: 'object',
+  properties,
+  ...(required.length ? { required } : {}),
+  additionalProperties: false,
+});
+
+/** A read tool of research/tools.ts, presented through the Registry. */
+function readTool(name: string, description: string, inputSchema: Record<string, unknown>): Capability {
+  return {
+    name,
+    description,
+    inputSchema,
+    evidence: true,
+    async run(t, args) {
+      const result = await runTool(t.tools, name, t.reg.resolveArgs(args));
+      let text = JSON.stringify(t.reg.present(result) ?? null);
+      const chars = text.length;
+      if (chars > t.maxResultChars)
+        text =
+          text.slice(0, t.maxResultChars) +
+          ` …[result cut: ${chars} characters; narrow the call or page with limit/offset]`;
+      t.reg.markShown(text);
+      return text;
+    },
+  };
+}
+
+export const CAPABILITIES: Capability[] = [
+  readTool(
+    'searchHeadlines',
+    'Search original headlines. Each result has n (its citation number), title, outlet, ts, story, label, confidence, ' +
+      'counted (true = counted as an incident headline), copies and outletCount (near-identical copies by other outlets). ' +
+      '"matching" is how many headlines pass the filters. query is free text ranked by meaning and by words (sim, words); ' +
+      'without query, results are oldest first, so page with offset. A search for something absent returns weak hits or none: read sim.',
+    obj({
+      query: { type: 'string', description: 'free text' },
+      from: DAY,
+      to: DAY,
+      place: { type: 'string', description: 'substring of a place name' },
+      org: { type: 'string', description: 'substring of an organisation name' },
+      outlet: { type: 'string', description: "substring of the outlet's domain" },
+      label: { type: 'string', enum: ['incident', 'commentary'] },
+      limit: INT('default 20, max 50'),
+      offset: INT('for paging'),
+    }),
+  ),
+  readTool(
+    'getStory',
+    'One story (automatic cluster of headlines about the same event): its headlines oldest first (copy:true marks near copies), ' +
+      'outlets, places, orgs, first/last seen, its label, the storylines it is in, stories merged into it.',
+    obj({ id: NAME('story'), limit: INT('headlines per page'), offset: INT('for paging') }, ['id']),
+  ),
+  readTool(
+    'listStorylines',
+    'Storylines (situations made of incident stories) with their latest counts and trend.',
+    obj({}),
+  ),
+  readTool(
+    'getStorylineHistory',
+    'A storyline day by day: counts, trend (normal / new / escalating), incident stories that began each day (newest 5), ' +
+      'runs of days with the same trend, how many alert slices touched its stories (alerts:true lists them).',
+    obj({ id: NAME('storyline'), alerts: { type: 'boolean' } }, ['id']),
+  ),
+  readTool(
+    'getDay',
+    'One day: storyline rows, alerts and incident stories first seen that day. Alerts are "project" scope (a volume spike, ' +
+      'no story) or "story" scope (one story\'s burst; fired or suppressed with a reason). A fired alert counts 15-minute slices.',
+    obj({ date: DAY }, ['date']),
+  ),
+  readTool(
+    'dailyCounts',
+    'Per day: headlines, near copies, incident headlines, incident stories begun, alerts fired / suppressed.',
+    obj({ from: DAY, to: DAY }),
+  ),
+  readTool(
+    'listIncidents',
+    'EVERY incident story first seen in the range, oldest first, one line each (earliest headline, reason, headlines, outlets, ' +
+      'first/last seen). Complete, not ranked: use it for "what happened", "list all", timelines and counts, then open stories with ' +
+      'getStory. contains = substring any headline must have. "total" says whether to page with offset. Several stories can be ' +
+      'the same real event reported separately.',
+    obj({ from: DAY, to: DAY, contains: { type: 'string' }, limit: INT('page size'), offset: INT('for paging') }),
+  ),
+  readTool(
+    'listEntities',
+    'Places, organisations or outlets with how many stories and incident stories carry them. Names are raw GDELT strings (noisy). ' +
+      'To find what an actor is linked to, search headlines with org=/place= and read them.',
+    obj({ type: { type: 'string', enum: ['place', 'org', 'outlet'] }, contains: { type: 'string' }, limit: INT('max names') }, ['type']),
+  ),
+];
+
+const kitchen = (t: TurnCtx) => {
+  if (!t.kitchen) throw new Error('research is not available here');
+  return t.kitchen;
+};
+
+/** The steward's tools for background research (the chef). Not evidence: a relayed report
+ * cites [n] of the session registry, and a reply with [n] is checked anyway. */
+export const RESEARCH_CAPABILITIES: Capability[] = [
+  {
+    name: 'startResearch',
+    description:
+      'Hand a research question to the researcher, who works in the background (often 30 seconds to a few minutes) ' +
+      'while you keep talking with the user. Returns the job id. The question must stand on its own.',
+    inputSchema: obj({ question: { type: 'string', description: 'self-contained research question' } }, ['question']),
+    evidence: false,
+    run: (t, a) => kitchen(t).start(String(a.question ?? '')),
+  },
+  {
+    name: 'researchStatus',
+    description: 'The research jobs of this conversation: id, question, status (queued, running, done, failed, cancelled), how long.',
+    inputSchema: obj({}),
+    evidence: false,
+    run: (t) => kitchen(t).status(),
+  },
+  {
+    name: 'getResearch',
+    description: 'The report of a finished research job, with its [n] citations and Gaps line, to relay to the user as written.',
+    inputSchema: obj({ id: { type: 'string', description: 'job id' } }, ['id']),
+    evidence: false,
+    run: (t, a) => kitchen(t).get(String(a.id ?? '')),
+  },
+  {
+    name: 'cancelResearch',
+    description: 'Stop a queued or running research job.',
+    inputSchema: obj({ id: { type: 'string', description: 'job id' } }, ['id']),
+    evidence: false,
+    run: (t, a) => kitchen(t).cancel(String(a.id ?? '')),
+  },
+  {
+    name: 'proposeProject',
+    description:
+      'Start drafting a NEW monitoring project (a new GDELT news feed with its own zones and topics). The researcher writes the ' +
+      'config in the background and saves an unlaunched draft; nothing is fetched. Its summary arrives as a research update. ' +
+      'Ask the user first for anything missing: where (region), what to watch (topics) and how many days of history to fetch.',
+    inputSchema: obj(
+      {
+        name: { type: 'string', description: 'short project name' },
+        description: { type: 'string', description: 'one sentence, optional' },
+        region: { type: 'string', description: 'where: places, seas, countries, in the user\'s words' },
+        topics: { type: 'string', description: 'what to watch: events, actors, markets, in the user\'s words' },
+        backfillDays: { type: 'integer', description: 'days of history to fetch on launch, as the user said' },
+      },
+      ['name', 'region', 'topics', 'backfillDays'],
+    ),
+    evidence: false,
+    run: (t, a) => kitchen(t).propose(a),
+  },
+  {
+    name: 'launchProject',
+    description:
+      'Launch a drafted project: its config is saved and fetching starts. Only after the user saw the draft summary and said yes ' +
+      'to launching it in a later message. Refused otherwise.',
+    inputSchema: obj({ projectId: { type: 'string', description: 'the draft project id from its summary' } }, ['projectId']),
+    evidence: false,
+    run: (t, a) => kitchen(t).launch(String(a.projectId ?? '')),
+  },
+];
+
+/** Runs one capability for the model: budget, trace and errors as text the model can read. */
+export async function callCapability(
+  t: TurnCtx,
+  caps: Capability[],
+  name: string,
+  args: unknown,
+): Promise<{ text: string; isError: boolean }> {
+  const a = (args && typeof args === 'object' && !Array.isArray(args) ? args : {}) as Record<string, unknown>;
+  const t0 = Date.now();
+  const done = (c: CallTrace) => {
+    t.trace.push(c);
+    t.onCall?.(c);
+  };
+  const cap = caps.find((c) => c.name === name);
+  if (!cap) {
+    const error = `unknown tool "${name}"`;
+    done({ tool: name, args: a, ms: 0, error });
+    return { text: error, isError: true };
+  }
+  if (t.trace.length >= t.maxCalls) {
+    const error = `tool budget of ${t.maxCalls} calls used: answer now from what you have, and say what you could not check`;
+    done({ tool: name, args: a, ms: 0, error });
+    return { text: error, isError: true };
+  }
+  try {
+    const text = await cap.run(t, a);
+    done({ tool: name, args: a, ms: Date.now() - t0, chars: text.length, truncated: text.includes('…[result cut:') });
+    return { text, isError: false };
+  } catch (e) {
+    const error = (e as Error).message;
+    done({ tool: name, args: a, ms: Date.now() - t0, error });
+    return { text: error, isError: true };
+  }
+}
+
+/** True when the turn called a tool whose results are evidence. */
+export const usedEvidence = (t: TurnCtx, caps: Capability[]) =>
+  t.trace.some((c) => !c.error && caps.find((x) => x.name === c.tool)?.evidence);
+
+/** The turn's capabilities as an MCP handler (what the CLI sees and calls). */
+export const mcpHandler = (t: TurnCtx, caps: Capability[] = CAPABILITIES) => ({
+  tools: caps.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+  call: (name: string, args: unknown) => callCapability(t, caps, name, args),
+});

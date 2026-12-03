@@ -1,13 +1,16 @@
 import { Module } from '@nestjs/common';
+import { AgentChatService } from '../agent/agent-chat.service';
 import { PipelineModule } from '../pipeline/pipeline.module';
+import { ChatController } from './chat.controller';
 import { IntelController } from './intel.controller';
+import { McpController } from './mcp.controller';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 
 @Module({
   imports: [PipelineModule],
-  controllers: [ProjectsController, IntelController],
-  providers: [ProjectsService],
+  controllers: [ProjectsController, IntelController, ChatController, McpController],
+  providers: [ProjectsService, AgentChatService],
   exports: [ProjectsService],
 })
 export class ProjectsModule {}
