@@ -17,20 +17,19 @@ export function ProjectPage() {
 }
 
 // Overview tab: how stories live, the daily waves of news and what is alive now, all computed
-// from this project's own data. While a backfill runs the sections are skeletons and the strip
-// above them shows the real progress, day by day.
+// from this project's own data. During a backfill they show what is in so far, refreshed as
+// days land, under the strip with the real progress.
 function Overview({ orgId, project, base, refreshSummary }: ProjectContext) {
   const { data, error, reload } = useIntel<OverviewData>(orgId, `/projects/${project.id}/overview`);
   const backfill = useBackfill(orgId, project.id, () => {
     reload();
     refreshSummary();
   });
-  const running = backfill?.state === "running";
 
   return (
     <div className="space-y-6">
       <BackfillStrip progress={backfill} />
-      {running || (!data && !error) ? (
+      {!data && !error ? (
         <OverviewSkeleton />
       ) : error ? (
         <p role="alert" className="text-[13px] text-danger">

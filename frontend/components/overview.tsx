@@ -120,7 +120,7 @@ export function BackfillStrip({ progress: p }: { progress: BackfillProgress | nu
                   ? "bg-amber-500/60"
                   : "bg-amber-500"
                 : d.state === "active"
-                  ? "animate-pulse bg-amber-200 motion-reduce:animate-none"
+                  ? "animate-pulse bg-amber-500/40 motion-reduce:animate-none"
                   : "bg-white/10"
             }`}
           >
