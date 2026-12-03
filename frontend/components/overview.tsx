@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Bar,
@@ -53,8 +54,7 @@ export function useBackfill(orgId: string, projectId: string, onSettled: () => v
       if (live && p) setData({ key, progress: p });
     };
     void load();
-    if (!running) return () => void (live = false);
-    const t = setInterval(load, 4000);
+    const t = setInterval(load, running ? 4000 : 30_000);
     return () => {
       live = false;
       clearInterval(t);
@@ -194,7 +194,17 @@ function Tile({ label, value, unit, hint }: { label: string; value: ReactNode; u
     <div className="min-w-0 bg-bg px-4 py-4">
       <p className="text-[13px] text-fg-3">{label}</p>
       <p className="mt-2 font-mono text-[26px] leading-none text-fg tabular-nums">
-        {value}
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={String(value)}
+            initial={{ y: -14, opacity: 0, color: "var(--success)" }}
+            animate={{ y: 0, opacity: 1, color: "var(--fg)", transition: { color: { delay: 1.2, duration: 1.5 } } }}
+            exit={{ y: 14, opacity: 0 }}
+            className="inline-block"
+          >
+            {value}
+          </motion.span>
+        </AnimatePresence>
         {unit && <span className="ml-1.5 text-[13px] text-fg-4">{unit}</span>}
       </p>
       <p className="mt-2 text-[12px] leading-snug text-fg-4">{hint}</p>
@@ -254,29 +264,86 @@ function ThreeBars({ spark }: { spark: [number, number, number] }) {
   );
 }
 
-function AliveRow({ story: s, href }: { story: AliveStory; href: string }) {
+function AliveRow({ story: s, href, fed }: { story: AliveStory; href: string; fed?: { n: number; moved: number } }) {
   return (
-    <li>
+    <motion.li
+      layout
+      initial={{ opacity: 0, x: -12 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ type: "spring", stiffness: 380, damping: 34 }}
+      className="relative"
+    >
+      {fed && (
+        <motion.span
+          aria-hidden
+          initial={{ opacity: 0.35 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 4, ease: "easeOut" }}
+          className="pointer-events-none absolute inset-0 bg-success/20"
+        />
+      )}
       <Link
         href={href}
-        className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-5 py-3.5 pr-1 pl-1 transition-colors hover:bg-surface-2"
+        className="relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-5 py-3.5 pr-1 pl-1 transition-colors hover:bg-surface-2"
       >
         <span className="min-w-0">
           <span className="line-clamp-2 text-[15px] leading-snug text-fg">{s.title ?? "Headline not found"}</span>
           <span className="mt-1 block text-[12px] text-fg-4">
             {s.headlines} {s.headlines === 1 ? "headline" : "headlines"} · {s.outlets} {s.outlets === 1 ? "outlet" : "outlets"}
+            {fed && fed.moved > 0 && <span className="ml-2 text-success">▲ {fed.moved}</span>}
           </span>
+          <AnimatePresence>
+            {fed && (
+              <motion.span
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                className="mt-1.5 flex items-center gap-2 overflow-hidden text-[12px] text-success"
+              >
+                <span className="relative flex size-1.5 shrink-0">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+                </span>
+                <span className="shrink-0 font-medium">+{fed.n}</span>
+                <span className="truncate text-fg-3">fed by “{s.latest.title ?? "a headline"}”</span>
+              </motion.span>
+            )}
+          </AnimatePresence>
         </span>
         <ThreeBars spark={s.spark} />
         <span className="flex w-[116px] justify-end">
           <Pill age={s.age} />
         </span>
       </Link>
-    </li>
+    </motion.li>
   );
 }
 
+/** Stories that gained headlines since the previous load, how many, and how far they moved up. */
+function useFed(stories: AliveStory[]) {
+  const prev = useRef<Map<string, { n: number; i: number }> | null>(null);
+  const [fed, setFed] = useState<Map<string, { n: number; moved: number }>>(new Map());
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = new Map(stories.map((s, i) => [s.id, { n: s.headlines, i }]));
+    if (!before) return;
+    const next = new Map<string, { n: number; moved: number }>();
+    stories.forEach((s, i) => {
+      const b = before.get(s.id);
+      const gained = s.headlines - (b?.n ?? 0);
+      if (gained > 0) next.set(s.id, { n: gained, moved: b ? b.i - i : 0 });
+    });
+    if (!next.size) return;
+    setFed(next);
+    const t = setTimeout(() => setFed(new Map()), 12_000);
+    return () => clearTimeout(t);
+  }, [stories]);
+  return fed;
+}
+
 export function AliveNow({ stories, alive, base }: { stories: AliveStory[]; alive: number; base: string }) {
+  const fed = useFed(stories);
   return (
     <section>
       <SectionLabel
@@ -291,13 +358,15 @@ export function AliveNow({ stories, alive, base }: { stories: AliveStory[]; aliv
       {stories.length ? (
         <>
           <ul className="divide-y divide-line border-y border-line">
-            {stories.map((s) => (
-              <AliveRow key={s.id} story={s} href={`${base}/stories/${s.id}`} />
-            ))}
+            <AnimatePresence initial={false}>
+              {stories.map((s) => (
+                <AliveRow key={s.id} story={s} href={`${base}/stories/${s.id}`} fed={fed.get(s.id)} />
+              ))}
+            </AnimatePresence>
           </ul>
           {alive > stories.length && (
             <p className="mt-2 text-[12px] text-fg-4">
-              Showing {stories.length} of {alive} alive stories, in the latest day’s ranking order.
+              Showing {stories.length} of {alive} alive stories, ranked by headlines in the last 24 hours.
             </p>
           )}
         </>

@@ -9,6 +9,7 @@ import {
   WavesChart,
   useBackfill,
 } from "@/components/overview";
+import { useEffect } from "react";
 import { useIntel, type Overview as OverviewData } from "@/lib/intel";
 import { ProjectFrame, type ProjectContext } from "./project-frame";
 
@@ -25,6 +26,17 @@ function Overview({ orgId, project, base, refreshSummary }: ProjectContext) {
     reload();
     refreshSummary();
   });
+
+  // Collecting live: pick up each new 15-minute file without a reload.
+  const live = !!backfill && backfill.state !== "paused" && backfill.state !== "draft";
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => {
+      reload();
+      refreshSummary();
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [live, reload, refreshSummary]);
 
   return (
     <div className="space-y-6">

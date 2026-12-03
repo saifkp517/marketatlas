@@ -58,6 +58,8 @@ export interface AliveStory {
   /** Headlines in each of the last three 24-hour blocks, oldest first. */
   spark: [number, number, number];
   age: AgePill;
+  /** The newest headline that fed the story. */
+  latest: { title: string | null; ts: string };
 }
 
 export interface WaveDay {
@@ -135,6 +137,7 @@ interface Row {
   /** true incident, false commentary or low-confidence, null no label. */
   incident: boolean | null;
   labeled: boolean;
+  title: string | null;
 }
 
 /** Every headline with a time, with its root story and label. */
@@ -144,9 +147,10 @@ async function loadRows(pool: Q, projectId: string): Promise<Row[]> {
     ts: Date;
     source: string;
     incident: boolean | null;
+    title: string | null;
   }>(
     `WITH RECURSIVE ${STORY_ROOTS}
-     SELECT r.root AS story, a.ts, a.source,
+     SELECT r.root AS story, a.ts, a.source, a.title,
             CASE WHEN l.id IS NULL THEN NULL
                  ELSE (l.label = 'incident' AND (l.source = 'human' OR l.confidence >= ${INCIDENT_CONFIDENCE})) END AS incident
        FROM article a
@@ -163,6 +167,7 @@ async function loadRows(pool: Q, projectId: string): Promise<Row[]> {
     outlet: outletKey(r.source),
     incident: r.incident,
     labeled: r.incident !== null,
+    title: r.title,
   }));
 }
 
@@ -393,9 +398,14 @@ export async function projectOverview(
     w.newInTop === null ? [] : [w.newInTop],
   );
 
-  // Alive now: the last day's ranking order, filtered to stories with a headline in 72 hours.
+  // Alive now, ranked live: headlines in the last 24 hours, then the last 72, then the last
+  // day's saved ranking. Incoming news moves stories up as it lands.
+  const recent = (s: (typeof alive)[number], h: number) =>
+    s.list.filter((r) => r.ts > asOfMs - h * HOUR_MS).length;
   const order = [...alive].sort(
     (a, b) =>
+      recent(b, 24) - recent(a, 24) ||
+      recent(b, 72) - recent(a, 72) ||
       (ranking.last.get(a.id)?.rank ?? Infinity) -
         (ranking.last.get(b.id)?.rank ?? Infinity) ||
       b.list.length - a.list.length,
@@ -421,6 +431,10 @@ export async function projectOverview(
       headlines: s.list.length,
       outlets: new Set(s.list.map((r) => r.outlet)).size,
       spark: [block(2), block(1), block(0)],
+      latest: {
+        title: s.list[s.list.length - 1].title,
+        ts: new Date(s.last).toISOString(),
+      },
       age:
         s.first > newSince
           ? { kind: 'new' }

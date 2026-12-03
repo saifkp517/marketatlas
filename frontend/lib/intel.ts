@@ -153,6 +153,8 @@ export type AliveStory = {
   /** Headlines in each of the last three 24-hour blocks, oldest first. */
   spark: [number, number, number];
   age: AgePill;
+  /** The newest headline that fed the story. */
+  latest: { title: string | null; ts: string };
 };
 
 export type LifecycleBehaviour = {
