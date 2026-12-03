@@ -39,6 +39,8 @@ import { DAY_RE, rankedStories } from '../pipeline/stories/ranked';
 import { storyHistory } from '../pipeline/stories/story-history';
 import { incidentsCsv } from '../pipeline/incidents/csv';
 import { storyPlaces } from '../pipeline/stories/places';
+import { backfillProgress } from '../pipeline/overview/backfill';
+import { projectOverview } from '../pipeline/overview/overview';
 
 export class DomainBody {
   /** Short name, e.g. geopolitics, tech. */
@@ -165,6 +167,35 @@ export class IntelController {
     await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
     return storyPlaces(pool, projectId);
+  }
+
+  /**
+   * The Overview tab: metrics, the stories alive now, how stories live and the daily news
+   * waves, all computed from this project's own articles, stories, rankings and alerts.
+   */
+  @Get('overview')
+  async overview(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return projectOverview(pool, projectId);
+  }
+
+  /** Backfill progress per day, read from ingest_log: cells, files done, time left at the current pace. */
+  @Get('overview/backfill')
+  async overviewBackfill(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return backfillProgress(pool, projectId, {
+      incoming: process.env.FETCH_ENABLED === '1',
+    });
   }
 
   /** What alerting did per day: ?day=YYYY-MM-DD, or ?from= and ?to=, else the newest days. */
