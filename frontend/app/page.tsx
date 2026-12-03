@@ -5,6 +5,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { NewProjectDialog } from "@/components/new-project-dialog";
+import { Loading } from "@/components/intel";
 import { MenuItem, Popover } from "@/components/popover";
 import { authClient } from "@/lib/auth-client";
 import { deleteProject, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
@@ -21,7 +22,7 @@ function Overview({ name }: { name: string }) {
   const { orgId, projects } = useProjects();
   const [dialog, setDialog] = useState<{ template: string } | null>(null);
 
-  if (!orgId || !projects) return null;
+  if (!orgId || !projects) return <Loading what="Loading projects" />;
 
   const modal = (
     <NewProjectDialog orgId={orgId} open={!!dialog} template={dialog?.template ?? ""} onClose={() => setDialog(null)} />

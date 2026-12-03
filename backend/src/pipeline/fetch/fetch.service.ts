@@ -43,7 +43,7 @@ import { db, pool, schema } from '../../db/client';
 import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
 import { BurstsService } from '../bursts/bursts.service';
-import { IncidentsService } from '../storylines/incidents.service';
+import { IncidentsService } from '../incidents/incidents.service';
 import { StoriesService } from '../stories/stories.service';
 import { dropLine } from '../filters/filters';
 import { Extractor } from './extract';
@@ -131,7 +131,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
               // If attaching failed (embedder down) they wait: story counts would be short.
               // Kept (filtered) headlines are first deduped (near copies linked to their
               // original), then the originals labeled incident / commentary (a capped batch per
-              // pass); storylines are later built from the incident stories.
+              // pass).
               // Labeling waits for dedup: if dedup failed (embedder down), nothing is labeled.
               if (await this.stories.dedupPending(p.id)) await this.incidents.label(p.id);
               if (await this.stories.attachPending(p.id))

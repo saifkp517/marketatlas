@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { KIND_LABEL, SUPPRESS_LABEL, TREND_LABEL, type DayAlert, type Label, type Source, type Trend } from "@/lib/intel";
+import { KIND_LABEL, SUPPRESS_LABEL, type DayAlert, type Label, type Source } from "@/lib/intel";
 import { mono } from "@/lib/ui";
 
-// Shared pieces of the brief, storyline and answer views.
+// Shared pieces of the brief, story and alert views.
 
 /** Model text with each [n] turned into a link to the headline it rests on. */
 export function Cited({ text, sources }: { text: string; sources: Source[] }) {
@@ -33,28 +33,6 @@ export function Cited({ text, sources }: { text: string; sources: Source[] }) {
   );
 }
 
-const TREND_TONE: Record<Trend, { dot: string; text: string; box: string }> = {
-  escalating: { dot: "bg-amber animate-pulse", text: "text-amber", box: "border-amber/40 bg-amber-dim" },
-  new: { dot: "bg-fg", text: "text-fg", box: "border-line" },
-  steady: { dot: "bg-fg-4", text: "text-fg-3", box: "border-line" },
-};
-
-/** Escalation state from the saved daily row. Only "escalating" gets the signal color. */
-// The brief saves "normal" where the daily rows say "steady".
-export function TrendBadge({ trend: raw }: { trend: Trend | "normal" | null }) {
-  const trend = raw === "normal" ? "steady" : raw;
-  if (!trend || !(trend in TREND_TONE)) return null;
-  const t = TREND_TONE[trend];
-  return (
-    <span
-      className={`inline-flex h-[22px] shrink-0 items-center gap-1.5 border px-2 font-mono text-[10.5px] tracking-[0.08em] uppercase ${t.text} ${t.box}`}
-    >
-      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${t.dot}`} />
-      {TREND_LABEL[trend]}
-    </span>
-  );
-}
-
 /** Incident or commentary, as the classifier labeled a headline. */
 export function LabelTag({ label }: { label: Label | null }) {
   if (!label) return <span className={`${mono} shrink-0`}>Unlabeled</span>;
@@ -68,7 +46,7 @@ export function LabelTag({ label }: { label: Label | null }) {
 /** Says so when model text failed its number or citation check (it is stored anyway). */
 export function CheckNote({ ok }: { ok: boolean }) {
   if (ok) return null;
-  return <span className="text-amber"> · not fully checked</span>;
+  return <span className="normal-case tracking-normal text-fg-3"> · some numbers unchecked</span>;
 }
 
 /** Mono label over a hairline, the heading every section uses. */
@@ -98,7 +76,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** One alert: fired (signal color) or suppressed with its reason, and the story it was about. */
-export function AlertEntry({ alert: a, storyline }: { alert: DayAlert; storyline?: { title: string; href: string } }) {
+export function AlertEntry({ alert: a, storyHref }: { alert: DayAlert; storyHref?: string }) {
   const fired = a.outcome === "fired";
   const kinds = a.kinds.map((k) => KIND_LABEL[k] ?? k).join(" + ");
   return (
@@ -118,14 +96,14 @@ export function AlertEntry({ alert: a, storyline }: { alert: DayAlert; storyline
           {a.headline.title}
         </a>
       ) : (
-        <p className="mt-1 text-[13px] leading-snug text-fg-3">{a.storyId ? "Story headline not found" : "Whole project"}</p>
+        <p className="mt-1 text-[13px] leading-snug text-fg-3">{a.storyId ? "Story headline not found" : "Across all of this project’s news, not one story"}</p>
       )}
       <p className="mt-1 text-[12px] text-fg-4">
         {[
           fired ? a.headline?.source : (SUPPRESS_LABEL[a.reason ?? "undecided"] ?? a.reason),
-          storyline && (
-            <Link key="line" href={storyline.href} className="transition-colors hover:text-fg-2">
-              {storyline.title}
+          storyHref && (
+            <Link key="story" href={storyHref} className="transition-colors hover:text-fg-2">
+              Open story
             </Link>
           ),
         ]
@@ -133,5 +111,15 @@ export function AlertEntry({ alert: a, storyline }: { alert: DayAlert; storyline
           .flatMap((part, i) => (i ? [" · ", part] : [part]))}
       </p>
     </li>
+  );
+}
+
+/** What a page shows while its data is on the way: a quiet line, never a blank screen. */
+export function Loading({ what = "Loading" }: { what?: string }) {
+  return (
+    <p role="status" className="flex items-center gap-2 py-10 font-mono text-[11px] tracking-[0.08em] text-fg-3 uppercase">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-fg-3 motion-reduce:animate-none" aria-hidden />
+      {what}…
+    </p>
   );
 }

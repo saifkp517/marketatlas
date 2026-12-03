@@ -10,7 +10,6 @@ const hit = (o: Partial<Parameters<typeof alertEntries>[0][number]>) => ({
   outcome: 'fired',
   reason: null,
   alert_id: 'a0',
-  storyline_id: null,
   ...o,
 });
 
@@ -47,7 +46,6 @@ describe('alertEntries', () => {
         outcome: 'suppressed',
         reason: 'not_incident',
         alert_id: null,
-        storyline_id: 'l1',
       }),
       hit({ id: 'd2', story_id: 's2', outcome: null, alert_id: null }),
       hit({ id: 'd3', slice_ts: new Date('2026-11-20T09:00:00Z') }),
@@ -57,7 +55,7 @@ describe('alertEntries', () => {
       ['s1', 'suppressed', 'not_incident'],
       ['s2', 'suppressed', 'undecided'],
     ]);
-    expect(out[1]).toMatchObject({ storylineId: 'l1', kinds: ['spike'] });
+    expect(out[1]).toMatchObject({ kinds: ['spike'] });
   });
 });
 

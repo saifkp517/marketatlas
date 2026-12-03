@@ -1,28 +1,21 @@
 /**
- * The daily brief. Code builds the skeleton from the day's saved storyline_day rows:
- *   - the top BRIEF_CONFIG.storylines storylines, escalating / new first, then by incidents in
- *     the last 7 days (n7)
- *   - for each: its title, a numbers line written by code (trend wording too), and its incident
- *     headlines numbered [1], [2]... (numbering runs across the whole brief)
- * Haiku fills one or two sentences per storyline, citing the numbers of that storyline's
- * headlines. The check (validate.ts) holds every sentence to a citation and every number to the
- * saved row; a failed brief is retried once, then stored flagged. No predictions, nothing the
+ * The daily brief. Code builds the skeleton from the day's ranking of incident stories
+ * (stories/ranked.ts, the Stories tab):
+ *   - the top BRIEF_CONFIG.stories stories of the day
+ *   - for each: its founding headline as the title, a numbers line written by code (headlines,
+ *     outlets, rank, coverage and momentum wording), and its headlines numbered [1], [2]...
+ *     (numbering runs across the whole brief)
+ * Haiku fills one or two sentences per story, citing the numbers of that story's headlines.
+ * The check (validate.ts) holds every sentence to a citation and every number to the saved
+ * ranking; a failed brief is retried once, then stored flagged. No predictions, nothing the
  * headlines do not say (see WRITING_RULES).
  */
 import type { Pool } from 'pg';
-import type { Source } from '../../db/schema';
+import type { SnapshotLabels, Source } from '../../db/schema';
 import { runClaude } from '../../llm/claude-cli';
 import { LABEL_CONFIG } from '../labels/config';
-import {
-  DayRow,
-  fmtNum,
-  incidentFacts,
-  pickIncidents,
-  rowNumbers,
-  sourceLine,
-  toSources,
-  trendWord,
-} from './facts';
+import { dayEnd, rankedStories, type RankedStory } from '../stories/ranked';
+import { STORY_ROOTS } from '../stories/roots';
 import {
   checkText,
   generateChecked,
@@ -33,26 +26,29 @@ import {
 } from './validate';
 
 export const BRIEF_CONFIG = {
-  /** Storylines in a brief. */
-  storylines: 3,
-  /** Incident headlines shown per storyline (new ones first, then the most recent). */
+  /** Stories in a brief. */
+  stories: 3,
+  /** Headlines shown per story (those of the day first, then the most recent). */
   headlines: 8,
 };
 
+const DAY_MS = 86_400_000;
+
 const SYSTEM = [
   'You write the sentences of a daily news-monitoring brief.',
-  'You are given a few storylines, each with its saved numbers and its numbered incident headlines.',
-  'For each storyline write one or two sentences saying what its headlines report.',
-  'Cite only the headlines listed under that storyline.',
+  'You are given a few top news stories, each with its saved numbers and its numbered headlines.',
+  'For each story write one or two sentences saying what its headlines report.',
+  'Cite only the headlines listed under that story.',
   ...WRITING_RULES,
   'Do not repeat the NUMBERS line; the reader already sees it.',
-  'Answer with a JSON array of strings only, one string per storyline in the order given: ["...", "..."]',
+  'Answer with a JSON array of strings only, one string per story in the order given: ["...", "..."]',
 ].join('\n');
 
 export interface BriefSection {
-  storylineId: string;
+  storyId: string;
   title: string;
-  trend: string;
+  /** Coverage, momentum and focus of the story on the day. */
+  labels: SnapshotLabels;
   numbers: string;
   /** The sentences with their [n] markers. */
   sentences: string;
@@ -65,7 +61,6 @@ export interface BriefResult {
   rendered: string;
   sections: BriefSection[];
   sources: Source[];
-  storylineIds: string[];
   model: string;
   numbersOk: boolean;
   linksOk: boolean;
@@ -74,36 +69,117 @@ export interface BriefResult {
   usage: Usage;
 }
 
+/** One headline of a story as the writer sees it. */
+interface Headline {
+  date: string;
+  title: string;
+  url: string;
+  /** Arrived on the day of the brief. */
+  isNew: boolean;
+}
+
 interface Skeleton {
-  row: DayRow & { title: string };
+  story: RankedStory;
+  title: string;
+  headlines: Headline[];
   sources: Source[];
   numbers: string;
-  isNew: Set<string>;
 }
 
-/** The numbers line of a section, in code (trend wording included). */
-export function numbersLine(r: DayRow): string {
-  return `Incidents in the last 7 days: ${r.n7}; 14 days: ${r.n14}; 30 days: ${r.n30}. Usual weekly rate: ${fmtNum(Number(r.baseline_weekly))}. New since the previous day: ${r.new_incident_ids.length}. Trend: ${trendWord(r.trend)}.`;
+const lower = (s: string) => s.toLowerCase();
+
+/** The numbers line of a section, in code (label wording included). */
+export function numbersLine(s: RankedStory, total: number): string {
+  const l = s.labels;
+  const surge =
+    l.momentum === 'SURGING' && l.momentumMultiple != null
+      ? ` (about ${l.momentumMultiple < 10 ? l.momentumMultiple.toFixed(1) : Math.round(l.momentumMultiple)}x its earlier share)`
+      : '';
+  const before =
+    s.previousRank === null
+      ? 'New in the ranking'
+      : `Rank the day before: ${s.previousRank}`;
+  return `Headlines: ${s.headlines} from ${s.outlets} outlets. Rank ${s.rank} of ${total} incident stories. ${before}. Coverage: ${lower(l.coverage)}. Momentum: ${lower(l.momentum)}${surge}.`;
 }
 
-/** The day's rows of live storylines, in brief order, at most `limit`. */
-export async function topRows(
+/** Numbers of a section the text may use: its counts, ranks and the window size. */
+export function sectionNumbers(
+  s: RankedStory,
+  total: number,
+  shown: number,
+): string[] {
+  const out = [s.headlines, s.outlets, s.rank, total, shown];
+  if (s.previousRank !== null) out.push(s.previousRank);
+  const m = s.labels.momentumMultiple;
+  if (s.labels.momentum === 'SURGING' && m != null)
+    out.push(m < 10 ? Number(m.toFixed(1)) : Math.round(m));
+  return out.map(String);
+}
+
+/** The top incident stories of the day, best first. */
+export async function topStories(
   pool: Pick<Pool, 'query'>,
   projectId: string,
   day: string,
-  limit = BRIEF_CONFIG.storylines,
-): Promise<(DayRow & { title: string })[]> {
-  const { rows } = await pool.query(
-    `SELECT d.storyline_id, d.day::text AS day, d.n7, d.n14, d.n30, d.baseline_weekly, d.trend,
-            d.rule_version, d.incident_ids, d.new_incident_ids, l.title
-       FROM storyline_day d JOIN storyline l ON l.id = d.storyline_id
-      WHERE d.project_id = $1 AND d.day = $2::date AND l.merged_into IS NULL
-        AND cardinality(d.incident_ids) > 0
-      ORDER BY (d.trend IN ('escalating', 'new')) DESC, d.n7 DESC, d.storyline_id
-      LIMIT $3`,
-    [projectId, day, limit],
+  limit = BRIEF_CONFIG.stories,
+): Promise<{ stories: RankedStory[]; total: number }> {
+  const r = await rankedStories(pool, projectId, {
+    asOf: day,
+    limit,
+    incidentsOnly: true,
+  });
+  return { stories: r.stories, total: r.total };
+}
+
+/**
+ * The headlines to show for each story (originals only, merged stories followed to their root,
+ * up to the end of `day`): the day's own first, then the most recent, oldest first when shown.
+ */
+export async function storyHeadlines(
+  pool: Pick<Pool, 'query'>,
+  projectId: string,
+  storyIds: string[],
+  day: string,
+  cap = BRIEF_CONFIG.headlines,
+): Promise<Map<string, Headline[]>> {
+  const end = dayEnd(day);
+  const { rows } = await pool.query<{
+    story_id: string;
+    ts: Date;
+    title: string;
+    url: string;
+  }>(
+    `WITH RECURSIVE ${STORY_ROOTS}
+     SELECT story_id, ts, title, url FROM (
+       SELECT r.root AS story_id, a.ts, a.title, a.url,
+              row_number() OVER (PARTITION BY r.root
+                ORDER BY (a.ts >= $4::timestamptz) DESC, a.ts DESC, a.gkg_record_id) AS rk
+         FROM story_root r
+         JOIN article a ON a.story_id = r.id AND a.project_id = $1
+        WHERE r.root = ANY($2::uuid[]) AND a.duplicate_of IS NULL
+          AND a.ts IS NOT NULL AND a.ts < $3::timestamptz) t
+      WHERE rk <= $5
+      ORDER BY story_id, ts, title`,
+    [
+      projectId,
+      storyIds,
+      new Date(end).toISOString(),
+      new Date(end - DAY_MS).toISOString(),
+      cap,
+    ],
   );
-  return rows;
+  const out = new Map<string, Headline[]>();
+  for (const r of rows) {
+    const list = out.get(r.story_id) ?? [];
+    list.push({
+      date: r.ts.toISOString().slice(0, 10),
+      title: r.title,
+      url: r.url,
+      isNew: r.ts.getTime() >= end - DAY_MS,
+    });
+    out.set(r.story_id, list);
+  }
+  return out;
 }
 
 function markdown(
@@ -133,8 +209,8 @@ export const briefForDiscord = (b: BriefResult) =>
   markdown(b.day, b.sections, b.sources, false);
 
 /**
- * Build, write and store the brief of `day`. Returns null when the day has no storyline with
- * incidents (nothing to say). A CLI error throws; the daily job logs it and the next run retries.
+ * Build, write and store the brief of `day`. Returns null when the day has no incident story
+ * (nothing to say). A CLI error throws; the daily job logs it and the next run retries.
  */
 export async function generateBrief(
   pool: Pick<Pool, 'query'>,
@@ -144,42 +220,51 @@ export async function generateBrief(
 ): Promise<BriefResult | null> {
   const llm = opts.llm ?? runClaude;
   const model = opts.model ?? LABEL_CONFIG.summaryModel;
-  const rows = await topRows(pool, projectId, day);
-  if (!rows.length) return null;
-  const facts = await incidentFacts(
+  const { stories, total } = await topStories(pool, projectId, day);
+  if (!stories.length) return null;
+  const heads = await storyHeadlines(
     pool,
-    rows.flatMap((r) => r.incident_ids),
+    projectId,
+    stories.map((s) => s.id),
+    day,
   );
 
   const sk: Skeleton[] = [];
   let n = 1;
-  for (const row of rows) {
-    const shown = pickIncidents(row, facts, BRIEF_CONFIG.headlines);
-    const sources = toSources(shown, n);
+  for (const story of stories) {
+    const headlines = heads.get(story.id) ?? [];
+    const sources = headlines.map((h, i): Source => ({
+      n: n + i,
+      storyId: story.id,
+      url: h.url,
+      title: h.title,
+      date: h.date,
+    }));
     n += sources.length;
     sk.push({
-      row,
+      story,
+      title: story.headline?.title ?? headlines[0]?.title ?? '(no headline)',
+      headlines,
       sources,
-      numbers: numbersLine(row),
-      isNew: new Set(
-        row.new_incident_ids.map((id) => facts.get(id)?.storyId ?? id),
-      ),
+      numbers: numbersLine(story, total),
     });
   }
   const allSources = sk.flatMap((s) => s.sources);
-  const byStory = new Map(
-    [...facts.values()].map((f) => [f.storyId, f] as const),
-  );
 
   const prompt = [
     `DATE: ${day}`,
     ...sk.flatMap((s, i) => [
       '',
-      `STORYLINE ${i + 1}: ${s.row.title}`,
-      `NUMBERS: incidents in the last 7 days = ${s.row.n7}; last 14 days = ${s.row.n14}; last 30 days = ${s.row.n30}; usual weekly rate = ${fmtNum(Number(s.row.baseline_weekly))}; trend = ${trendWord(s.row.trend)}; new since the previous day = ${s.row.new_incident_ids.length}`,
-      'HEADLINES ([new] = new since the previous day):',
-      ...s.sources.map((src) =>
-        sourceLine(src, byStory.get(src.storyId)!, s.isNew.has(src.storyId)),
+      `STORY ${i + 1}: ${s.title}`,
+      `NUMBERS: headlines = ${s.story.headlines}; outlets = ${s.story.outlets}; rank = ${s.story.rank} of ${total} incident stories; ${
+        s.story.previousRank === null
+          ? 'new in the ranking'
+          : `rank the day before = ${s.story.previousRank}`
+      }; coverage = ${lower(s.story.labels.coverage)}; momentum = ${lower(s.story.labels.momentum)}`,
+      'HEADLINES ([new] = arrived on the day of the brief):',
+      ...s.sources.map(
+        (src, j) =>
+          `[${src.n}] ${src.date}${s.headlines[j].isNew ? ' [new]' : ''}: ${src.title}`,
       ),
     ]),
   ].join('\n');
@@ -205,7 +290,7 @@ export async function generateBrief(
       const problems: string[] = [];
       if (arr.length !== sk.length)
         problems.push(
-          `expected ${sk.length} strings, one per storyline, got ${arr.length}`,
+          `expected ${sk.length} strings, one per story, got ${arr.length}`,
         );
       let numbersOk = arr.length === sk.length;
       let linksOk = numbersOk;
@@ -213,12 +298,12 @@ export async function generateBrief(
         const c = checkText({
           text: typeof arr[i] === 'string' ? (arr[i] as string) : '',
           sources: s.sources,
-          rowNumbers: rowNumbers(s.row),
+          rowNumbers: sectionNumbers(s.story, total, s.sources.length),
           dates: [day],
         });
         numbersOk &&= c.numbersOk;
         linksOk &&= c.linksOk;
-        problems.push(...c.problems.map((p) => `storyline ${i + 1}: ${p}`));
+        problems.push(...c.problems.map((p) => `story ${i + 1}: ${p}`));
         return c.text;
       });
       return { value, numbersOk, linksOk, problems };
@@ -226,9 +311,9 @@ export async function generateBrief(
   );
 
   const sections: BriefSection[] = sk.map((s, i) => ({
-    storylineId: s.row.storyline_id,
-    title: s.row.title,
-    trend: trendWord(s.row.trend),
+    storyId: s.story.id,
+    title: s.title,
+    labels: s.story.labels,
     numbers: s.numbers,
     sentences: out.value[i],
   }));
@@ -237,9 +322,9 @@ export async function generateBrief(
     .join('\n\n');
   const rendered = markdown(day, sections, allSources, true);
   const { rows: saved } = await pool.query<{ id: string }>(
-    `INSERT INTO brief (project_id, day, text, rendered, sections, sources, storyline_ids, model,
+    `INSERT INTO brief (project_id, day, text, rendered, sections, sources, model,
                         numbers_ok, links_ok, problems, attempts, usage)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
     [
       projectId,
       day,
@@ -247,7 +332,6 @@ export async function generateBrief(
       rendered,
       JSON.stringify(sections),
       JSON.stringify(allSources),
-      sections.map((s) => s.storylineId),
       out.model,
       out.numbersOk,
       out.linksOk,
@@ -263,7 +347,6 @@ export async function generateBrief(
     rendered,
     sections,
     sources: allSources,
-    storylineIds: sections.map((s) => s.storylineId),
     model: out.model,
     numbersOk: out.numbersOk,
     linksOk: out.linksOk,

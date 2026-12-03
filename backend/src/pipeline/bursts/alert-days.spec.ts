@@ -1,6 +1,6 @@
 /** Alert history view: range parsing (pure), then the read query against Postgres (needs TEST_DATABASE_URL). */
 import { createTestDb, sqlDescribe } from '../test-db';
-import { alertDays, dayRange } from './alert-days';
+import { alertDays, dayRange, withHeadlines } from './alert-days';
 
 describe('dayRange', () => {
   it('takes one day, a range, or nothing', () => {
@@ -26,32 +26,54 @@ describe('dayRange', () => {
   });
 });
 
+describe('withHeadlines', () => {
+  it('adds the story headline, none for a project-wide entry', () => {
+    const entry = {
+      id: null,
+      sliceTs: '2026-11-20T10:00:00.000Z',
+      outcome: 'suppressed' as const,
+      reason: 'not_incident',
+      kinds: ['spike'],
+      detections: [],
+    };
+    const [a, b] = withHeadlines(
+      [
+        { ...entry, storyId: 's1' },
+        { ...entry, storyId: null },
+      ],
+      new Map([
+        [
+          's1',
+          {
+            id: 's1',
+            title: 'headline s1',
+            url: 'https://x.test/s1',
+            source: 'x.test',
+            firstSeen: '2026-11-20T00:00:00.000Z',
+          },
+        ],
+      ]),
+    );
+    expect(a.headline).toEqual({
+      title: 'headline s1',
+      url: 'https://x.test/s1',
+      source: 'x.test',
+    });
+    expect(b.headline).toBeNull();
+  });
+});
+
 sqlDescribe('alertDays (Postgres)', () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
   beforeAll(async () => (db = await createTestDb('alert_days_view')));
   afterAll(() => db.close());
 
-  it('returns the rows of the range oldest first, following a merged storyline to the live one', async () => {
+  it('returns the rows of the range oldest first', async () => {
     const p = await db.project();
-    const q = async (sql: string, args: unknown[]) =>
-      (await db.pool.query(sql, args)).rows[0].id as string;
-    const live = await q(
-      `INSERT INTO storyline (project_id, title) VALUES ($1, 'Live') RETURNING id`,
-      [p],
-    );
-    const old = await q(
-      `INSERT INTO storyline (project_id, title, merged_into, merged_at) VALUES ($1, 'Old', $2, now()) RETURNING id`,
-      [p, live],
-    );
-    const entry = (
-      storylineId: string | null,
-      outcome: string,
-      reason: string | null,
-    ) => ({
+    const entry = (outcome: string, reason: string | null) => ({
       id: null,
       sliceTs: '2026-11-20T12:00:00.000Z',
       storyId: null,
-      storylineId,
       outcome,
       reason,
       kinds: ['building'],
@@ -61,7 +83,7 @@ sqlDescribe('alertDays (Postgres)', () => {
       ['2026-11-19', [], 0],
       [
         '2026-11-20',
-        [entry(old, 'suppressed', 'not_incident'), entry(null, 'fired', null)],
+        [entry('suppressed', 'not_incident'), entry('fired', null)],
         1,
       ],
       ['2026-11-21', [], 0],
@@ -88,11 +110,9 @@ sqlDescribe('alertDays (Postgres)', () => {
       fired: 1,
       suppressed: 1,
     });
-    expect(
-      one[0].alerts.map((a) => [a.storylineId, a.storylineTitle, a.reason]),
-    ).toEqual([
-      [live, 'Live', 'not_incident'],
-      [null, null, null],
+    expect(one[0].alerts.map((a) => [a.outcome, a.reason])).toEqual([
+      ['suppressed', 'not_incident'],
+      ['fired', null],
     ]);
     expect(await alertDays(db.pool, p, { from: '2026-11-21' })).toHaveLength(1);
     expect(await alertDays(db.pool, await db.project())).toEqual([]);

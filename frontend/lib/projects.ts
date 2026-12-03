@@ -75,8 +75,8 @@ export async function deleteProject(orgId: string, id: string) {
 }
 
 export const STATUS_DOT: Record<ProjectStatus, string> = {
-  draft: "bg-fg-4",
-  paused: "bg-fg-4",
+  draft: "border border-fg-3 bg-transparent",
+  paused: "bg-fg-3",
   backfilling: "bg-amber",
   running: "bg-success",
 };

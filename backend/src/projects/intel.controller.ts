@@ -24,9 +24,9 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Request } from 'express';
 import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
-import { ask, ASK_CONFIG } from '../pipeline/agent/ask';
 import { reportsEnabled } from '../pipeline/agent/report';
 import { research } from '../research/researcher';
+import { logAgentTurn } from '../llm/agent-log';
 import {
   DomainError,
   draftDomain as draftDomainSuggestion,
@@ -37,13 +37,8 @@ import {
 import { alertDays, dayRange } from '../pipeline/bursts/alert-days';
 import { DAY_RE, rankedStories } from '../pipeline/stories/ranked';
 import { storyHistory } from '../pipeline/stories/story-history';
-import { incidentsCsv } from '../pipeline/storylines/csv';
-import { storylineHistory } from '../pipeline/storylines/history';
-import {
-  listStorylines,
-  storylineDetail,
-  storylinePlaces,
-} from '../pipeline/storylines/views';
+import { incidentsCsv } from '../pipeline/incidents/csv';
+import { storyPlaces } from '../pipeline/stories/places';
 
 export class DomainBody {
   /** Short name, e.g. geopolitics, tech. */
@@ -52,16 +47,16 @@ export class DomainBody {
   commentaryDef!: string;
 }
 
-export class AskBody {
-  question!: string;
-}
-
 export class ResearchBody {
   question!: string;
+  /** Earlier turns of the chat, oldest first: context for follow-ups. */
+  history?: { question: string; answer: string }[];
 }
 
+const MAX_QUESTION = 500;
+
 // What the intelligence layer exposes per project: the domain definition, the
-// incident CSV, the daily brief and agent answers. Same auth as the projects controller:
+// incident CSV, the daily brief, alerts, ranked stories and research. Same auth as the projects controller:
 // members read, everyone but viewers changes.
 @ApiTags('intelligence')
 @Controller('api/workspaces/:orgId/projects/:projectId')
@@ -160,19 +155,7 @@ export class IntelController {
     return row ?? null;
   }
 
-  /** Live storylines with incidents, most active first. */
-  @Get('storylines')
-  async storylines(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-  ) {
-    await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    return listStorylines(pool, projectId);
-  }
-
-  /** Where the live storylines happen: cities and landmarks their headlines name. */
+  /** Where the top stories happen: cities and landmarks their headlines name. */
   @Get('places')
   async places(
     @Req() req: Request,
@@ -181,37 +164,7 @@ export class IntelController {
   ) {
     await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
-    return storylinePlaces(pool, projectId);
-  }
-
-  /** One storyline: daily rows, summary, and its stories with their labeled headlines. */
-  @Get('storylines/:storylineId')
-  async storyline(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Param('storylineId', new ParseUUIDPipe()) storylineId: string,
-  ) {
-    await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    const line = await storylineDetail(pool, projectId, storylineId);
-    if (!line) throw new NotFoundException({ message: 'Storyline not found.' });
-    return line;
-  }
-
-  /** How one storyline grew: a row per saved day with what changed, its summary and its alerts. */
-  @Get('storylines/:storylineId/history')
-  async storylineHistory(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Param('storylineId', new ParseUUIDPipe()) storylineId: string,
-  ) {
-    await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    const h = await storylineHistory(pool, projectId, storylineId);
-    if (!h) throw new NotFoundException({ message: 'Storyline not found.' });
-    return h;
+    return storyPlaces(pool, projectId);
   }
 
   /** What alerting did per day: ?day=YYYY-MM-DD, or ?from= and ?to=, else the newest days. */
@@ -291,51 +244,61 @@ export class IntelController {
     @Param('projectId') projectId: string,
     @Body() body: ResearchBody,
   ) {
-    await this.requireMember(req, orgId);
+    const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
     const q = typeof body?.question === 'string' ? body.question.trim() : '';
-    if (!q || q.length > ASK_CONFIG.maxQuestion)
+    if (!q || q.length > MAX_QUESTION)
       throw new BadRequestException({
-        message: `question is required (at most ${ASK_CONFIG.maxQuestion} characters).`,
+        message: `question is required (at most ${MAX_QUESTION} characters).`,
       });
     if (!reportsEnabled())
       throw new ServiceUnavailableException({
         message: 'Research is off on this server (SUMMARIES=claude-cli).',
       });
+    const t0 = Date.now();
+    const history = Array.isArray(body.history)
+        ? body.history
+            .filter(
+              (h) =>
+                typeof h?.question === 'string' &&
+                typeof h?.answer === 'string',
+            )
+            .slice(-4)
+            .map((h) => ({
+              question: h.question.slice(0, MAX_QUESTION),
+              answer: h.answer.slice(0, 4000),
+            }))
+        : [];
     try {
-      return await research({ pool, projectId }, q);
+      const r = await research({ pool, projectId }, q, { history });
+      void logAgentTurn({
+        agent: 'research',
+        userId: me.userId,
+        organizationId: orgId,
+        projectId,
+        input: q,
+        output: r.answer,
+        history,
+        trace: r.trace,
+        extra: { gaps: r.gaps, sources: r.sources, seen: r.seen, answered: r.answered },
+        model: r.model,
+        modelCalls: r.modelCalls,
+        usage: r.usage,
+        durationMs: Date.now() - t0,
+      });
+      return r;
     } catch (e) {
+      void logAgentTurn({
+        agent: 'research',
+        userId: me.userId,
+        organizationId: orgId,
+        projectId,
+        input: q,
+        durationMs: Date.now() - t0,
+        error: (e as Error).message,
+      });
       throw new BadGatewayException({
         message: `The research could not be completed: ${(e as Error).message}`,
-      });
-    }
-  }
-
-  /** "What is new in <storyline> since <day>?" Answered from saved daily rows. */
-  @Post('ask')
-  @HttpCode(200)
-  async ask(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Body() body: AskBody,
-  ) {
-    const me = await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    const q = typeof body?.question === 'string' ? body.question.trim() : '';
-    if (!q || q.length > ASK_CONFIG.maxQuestion)
-      throw new BadRequestException({
-        message: `question is required (at most ${ASK_CONFIG.maxQuestion} characters).`,
-      });
-    if (!reportsEnabled())
-      throw new ServiceUnavailableException({
-        message: 'Answers are off on this server (SUMMARIES=claude-cli).',
-      });
-    try {
-      return await ask(pool, projectId, q, { userId: me.userId });
-    } catch (e) {
-      throw new BadGatewayException({
-        message: `The answer could not be written: ${(e as Error).message}`,
       });
     }
   }

@@ -2,7 +2,7 @@
  * Read-only research tools over a project's saved news data. Every function runs SELECTs only
  * (`select` below refuses anything else) and returns ids, timestamps, outlet and URL, so an
  * answer built from them can be traced back to a headline. Nothing here computes a label,
- * cluster, rank or storyline: it reads what the pipeline saved, following merged_into
+ * cluster or rank: it reads what the pipeline saved, following merged_into
  * (STORY_ROOTS) so a story merged since is shown as the story it became.
  *
  * Headlines are per article; near copies (duplicate_of) carry no label of their own and read
@@ -15,9 +15,7 @@ import { incidentFacts, rootsOf } from '../pipeline/agent/facts';
 import { LABEL_CONFIG } from '../pipeline/labels/config';
 import { defaultEmbedder, Embedder } from '../pipeline/stories/embedder';
 import { toSql } from '../pipeline/stories/vectors';
-import { storylineHistory, storyHeads } from '../pipeline/storylines/history';
-import { STORY_ROOTS } from '../pipeline/storylines/sql';
-import { listStorylines as savedStorylines } from '../pipeline/storylines/views';
+import { STORY_ROOTS } from '../pipeline/stories/roots';
 
 type Q = Pick<Pool, 'query'>;
 
@@ -60,26 +58,21 @@ const clampInt = (v: unknown, def: number, min: number, max: number) => {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : def;
 };
 
-/** A full story/storyline id from a uuid or a unique prefix (8+ chars); throws if none or ambiguous. */
-async function resolveId(
-  c: ToolCtx,
-  table: 'stories' | 'storyline',
-  id: unknown,
-): Promise<string> {
+/** A full story id from a uuid or a unique prefix (8+ chars); throws if none or ambiguous. */
+async function resolveId(c: ToolCtx, id: unknown): Promise<string> {
   const s = String(id ?? '').trim().toLowerCase();
-  const what = table === 'stories' ? 'story' : 'storyline';
   if (UUID.test(s)) {
-    const r = await select(c, `SELECT id FROM ${table} WHERE id = $1 AND project_id = $2`, [s, c.projectId]);
-    if (!r.length) throw new Error(`no ${what} ${s}`);
+    const r = await select(c, `SELECT id FROM stories WHERE id = $1 AND project_id = $2`, [s, c.projectId]);
+    if (!r.length) throw new Error(`no story ${s}`);
     return s;
   }
-  if (!/^[0-9a-f]{8,}/.test(s)) throw new Error(`bad ${what} id "${s}"`);
+  if (!/^[0-9a-f]{8,}/.test(s)) throw new Error(`bad story id "${s}"`);
   const r = await select(
     c,
-    `SELECT id FROM ${table} WHERE project_id = $1 AND id::text LIKE $2 LIMIT 2`,
+    `SELECT id FROM stories WHERE project_id = $1 AND id::text LIKE $2 LIMIT 2`,
     [c.projectId, s + '%'],
   );
-  if (r.length !== 1) throw new Error(r.length ? `id prefix "${s}" is ambiguous` : `no ${what} id starts with "${s}"`);
+  if (r.length !== 1) throw new Error(r.length ? `id prefix "${s}" is ambiguous` : `no story id starts with "${s}"`);
   return r[0].id;
 }
 
@@ -323,7 +316,6 @@ export interface StoryView {
   } | null;
   /** The earliest original headline and the reason the story was labelled an incident. */
   founding: { story: string; ts: string; title: string; url: string; reason: string | null } | null;
-  storylines: { id: string; title: string }[];
   headlineTotal: number;
   offset: number;
   headlines: StoryHeadline[];
@@ -333,7 +325,7 @@ export async function getStory(
   c: ToolCtx,
   a: { id: string; limit?: number; offset?: number },
 ): Promise<StoryView> {
-  const asked = await resolveId(c, 'stories', a.id);
+  const asked = await resolveId(c, a.id);
   const root = (await rootsOf(c.pool, [asked])).get(asked) ?? asked;
   const limit = clampInt(a.limit, 80, 1, 200);
   const offset = clampInt(a.offset, 0, 0, 100000);
@@ -368,15 +360,6 @@ export async function getStory(
     `SELECT label, reason, confidence, labeled_headlines, incident_headlines FROM story_label_current WHERE story_id = $1`,
     [root],
   );
-  const lines = await select(
-    c,
-    `WITH RECURSIVE ${STORY_ROOTS}
-     SELECT DISTINCT l.id, l.title FROM storyline_story m
-       JOIN story_root r ON r.id = m.story_id AND r.root = $2
-       JOIN storyline l ON l.id = m.storyline_id AND l.merged_into IS NULL
-      WHERE m.removed_at IS NULL`,
-    [c.projectId, root],
-  );
   const f = (await incidentFacts(c.pool, [root])).get(root);
   return {
     story: root,
@@ -399,7 +382,6 @@ export async function getStory(
         }
       : null,
     founding: f ? { story: root, ts: f.at, title: f.headline, url: f.url, reason: f.reason } : null,
-    storylines: lines.map((l) => ({ id: l.id, title: l.title })),
     headlineTotal: n,
     offset,
     headlines: rows.map((r) => ({
@@ -418,8 +400,7 @@ export async function getStory(
 }
 
 // ---------------------------------------------------------------------------------------------
-// storylines
-
+// alerts
 
 interface AlertLike {
   id?: string | null;
@@ -429,7 +410,6 @@ interface AlertLike {
   reason: string | null;
   kinds: string[];
   headline?: { title: string | null; url: string | null; source: string | null } | null;
-  storylineTitle?: string | null;
 }
 
 /**
@@ -449,7 +429,6 @@ function groupAlerts(entries: AlertLike[]) {
       g.set(k, {
         scope: 'story',
         story: e.storyId,
-        storyline: e.storylineTitle ?? undefined,
         outcome: e.outcome,
         reason: e.reason,
         kinds: [...e.kinds],
@@ -528,112 +507,13 @@ async function projectAlerts(c: ToolCtx, entries: (AlertLike & { id: string | nu
   return { firedBursts: bursts, suppressedByReason: suppressed };
 }
 
-const trendWord = (t: string | null) => (t === 'steady' ? 'normal' : t);
-
-export async function listStorylines(c: ToolCtx) {
-  const lines = await savedStorylines(c.pool, c.projectId);
-  return lines.map((l) => ({
-    id: l.id,
-    title: l.title,
-    incidents: l.incidents,
-    commentary: l.commentary,
-    firstSeen: l.firstSeen,
-    lastSeen: l.lastSeen,
-    latestDay: l.day,
-    n7: l.n7,
-    n30: l.n30,
-    baselineWeekly: l.baselineWeekly,
-    trend: trendWord(l.trend),
-  }));
-}
-
-/**
- * The saved day-by-day history of a storyline, trimmed for reading: counts, trend, the incident
- * stories that began each day (at most 5 a day, newest last) and how many of the day's alerts were
- * on this storyline's stories (`alerts: true` lists them). The written summaries are left out
- * (they are model prose, not evidence).
- */
-export async function getStorylineHistory(c: ToolCtx, a: { id: string; alerts?: boolean }) {
-  const id = await resolveId(c, 'storyline', a.id);
-  const h = await storylineHistory(c.pool, c.projectId, id);
-  if (!h) throw new Error('no such storyline');
-  return {
-    id: h.storylineId,
-    title: h.title,
-    mergedInto: h.mergedInto,
-    mergedStorylines: h.merged.map((m) => ({ id: m.id, title: m.title })),
-    /** Consecutive days with the same trend. */
-    trendRuns: h.days.reduce<{ trend: string | null; from: string; to: string; days: number }[]>((runs, d) => {
-      const t = trendWord(d.trend);
-      const last = runs[runs.length - 1];
-      if (last && last.trend === t) {
-        last.to = d.day;
-        last.days++;
-      } else runs.push({ trend: t, from: d.day, to: d.day, days: 1 });
-      return runs;
-    }, []),
-    days: h.days.map((d) => ({
-      day: d.day,
-      n7: d.n7,
-      n14: d.n14,
-      n30: d.n30,
-      baselineWeekly: d.baselineWeekly,
-      trend: trendWord(d.trend),
-      trendChange: d.trendChange ? { from: trendWord(d.trendChange.from), to: trendWord(d.trendChange.to) } : null,
-      incidentsCounted: d.incidents,
-      newIncidentsTotal: d.newIncidents.length,
-      newIncidents: d.newIncidents.slice(-5).map((x) => ({
-        story: x.id,
-        title: x.title,
-        url: x.url,
-        firstSeen: x.firstSeen,
-      })),
-      ...(a.alerts
-        ? { alerts: groupAlerts(d.alerts) }
-        : { alertSlicesOnItsStories: d.alerts.length, firedSlicesOnItsStories: d.alerts.filter((e) => e.outcome === 'fired').length }),
-    })),
-  };
-}
-
 // ---------------------------------------------------------------------------------------------
 // getDay
 
-/** What the saved rows say about one UTC day: storyline rows, alerts (fired / suppressed) and incidents first seen. */
+/** What the saved rows say about one UTC day: alerts (fired / suppressed) and incidents first seen. */
 export async function getDay(c: ToolCtx, a: { date: string }) {
   const date = checkDay(a.date, 'date');
   if (!date) throw new Error('date is required (YYYY-MM-DD)');
-
-  const dayRows = await select(
-    c,
-    `SELECT d.storyline_id, l.title, d.n7, d.n14, d.n30, d.baseline_weekly, d.trend, d.rule_version,
-            cardinality(d.incident_ids) AS incidents, d.new_incident_ids
-       FROM storyline_day d JOIN storyline l ON l.id = d.storyline_id
-      WHERE d.project_id = $1 AND d.day = $2::date ORDER BY l.title`,
-    [c.projectId, date],
-  );
-  const heads = await storyHeads(
-    c.pool,
-    c.projectId,
-    [...new Set(dayRows.flatMap((r) => r.new_incident_ids as string[]))],
-  );
-  const storylines = dayRows.map((r) => ({
-    storyline: r.storyline_id,
-    title: r.title,
-    n7: r.n7,
-    n14: r.n14,
-    n30: r.n30,
-    baselineWeekly: r.baseline_weekly,
-    trend: trendWord(r.trend),
-    ruleVersion: r.rule_version,
-    incidentsCounted: r.incidents,
-    newIncidents: [
-      ...new Map(
-        (r.new_incident_ids as string[]).flatMap((i) => heads.get(i) ?? []).map((h) => [h.id, h]),
-      ).values(),
-    ]
-      .sort((x, y) => x.firstSeen.localeCompare(y.firstSeen))
-      .map((h) => ({ story: h.id, title: h.title, url: h.url, outlet: h.source, firstSeen: h.firstSeen })),
-  }));
 
   const [alertDay] = await alertDays(c.pool, c.projectId, { from: date, to: date });
   const alerts = alertDay
@@ -664,7 +544,6 @@ export async function getDay(c: ToolCtx, a: { date: string }) {
   );
   return {
     date,
-    storylines,
     alerts,
     incidentsFirstSeenTotal: firstSeen.length,
     incidentsFirstSeen: firstSeen.slice(0, 50).map((r) => ({
@@ -822,8 +701,6 @@ export async function listEntities(
 export const TOOLS = {
   searchHeadlines,
   getStory,
-  listStorylines,
-  getStorylineHistory,
   getDay,
   dailyCounts,
   listIncidents,

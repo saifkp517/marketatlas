@@ -1,25 +1,38 @@
 /**
  * Read-only view of alert_day (bursts/history.ts): what alerting did on each day, with each
- * entry's story headline and the storyline it belongs to now (a storyline merged since is
- * followed to the one it ended up in).
+ * entry's story headline (a story merged since is followed to the one it became).
  */
 import type { Pool } from 'pg';
 import type { AlertDayEntry } from '../../db/schema';
-import {
-  liveIds,
-  storyHeads,
-  withHeadlines,
-  type DayAlert,
-} from '../storylines/history';
+import { storyHeads, type StoryHead } from '../stories/heads';
 
 type Q = Pick<Pool, 'query'>;
+
+/** An alert entry of alert_day, with the headline of its story. */
+export interface DayAlert extends AlertDayEntry {
+  headline: Pick<StoryHead, 'title' | 'url' | 'source'> | null;
+}
+
+/** Add each alert's story headline. Pure. */
+export function withHeadlines(
+  entries: AlertDayEntry[],
+  heads: Map<string, StoryHead>,
+): DayAlert[] {
+  return entries.map((e) => {
+    const h = e.storyId ? heads.get(e.storyId) : undefined;
+    return {
+      ...e,
+      headline: h ? { title: h.title, url: h.url, source: h.source } : null,
+    };
+  });
+}
 
 export interface AlertDayView {
   day: string;
   asOf: string;
   fired: number;
   suppressed: number;
-  alerts: (DayAlert & { storylineTitle: string | null })[];
+  alerts: DayAlert[];
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,7 +53,7 @@ export function dayRange(q: {
 
 export const ALERT_DAYS_LIMIT = 60;
 
-/** alert_day rows of a project, oldest day first, entries with headline and live storyline. */
+/** alert_day rows of a project, oldest day first, entries with their story's headline. */
 export async function alertDays(
   pool: Q,
   projectId: string,
@@ -58,19 +71,6 @@ export async function alertDays(
   );
   if (!rows.length) return [];
 
-  const lines = (
-    await pool.query(
-      `SELECT id, title, merged_into FROM storyline WHERE project_id = $1`,
-      [projectId],
-    )
-  ).rows.map((r) => ({
-    id: r.id as string,
-    title: r.title as string,
-    mergedInto: r.merged_into as string | null,
-  }));
-  const live = liveIds(lines);
-  const title = new Map(lines.map((l) => [l.id, l.title]));
-
   const entries = rows.flatMap((r) => r.alerts as AlertDayEntry[]);
   const heads = await storyHeads(pool, projectId, [
     ...new Set(entries.flatMap((e) => e.storyId ?? [])),
@@ -80,15 +80,6 @@ export async function alertDays(
     asOf: (r.as_of as Date).toISOString(),
     fired: r.fired,
     suppressed: r.suppressed,
-    alerts: withHeadlines(r.alerts as AlertDayEntry[], heads).map((e) => {
-      const id = e.storylineId
-        ? (live.get(e.storylineId) ?? e.storylineId)
-        : null;
-      return {
-        ...e,
-        storylineId: id,
-        storylineTitle: id ? (title.get(id) ?? null) : null,
-      };
-    }),
+    alerts: withHeadlines(r.alerts as AlertDayEntry[], heads),
   }));
 }

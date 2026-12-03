@@ -8,8 +8,8 @@
  *   model -> {"answer":"- sentence [3].", "gaps":"what the data cannot say"}
  *
  * Each step re-sends the question and every tool result so far. Before results reach the model,
- * code numbers every headline ([n], by URL), hides URLs and opaque ids, and gives stories and
- * storylines letter names (story-A, line-B: no digits, so the number check cannot trip on an
+ * code numbers every headline ([n], by URL), hides URLs and opaque ids, and gives stories
+ * letter names (story-A: no digits, so the number check cannot trip on an
  * id). The answer goes through checkText (agent/validate.ts) with the numbers of the results as
  * the allowed numbers; one failed check is fed back to the model, the last result is returned
  * with its flags either way.
@@ -25,7 +25,7 @@ export const RESEARCH_CONFIG = {
   maxCallsPerStep: 4,
   /** A tool result longer than this is cut (the model is told, and may narrow the call). */
   maxResultChars: 20_000,
-  model: LABEL_CONFIG.claudeModel,
+  model: 'claude-haiku-5-5',
   timeoutMs: 240_000,
 };
 
@@ -90,7 +90,6 @@ export interface ResearchResult {
   model: string;
   usage: Record<string, number>;
   storyNames: Record<string, string>;
-  storylineNames: Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -98,7 +97,7 @@ export interface ResearchResult {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}(?:\.\d+)?Z$/;
-const ALIAS_RE = /^(story|line)-[A-Z]{1,3}$/;
+const ALIAS_RE = /^story-[A-Z]{1,3}$/;
 const DROP = new Set(['url', 'gkgRecordId', 'copyOf']);
 const DATE_KEYS = ['ts', 'firstSeen', 'firstSliceTs', 'sliceTs'];
 
@@ -116,7 +115,6 @@ export class Registry {
   private byUrl = new Map<string, ResearchSource>();
   private rank = new Map<string, number>();
   readonly story = new Map<string, string>(); // uuid -> story-A
-  readonly line = new Map<string, string>(); // uuid -> line-A
   private back = new Map<string, string>(); // alias -> uuid
   /** Numbers (counts, rates) and dates the results state; the answer may use them. */
   readonly numbers = new Set<string>();
@@ -124,11 +122,11 @@ export class Registry {
   /** Sources actually shown to the model (a cut result hides the tail). */
   readonly shown = new Set<number>();
 
-  private alias(kind: 'story' | 'line', id: string): string {
-    const m = kind === 'story' ? this.story : this.line;
+  private alias(id: string): string {
+    const m = this.story;
     let a = m.get(id.toLowerCase());
     if (!a) {
-      a = `${kind}-${letters(m.size)}`;
+      a = `story-${letters(m.size)}`;
       m.set(id.toLowerCase(), a);
       this.back.set(a, id.toLowerCase());
     }
@@ -164,7 +162,7 @@ export class Registry {
       this.rank.set(url, rank);
     }
     if (s && !s.story && typeof o.story === 'string' && UUID_RE.test(o.story)) {
-      s.story = this.alias('story', o.story);
+      s.story = this.alias(o.story);
       s.storyId = o.story;
     }
     if (!s) {
@@ -177,7 +175,7 @@ export class Registry {
         outlet: (o.outlet ?? o.source ?? null) as string | null,
         date: when ? when.slice(0, 10) : '',
         ts: when ?? null,
-        story: story ? this.alias('story', story) : null,
+        story: story ? this.alias(story) : null,
         storyId: story ?? '',
       };
       this.sources.push(s);
@@ -188,7 +186,7 @@ export class Registry {
   }
 
   /** Replace ids, number the headlines, shorten timestamps, drop nulls; collect numbers and dates. */
-  present(v: unknown, key = ''): unknown {
+  present(v: unknown): unknown {
     if (v === null || v === undefined) return undefined;
     if (typeof v === 'number') {
       this.numbers.add(String(v));
@@ -196,7 +194,7 @@ export class Registry {
       return v;
     }
     if (typeof v === 'string') {
-      if (UUID_RE.test(v)) return this.alias(['id', 'mergedInto', 'storyline'].includes(key) ? 'line' : 'story', v);
+      if (UUID_RE.test(v)) return this.alias(v);
       const m = ISO_RE.exec(v);
       if (m) {
         this.dates.add(m[1]);
@@ -206,14 +204,14 @@ export class Registry {
       if (/^\d{4}-\d{2}-\d{2}$/.test(v)) this.dates.add(v);
       return v;
     }
-    if (Array.isArray(v)) return v.map((x) => this.present(x, key)).filter((x) => x !== undefined);
+    if (Array.isArray(v)) return v.map((x) => this.present(x)).filter((x) => x !== undefined);
     if (typeof v === 'object') {
       const o = v as Record<string, any>;
       const out: Record<string, unknown> = {};
       if (typeof o.url === 'string' && typeof o.title === 'string') out.n = this.register(o);
       for (const [k, x] of Object.entries(o)) {
         if (DROP.has(k)) continue;
-        const p = this.present(x, k);
+        const p = this.present(x);
         if (p !== undefined) out[k] = p;
       }
       return out;
@@ -248,10 +246,8 @@ const TOOL_DOC = `TOOLS (arguments are JSON; every result is JSON; dates are UTC
     (incident = counted). limit default 20, max 50. A search for something absent returns weak hits or none: read sim.
 - getStory {id, limit?, offset?}
     One story (cluster of headlines about the same event): all its headlines oldest first (copy:true marks near copies),
-    outlets, places, orgs, first/last seen, the pipeline's label for it, the storylines it is in, stories merged into it.
-- listStorylines {}   Storylines (situations made of incident stories) with their latest counts and trend.
-- getStorylineHistory {id, alerts?}   A storyline day by day: counts, trend (normal / new / escalating), incident stories that began each day (newest 5), the runs of days with the same trend, how many alert slices touched its stories (alerts:true lists them).
-- getDay {date}   One day: storyline rows, alerts and incident stories first seen that day. Alerts come in two scopes: "project"
+    outlets, places, orgs, first/last seen, the pipeline's label for it, stories merged into it.
+- getDay {date}   One day: alerts and incident stories first seen that day. Alerts come in two scopes: "project"
     (a volume spike over the whole project, no story attached; fired ones are merged into bursts with articles seen against expected) and "story"
     (one story's burst; fired or suppressed with a reason such as not_top_ranked or spike_cooldown). A fired alert counts 15-minute slices.
 - dailyCounts {from?, to?}   Per day: headlines, near copies, incident headlines, incident stories begun, alerts fired / suppressed.
@@ -335,7 +331,7 @@ async function datasetInfo(c: ToolCtx): Promise<string> {
   return (
     `"${r.name}": news headlines from GDELT, ${r.lo.toISOString().slice(0, 10)} to ${r.hi.toISOString().slice(0, 10)} (UTC), ` +
     `${r.originals} distinct headlines plus ${r.total - r.originals} near copies. Headlines are labelled incident or commentary by a model; ` +
-    'headlines are grouped into stories, stories into storylines, and a detector fires or suppresses alerts on story bursts.'
+    'headlines are grouped into stories, and a detector fires or suppresses alerts on story bursts.'
   );
 }
 
@@ -524,7 +520,6 @@ export async function research(
     model,
     usage,
     storyNames: Object.fromEntries([...reg.story].map(([id, a]) => [a, id])),
-    storylineNames: Object.fromEntries([...reg.line].map(([id, a]) => [a, id])),
   };
 }
 

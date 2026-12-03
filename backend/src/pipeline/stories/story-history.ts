@@ -6,7 +6,7 @@
  */
 import type { Pool } from 'pg';
 import type { SnapshotLabels, SnapshotTerm } from '../../db/schema';
-import { STORY_ROOTS } from '../storylines/sql';
+import { STORY_ROOTS } from './roots';
 import {
   availableDays,
   dayEnd,

@@ -1,4 +1,4 @@
-/** Rows for the SQL specs of storylines, corrections and the agent (not a spec itself). */
+/** Rows for the SQL specs of stories, labels and the brief (not a spec itself). */
 import type { Pool } from 'pg';
 
 const vec = `[${Array.from({ length: 384 }, (_, i) => (i === 0 ? 1 : 0)).join(',')}]`;

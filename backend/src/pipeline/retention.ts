@@ -1,5 +1,5 @@
 /**
- * Nightly cleanup of the storyline-input tables. Retention is measured in SLICE time
+ * Nightly cleanup of the snapshot and GDELT event tables. Retention is measured in SLICE time
  * (taken_at / slice_ts), not when the row was written, so a backfill that wrote old rows
  * in one afternoon is trimmed by the age of the news.
  */
