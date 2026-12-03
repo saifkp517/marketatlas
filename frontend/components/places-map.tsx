@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Place } from "@/lib/intel";
 
 // Where stories happen: one dot per place their headlines name, sized by how many headlines
-// name it. Escalating storylines in amber; places only commentary names are faint.
+// name it. Surging stories in amber.
 export function PlacesMap({
   places,
   height = 360,
@@ -14,8 +14,8 @@ export function PlacesMap({
 }: {
   places: Place[];
   height?: number;
-  /** Click on a dot: open its storyline. */
-  onOpen?: (storylineId: string) => void;
+  /** Click on a dot: open its story. */
+  onOpen?: (storyId: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [L, setL] = useState<typeof Leaflet | null>(null);
@@ -67,13 +67,13 @@ export function PlacesMap({
     const max = Math.max(1, ...places.map((p) => p.headlines));
     // biggest first, so small dots stay on top and clickable
     for (const p of [...places].sort((a, b) => b.headlines - a.headlines)) {
-      const tone = p.trend === "escalating" ? color("--amber") : p.incident ? color("--fg") : color("--fg-4");
+      const tone = p.surging ? color("--amber") : color("--fg");
       const dot = L.circleMarker([p.lat, p.lon], {
         radius: 4 + 14 * Math.sqrt(p.headlines / max),
         color: tone,
         weight: 1,
         fillColor: tone,
-        fillOpacity: p.incident ? 0.35 : 0.15,
+        fillOpacity: 0.35,
       });
       dot.bindTooltip(
         `<span class="places-tip-name">${esc(p.name)}</span><span class="places-tip-meta">${p.headlines} ${
@@ -81,7 +81,7 @@ export function PlacesMap({
         } · ${esc(p.title)}</span>`,
         { className: "places-tip", direction: "top", offset: [0, -4] },
       );
-      dot.on("click", () => open.current?.(p.storylineId));
+      dot.on("click", () => open.current?.(p.storyId));
       dot.addTo(g);
     }
     const core = corePlaces(places);

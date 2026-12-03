@@ -13,7 +13,6 @@ import type {
 import { createTestDb, sqlDescribe } from '../test-db';
 import { makeStory } from '../test-data';
 import { CSV_COLUMNS, incidentsCsv } from './csv';
-import { runStorylines } from './storylines';
 
 sqlDescribe('incident CSV (Postgres)', () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -47,7 +46,6 @@ sqlDescribe('incident CSV (Postgres)', () => {
       await makeStory(db.pool, p, h(30 + i), [`org${i}`, `org${i}b`], {
         label: null,
       });
-    await runStorylines(db.pool, p, now);
     // d was merged into b (as the nightly merge does): one incident, not two
     await db.pool.query(
       `UPDATE stories SET status = 'merged', merged_into = $1 WHERE id = $2`,
@@ -61,18 +59,13 @@ sqlDescribe('incident CSV (Postgres)', () => {
     const csv = await incidentsCsv(db.pool, p);
     const lines = csv.trimEnd().split('\r\n');
     expect(lines[0]).toBe(
-      'story_id,storyline_id,first_seen,label,reason,confidence,label_source,model_version,founding_headline,url,article_count,dup_count',
+      'story_id,first_seen,label,reason,confidence,label_source,model_version,founding_headline,url,article_count,dup_count',
     );
-    expect(CSV_COLUMNS).toHaveLength(12);
+    expect(CSV_COLUMNS).toHaveLength(11);
     expect(lines).toHaveLength(3); // header, a, b (c is commentary, d was merged into b)
-    const { rows: line } = await db.pool.query(
-      `SELECT storyline_id FROM storyline_story WHERE story_id = $1 AND removed_at IS NULL`,
-      [a],
-    );
     expect(lines[1]).toBe(
       [
         a,
-        line[0].storyline_id,
         h(50).toISOString(),
         'incident',
         'other',

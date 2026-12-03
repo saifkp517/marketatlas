@@ -1,8 +1,8 @@
 /**
  * Fills article.locations for rows saved before the column existed, by re-reading their GDELT
- * GKG files. Articles in storylines go first (the map needs them), then the rest.
+ * GKG files. Articles of incident stories go first (the map needs them), then the rest.
  *
- *   npx ts-node scripts/backfill-locations.ts [projectId] [--storylines-only]
+ *   npx ts-node scripts/backfill-locations.ts [projectId] [--incidents-only]
  */
 import 'dotenv/config';
 import { Pool } from 'pg';
@@ -13,24 +13,24 @@ import { openLines } from '../src/pipeline/fetch/stream';
 
 async function main() {
   const projectId = process.argv.slice(2).find((a) => !a.startsWith('--'));
-  const onlyLines = process.argv.includes('--storylines-only');
+  const onlyIncidents = process.argv.includes('--incidents-only');
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
   const { rows } = await pool.query<{
     file_stamp: string;
     ids: string[];
-    in_line: boolean;
+    incident: boolean;
   }>(
     `SELECT a.file_stamp, array_agg(a.gkg_record_id) AS ids,
-            bool_or(EXISTS (SELECT 1 FROM storyline_story m
-                             WHERE m.story_id = a.story_id AND m.removed_at IS NULL)) AS in_line
+            bool_or(EXISTS (SELECT 1 FROM story_label_current l
+                             WHERE l.story_id = a.story_id AND l.label = 'incident')) AS incident
        FROM article a
       WHERE a.locations IS NULL AND ($1::uuid IS NULL OR a.project_id = $1)
       GROUP BY a.file_stamp
-      ORDER BY in_line DESC, a.file_stamp DESC`,
+      ORDER BY incident DESC, a.file_stamp DESC`,
     [projectId ?? null],
   );
-  const todo = onlyLines ? rows.filter((r) => r.in_line) : rows;
+  const todo = onlyIncidents ? rows.filter((r) => r.incident) : rows;
   console.log(`${todo.length} files to read`);
 
   let done = 0;

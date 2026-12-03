@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Pool } from 'pg';
 import { research, ResearchResult } from '../src/research/researcher';
-import { STORY_ROOTS } from '../src/pipeline/storylines/sql';
+import { STORY_ROOTS } from '../src/pipeline/stories/roots';
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}`));
 const val = (k: string) => arg(k)?.split('=')[1];
@@ -79,14 +79,6 @@ async function truth(pid: string, question: string) {
     console.log(`  -> ${rows.length} stories; days with a first_seen: ${[...new Set(rows.map((r) => day(r.first_seen)))].join(' ')}`);
   }
   if (/rate|normal|escalat|above/.test(ql)) {
-    console.log('\n[truth] storyline_day rows (n7 vs baseline_weekly, trend):');
-    for (const r of await q(
-      `SELECT l.title, to_char(d.day,'MM-DD') AS day, d.n7, d.n14, d.baseline_weekly, d.trend, cardinality(d.new_incident_ids) AS added
-         FROM storyline_day d JOIN storyline l ON l.id = d.storyline_id
-        WHERE d.project_id = $1 AND l.merged_into IS NULL ORDER BY l.title, d.day`,
-      [pid],
-    ))
-      console.log(`  ${clip(r.title, 28).padEnd(28)} ${r.day} n7=${String(r.n7).padStart(3)} n14=${String(r.n14).padStart(3)} base=${String(r.baseline_weekly).padStart(5)} ${String(r.trend).padEnd(10)} +${r.added}`);
     console.log('\n[truth] per day: incident headlines (originals) / incident stories begun / alerts fired:');
     const days = await q(
       `WITH h AS (SELECT (a.ts AT TIME ZONE 'UTC')::date d, count(*) FILTER (WHERE l.label='incident' AND l.confidence >= 0.7) inc

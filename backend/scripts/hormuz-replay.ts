@@ -2,7 +2,7 @@
  * Replays the 15-day Hormuz dataset (experiments/hormuz-15d, real GDELT news, 2026-11-13 ..
  * 2026-11-29) through the pipeline on a replay clock, so the local database ends up holding what
  * the live loop would have written: stories, labels, detections and alerts (fired and
- * suppressed), hourly snapshots, storylines, daily rows, summaries, briefs and alert days.
+ * suppressed), hourly snapshots, daily story rankings, briefs and alert days.
  *
  * The clock walks 15-minute slices from the first to the last article. A slice only sees its
  * own articles (they are inserted when the clock reaches them, with their stored embeddings and
@@ -11,8 +11,8 @@
  *     dedup -> label the new originals -> attach to stories (+ hourly snapshots) -> burst
  *     detectors and alerts
  * At the end of each UTC day the nightly run goes with that day's last instant as "now" (so the
- * daily rows carry the day of the news they summarise): story merge + dormant + retention,
- * storylines, storyline_day, alert_day, summaries and the daily brief, then the baseline refit.
+ * rows carry the day of the news they summarise): story merge + dormant + retention,
+ * alert_day, story_rank_day and the daily brief, then the baseline refit.
  *
  * Everything is local: no GDELT, no Discord (webhook env removed, fetch to Discord refused,
  * alert senders deliver nowhere), no embedding calls. Language-model calls go through the
@@ -23,7 +23,7 @@
  *   npx ts-node --transpile-only scripts/hormuz-replay.ts --fresh     # drop and rebuild the project
  *   npx ts-node --transpile-only scripts/hormuz-replay.ts              # continue where it stopped
  *   npx ts-node --transpile-only scripts/hormuz-replay.ts --report     # per-day table, no replay
- *   flags: --until=2026-11-15 (stop after that day), --no-summaries (skip summaries and briefs),
+ *   flags: --until=2026-11-15 (stop after that day), --no-summaries (skip briefs),
  *          --org=<organization id> (default: the workspace of the oldest project),
  *          --name=<project name>, --label-jobs=4
  */
@@ -82,11 +82,9 @@ import { mergeProject } from '../src/pipeline/stories/nightly';
 import { writeRankDay } from '../src/pipeline/stories/rank-day';
 import { fitProject } from '../src/pipeline/bursts/detect';
 import { writeAlertDay } from '../src/pipeline/bursts/history';
-import { snapshotProject } from '../src/pipeline/storylines/daily';
-import { runStorylines } from '../src/pipeline/storylines/storylines';
 import { toSql } from '../src/pipeline/stories/vectors';
 import { reportsEnabled, runReports } from '../src/pipeline/agent/report';
-import { IncidentsService } from '../src/pipeline/storylines/incidents.service';
+import { IncidentsService } from '../src/pipeline/incidents/incidents.service';
 import { sampleConfig } from './sample-config';
 
 const DATA = join(__dirname, '../../experiments/hormuz-15d');
@@ -106,13 +104,6 @@ const DOMAIN = {
     'An incident is a concrete event that happened, or an official decision taken, in or around the Strait of Hormuz and the wider Gulf: an attack or strike, a drone or missile launch or shoot-down, a mine, explosion, fire, collision or sinking, a ship seized, detained, boarded, stopped or turned back, a blockade, closure or transit ban imposed or lifted, sanctions or a naval deployment ordered, a ceasefire, deal or talks held, signed or rejected. It reports what happened, to whom and where.',
   commentaryDef:
     'Commentary is everything about the situation that is not itself a new event: opinion and analysis, explainers and features, previews, forecasts and speculation, oil, shipping-rate, insurance and stock-market moves and reactions, statements of concern or condemnation, news roundups and live blogs, and general-news pages that mention the region only in passing.',
-};
-// the version-1 rule the migration seeds; inserted here only if the table is empty
-const ESCALATION_V1 = {
-  minIncidents7d: 3,
-  ratio: 2,
-  baselineWeeks: 4,
-  minBaselineWeekly: 0.5,
 };
 
 const incidents = new IncidentsService();
@@ -481,7 +472,7 @@ async function runSlice(pid: string, t: Date, d: Data) {
     );
 }
 
-/** Labels first (storylines read them), then the nightly steps, then the baseline refit. */
+/** Labels first (the rankings read them), then the nightly steps, then the baseline refit. */
 async function nightly(pid: string, now: Date) {
   const day = now.toISOString().slice(0, 10);
   for (let i = 0; i < 8; i++) {
@@ -510,25 +501,21 @@ async function nightly(pid: string, now: Date) {
     [pid, now, STORY_CONFIG.dormantHours],
   );
   await incidents.label(pid, 500);
-  await runStorylines(pool, pid, now);
-  await snapshotProject(pool, pid, now);
   await writeAlertDay(pool, pid, now);
-  if (reportsEnabled()) await runReports(pool, pid, now);
-  await fitProject(pool, pid, now);
-  // The ranking of the day as the clusters stand at its end.
+  // The ranking of the day as the clusters stand at its end (the brief reads it).
   const saved = await writeRankDay(pool, pid, day);
   console.log(`${day}: ${saved} story_rank_day rows saved`);
+  if (reportsEnabled()) await runReports(pool, pid, now);
+  await fitProject(pool, pid, now);
   const [st] = await q<{
-    lines: number;
     alerts: number;
     brief: number;
     candidates: number;
   }>(
-    `SELECT (SELECT count(*)::int FROM storyline_day WHERE project_id = $1 AND day = $2::date) AS lines,
-            (SELECT count(*)::int FROM alert_day WHERE project_id = $1 AND day = $2::date) AS alerts,
+    `SELECT (SELECT count(*)::int FROM alert_day WHERE project_id = $1 AND day = $2::date) AS alerts,
             (SELECT count(*)::int FROM brief WHERE project_id = $1 AND day = $2::date) AS brief,
-            (SELECT count(*)::int FROM storyline_day WHERE project_id = $1 AND day = $2::date
-               AND cardinality(incident_ids) > 0) AS candidates`,
+            (SELECT count(*)::int FROM story_rank_day WHERE project_id = $1 AND day = $2::date
+               AND scope = 'incidents') AS candidates`,
     [pid, day],
   );
   if (!st.alerts)
@@ -541,12 +528,12 @@ async function nightly(pid: string, now: Date) {
   ) {
     const r = await runReports(pool, pid, now);
     console.log(
-      `${day}: reports retry: ${r.summaries} summaries, brief ${r.brief ? 'written' : 'none'}${r.errors.length ? `, ${r.errors.join('; ')}` : ''}`,
+      `${day}: reports retry: brief ${r.brief ? 'written' : 'none'}${r.errors.length ? `, ${r.errors.join('; ')}` : ''}`,
     );
     if (r.brief) st.brief = 1;
   }
   console.log(
-    `${day}: nightly done (${st.lines} storyline rows, alert day saved, brief ${st.brief ? 'yes' : !reportsEnabled() ? 'off' : st.candidates ? 'MISSING' : 'none: no incidents yet'})`,
+    `${day}: nightly done (alert day saved, brief ${st.brief ? 'yes' : !reportsEnabled() ? 'off' : st.candidates ? 'MISSING' : 'none: no incidents yet'})`,
   );
 }
 
@@ -558,15 +545,12 @@ async function report(pid: string) {
              FROM stories s LEFT JOIN story_label_current l ON l.story_id = s.id
             WHERE s.project_id = $1 GROUP BY 1),
      a AS (SELECT ts::date AS day, count(*)::int AS articles FROM article WHERE project_id = $1 GROUP BY 1),
-     t AS (SELECT day, count(*) FILTER (WHERE trend = 'new')::int AS n_new,
-                  count(*) FILTER (WHERE trend = 'escalating')::int AS n_esc,
-                  count(*) FILTER (WHERE trend = 'steady')::int AS n_steady, count(*)::int AS lines
-             FROM storyline_day WHERE project_id = $1 GROUP BY 1),
+     t AS (SELECT day, count(*)::int AS ranked FROM story_rank_day
+            WHERE project_id = $1 AND scope = 'incidents' GROUP BY 1),
      b AS (SELECT DISTINCT ON (day) day, (numbers_ok AND links_ok) AS ok FROM brief
             WHERE project_id = $1 ORDER BY day, created_at DESC)
      SELECT days.day::text, coalesce(a.articles, 0) AS articles, coalesce(s.stories, 0) AS stories,
-            coalesce(s.incident_stories, 0) AS incidents, coalesce(t.n_new, 0) AS "new",
-            coalesce(t.n_esc, 0) AS esc, coalesce(t.n_steady, 0) AS steady, coalesce(t.lines, 0) AS lines,
+            coalesce(s.incident_stories, 0) AS incidents, coalesce(t.ranked, 0) AS ranked,
             coalesce(ad.fired, 0) AS fired, coalesce(ad.suppressed, 0) AS suppressed,
             ad.day IS NOT NULL AS alert_day,
             CASE WHEN b.day IS NULL THEN 'no' ELSE 'yes' END AS brief,
@@ -587,10 +571,6 @@ async function report(pid: string) {
 }
 
 async function main() {
-  await pool.query(
-    `INSERT INTO escalation_rule (version, params) VALUES (1, $1::jsonb) ON CONFLICT DO NOTHING`,
-    [JSON.stringify(ESCALATION_V1)],
-  );
   const d = loadData();
   const times = d.articles.map((a) => a.ts.getTime());
   const slices = sliceRange(

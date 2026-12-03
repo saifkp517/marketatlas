@@ -70,7 +70,6 @@ export interface ResearchResult {
   model: string;
   usage: Record<string, number>;
   storyNames: Record<string, string>;
-  storylineNames: Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -87,10 +86,8 @@ const TOOL_DOC = `TOOLS (arguments are JSON; every result is JSON; dates are UTC
     (incident = counted). limit default 20, max 50. A search for something absent returns weak hits or none: read sim.
 - getStory {id, limit?, offset?}
     One story (cluster of headlines about the same event): all its headlines oldest first (copy:true marks near copies),
-    outlets, places, orgs, first/last seen, the pipeline's label for it, the storylines it is in, stories merged into it.
-- listStorylines {}   Storylines (situations made of incident stories) with their latest counts and trend.
-- getStorylineHistory {id, alerts?}   A storyline day by day: counts, trend (normal / new / escalating), incident stories that began each day (newest 5), the runs of days with the same trend, how many alert slices touched its stories (alerts:true lists them).
-- getDay {date}   One day: storyline rows, alerts and incident stories first seen that day. Alerts come in two scopes: "project"
+    outlets, places, orgs, first/last seen, the pipeline's label for it, stories merged into it.
+- getDay {date}   One day: alerts and incident stories first seen that day. Alerts come in two scopes: "project"
     (a volume spike over the whole project, no story attached; fired ones are merged into bursts with articles seen against expected) and "story"
     (one story's burst; fired or suppressed with a reason such as not_top_ranked or spike_cooldown). A fired alert counts 15-minute slices.
 - dailyCounts {from?, to?}   Per day: headlines, near copies, incident headlines, incident stories begun, alerts fired / suppressed.
@@ -157,7 +154,7 @@ export async function datasetInfo(c: ToolCtx): Promise<string> {
   return (
     `"${r.name}": news headlines from GDELT, ${r.lo.toISOString().slice(0, 10)} to ${r.hi.toISOString().slice(0, 10)} (UTC), ` +
     `${r.originals} distinct headlines plus ${r.total - r.originals} near copies. Headlines are labelled incident or commentary by a model; ` +
-    'headlines are grouped into stories, stories into storylines, and a detector fires or suppresses alerts on story bursts.'
+    'headlines are grouped into stories, and a detector fires or suppresses alerts on story bursts.'
   );
 }
 
@@ -281,6 +278,5 @@ export async function research(
     model,
     usage,
     storyNames: Object.fromEntries([...reg.story].map(([id, a]) => [a, id])),
-    storylineNames: Object.fromEntries([...reg.line].map(([id, a]) => [a, id])),
   };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertEntry, Empty, Readout, SectionLabel } from "@/components/intel";
+import { AlertEntry, Empty, Loading, Readout, SectionLabel } from "@/components/intel";
 import { dayLabel, useIntel, type AlertDay } from "@/lib/intel";
 import { mono } from "@/lib/ui";
 import { ProjectFrame, type ProjectContext } from "../project-frame";
@@ -53,7 +53,9 @@ function Alerts({ orgId, project, base }: ProjectContext) {
         <p role="alert" className="text-[13px] text-danger">
           {error}
         </p>
-      ) : !data ? null : !days.length ? (
+      ) : !data ? (
+        <Loading what="Loading alerts" />
+      ) : !days.length ? (
         <Empty>No alert days saved yet. One row is written each night.</Empty>
       ) : (
         <>
@@ -91,7 +93,7 @@ function Day({ day: d, show, base }: { day: AlertDay; show: Show; base: string }
               <AlertEntry
                 key={`${a.sliceTs}-${a.storyId}-${i}`}
                 alert={a}
-                storyline={a.storylineId && a.storylineTitle ? { title: a.storylineTitle, href: `${base}/top-stories/${a.storylineId}` } : undefined}
+                storyHref={a.storyId ? `${base}/stories/${a.storyId}` : undefined}
               />
             ))}
           </ul>

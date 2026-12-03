@@ -115,8 +115,8 @@ export function ZoneMap({
       ly.circle.setStyle({
         color: z.color,
         fillColor: z.color,
-        weight: selected === z.id ? 3 : hovered === z.id ? 2.5 : 1.5,
-        fillOpacity: selected === z.id ? 0.24 : hovered === z.id ? 0.18 : 0.08,
+        weight: selected === z.id ? 3 : hovered === z.id ? 2.5 : 2,
+        fillOpacity: selected === z.id ? 0.28 : hovered === z.id ? 0.22 : 0.16,
       });
     }
     for (const [id, ly] of layers.current)
@@ -205,7 +205,7 @@ function addLayers(
   z: Zone,
   cb: { current: { onHover: (id: string | null) => void; onSelect: (id: string) => void; onChange: (id: string, p: Partial<Zone>) => void } },
 ): Layers {
-  const circle = L.circle([z.lat, z.lon], { radius: z.radiusKm * 1000, color: z.color, weight: 1.5, fillOpacity: 0.1 }).addTo(m);
+  const circle = L.circle([z.lat, z.lon], { radius: z.radiusKm * 1000, color: z.color, weight: 2, fillOpacity: 0.16 }).addTo(m);
   const label = L.tooltip({ permanent: true, direction: "center", className: "zone-label" });
   circle.bindTooltip(label);
   circle.on("mouseover", () => cb.current.onHover(z.id));

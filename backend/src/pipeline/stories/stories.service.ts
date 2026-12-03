@@ -8,7 +8,7 @@ import { pool } from '../../db/client';
 import { cleanupRetention } from '../retention';
 import { attachPending, AttachStats } from './attach';
 import { dedupPending } from './dedup';
-import { IncidentsService } from '../storylines/incidents.service';
+import { IncidentsService } from '../incidents/incidents.service';
 import { STORY_CONFIG } from './config';
 import { defaultEmbedder, Embedder } from './embedder';
 import { runNightly } from './nightly';
@@ -100,7 +100,7 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.log.error(`nightly cleanup failed: ${(e as Error).message}`);
     }
-    // after the merge: relabel merged survivors, assign storylines, save the daily summaries
+    // after the merge: relabel merged survivors, save the alert day, write the daily brief
     await this.incidents.daily(now);
   }
 }

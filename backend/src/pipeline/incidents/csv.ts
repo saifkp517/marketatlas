@@ -4,11 +4,9 @@
  * to the survivor. Ids are permanent, so the file can be joined with earlier exports.
  */
 import type { Pool } from 'pg';
-import { STORY_ROOTS } from './sql';
 
 export const CSV_COLUMNS = [
   'story_id',
-  'storyline_id',
   'first_seen',
   'label',
   'reason',
@@ -34,20 +32,11 @@ export async function incidentsCsv(
   projectId: string,
 ): Promise<string> {
   const { rows } = await pool.query(
-    `WITH RECURSIVE ${STORY_ROOTS},
-     line AS (
-       SELECT DISTINCT ON (r.root) r.root, m.storyline_id
-         FROM storyline_story m
-         JOIN story_root r ON r.id = m.story_id
-         JOIN storyline l ON l.id = m.storyline_id
-        WHERE m.removed_at IS NULL AND l.merged_into IS NULL
-        ORDER BY r.root, l.created_at, l.id)
-     SELECT s.id AS story_id, line.storyline_id, s.first_seen, lab.label, lab.reason, lab.confidence,
+    `SELECT s.id AS story_id, s.first_seen, lab.label, lab.reason, lab.confidence,
             lab.source AS label_source, lab.model_version, a.title AS founding_headline, a.url,
             s.article_count, s.dup_count
        FROM stories s
        JOIN story_label_current lab ON lab.story_id = s.id AND lab.label = 'incident'
-       LEFT JOIN line ON line.root = s.id
        LEFT JOIN LATERAL (
          SELECT a.title, a.url FROM article a WHERE a.story_id = s.id
           ORDER BY (a.duplicate_of IS NOT NULL), a.ts, a.gkg_record_id LIMIT 1) a ON true

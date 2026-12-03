@@ -436,8 +436,8 @@ export const article = pgTable(
   ],
 );
 
-// ---------- Storyline inputs ----------
-// Raw material for grouping stories into situations later. Nothing here is read by the pipeline.
+// ---------- GDELT events ----------
+// Raw event rows behind the articles. Nothing here is read by the pipeline.
 
 // A GDELT 2.0 event (Events/export file) that at least one kept article mentions.
 // Linked to articles through article_event, which is keyed by Mentions rows, not by SOURCEURL.
@@ -643,8 +643,6 @@ export interface AlertDayEntry {
   id: string | null;
   sliceTs: string;
   storyId: string | null;
-  /** The story's live storyline when the day row was written. */
-  storylineId: string | null;
   outcome: 'fired' | 'suppressed';
   /** Why a suppressed hit was dropped (see detections.reason). */
   reason: string | null;
@@ -661,7 +659,7 @@ export interface AlertDayEntry {
 
 // What alerting did on each UTC day of a project: every alert fired and every would-be alert
 // that a gate suppressed, with the reason. One row per project per day, written by the nightly
-// job; insert only (a trigger in the migration refuses UPDATE), like storyline_day.
+// job; insert only (a trigger in the migration refuses UPDATE).
 export const alertDay = pgTable(
   'alert_day',
   {
@@ -827,9 +825,8 @@ export const waitlistSignup = pgTable('waitlist_signup', {
   updatedAt: updatedAt(),
 });
 
-// ---------- Incident classification, storylines, daily summaries ----------
-// Plan: incidents vs commentary per story, storylines of incident stories, one saved summary
-// per storyline per day. Labels, corrections and daily rows are append-only.
+// ---------- Incident classification ----------
+// Incidents vs commentary per headline and per story. Labels and corrections are append-only.
 
 export const storyLabelKind = pgEnum('story_label_kind', [
   'incident',
@@ -852,12 +849,6 @@ export const storyLabelSource = pgEnum('story_label_source', [
   'model',
   'second_check',
   'human',
-]);
-export const membershipSource = pgEnum('membership_source', ['auto', 'user']);
-export const storylineTrend = pgEnum('storyline_trend', [
-  'escalating',
-  'new',
-  'steady',
 ]);
 
 // A project's own short definition of "incident" vs "commentary". Append-only versions;
@@ -915,7 +906,7 @@ export const storyLabel = pgTable(
   ],
 );
 
-// User corrections, append-only. Applied by writing story_label (human) or membership rows.
+// User corrections, append-only. Applied by writing story_label (human) rows.
 export const correction = pgTable(
   'correction',
   {
@@ -932,102 +923,6 @@ export const correction = pgTable(
     appliedAt: timestamp('applied_at', { withTimezone: true }),
   },
   (t) => [index('correction_project_idx').on(t.projectId, t.createdAt)],
-);
-
-// Escalation rule parameters, append-only versions; the code uses the highest version.
-export const escalationRule = pgTable('escalation_rule', {
-  version: integer('version').primaryKey(),
-  params: jsonb('params').notNull(),
-  createdAt: createdAt(),
-});
-
-// An ongoing situation: incident stories linked by shared rare entities (storylines/).
-// Permanent id; when two storylines join, the newer one gets merged_into.
-export const storyline = pgTable(
-  'storyline',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id')
-      .notNull()
-      .references(() => project.id, { onDelete: 'cascade' }),
-    // Haiku's title from the incident headlines (storylines/titles.ts); the founding story's
-    // headline until the first one. title_incidents = incident count it was written for.
-    title: text('title').notNull(),
-    titleIncidents: integer('title_incidents'),
-    titleModel: text('title_model'),
-    titledAt: timestamp('titled_at', { withTimezone: true }),
-    mergedInto: uuid('merged_into').references((): AnyPgColumn => storyline.id),
-    mergedAt: timestamp('merged_at', { withTimezone: true }),
-    createdAt: createdAt(),
-  },
-  (t) => [index('storyline_project_idx').on(t.projectId)],
-);
-
-// Membership history. A story is in at most one storyline at a time (removed_at IS NULL).
-// A row removed by a user (source user) stops the automatic pass from adding the story back.
-export const storylineStory = pgTable(
-  'storyline_story',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    storylineId: uuid('storyline_id')
-      .notNull()
-      .references(() => storyline.id, { onDelete: 'cascade' }),
-    storyId: uuid('story_id')
-      .notNull()
-      .references(() => stories.id, { onDelete: 'cascade' }),
-    source: membershipSource('source').notNull(),
-    addedAt: createdAt(),
-    removedAt: timestamp('removed_at', { withTimezone: true }),
-    removedBy: membershipSource('removed_by'),
-    createdBy: byUser('created_by'),
-  },
-  (t) => [
-    uniqueIndex('storyline_story_live_uq')
-      .on(t.storyId)
-      .where(sql`${t.removedAt} IS NULL`),
-    index('storyline_story_line_idx').on(t.storylineId),
-  ],
-);
-
-// The agent's memory: one saved summary per storyline per day. Insert only (a trigger in the
-// migration refuses UPDATE). "What is new since Monday" = Monday's row vs today's row.
-export const storylineDay = pgTable(
-  'storyline_day',
-  {
-    storylineId: uuid('storyline_id')
-      .notNull()
-      .references(() => storyline.id, { onDelete: 'cascade' }),
-    day: date('day').notNull(),
-    projectId: uuid('project_id')
-      .notNull()
-      .references(() => project.id, { onDelete: 'cascade' }),
-    asOf: timestamp('as_of', { withTimezone: true }).notNull(),
-    incidentIds: uuid('incident_ids').array().notNull(),
-    newIncidentIds: uuid('new_incident_ids').array().notNull(),
-    n7: integer('n7').notNull(),
-    n14: integer('n14').notNull(),
-    n30: integer('n30').notNull(),
-    baselineWeekly: doublePrecision('baseline_weekly').notNull(),
-    trend: storylineTrend('trend').notNull(),
-    ruleVersion: integer('rule_version').notNull(),
-    // Classifier model ids and domain version behind the labels counted that day.
-    modelVersions: text('model_versions').array().notNull(),
-    domainVersion: integer('domain_version'),
-    // burst_alert ids that fired in the day (24h to as_of) on the storyline's stories. Empty on
-    // rows written before this column; in the hash only when not empty (daily.ts rowHash).
-    alertIds: uuid('alert_ids')
-      .array()
-      .default(sql`'{}'::uuid[]`)
-      .notNull(),
-    // sha256 of the row's values at insert (daily.ts rowHash): a recomputed hash that differs
-    // means the row was changed after it was written.
-    rowHash: text('row_hash'),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.storylineId, t.day] }),
-    index('storyline_day_project_day_idx').on(t.projectId, t.day),
-  ],
 );
 
 // Every label given to a headline (article). The model labels each article once, never again
@@ -1063,34 +958,7 @@ export const articleLabel = pgTable(
   ],
 );
 
-// Storyline summaries (claude CLI), append-only. Written from a saved daily row
-// (storyline_day): the model only puts sentences around those numbers;
-// numbers_ok says whether every number in the text was found in that row or the incident dates.
-export const storylineSummary = pgTable(
-  'storyline_summary',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    storylineId: uuid('storyline_id')
-      .notNull()
-      .references(() => storyline.id, { onDelete: 'cascade' }),
-    day: date('day').notNull(),
-    text: text('text').notNull(),
-    model: text('model').notNull(),
-    numbersOk: boolean('numbers_ok').notNull(),
-    badNumbers: text('bad_numbers').array(),
-    incidentIds: uuid('incident_ids').array().notNull(),
-    // text keeps the model's [n] markers; rendered has them replaced by the headline links
-    // (agent/validate.ts). Rows written before the citation check have these null.
-    rendered: text('rendered'),
-    sources: jsonb('sources').$type<Source[]>(),
-    linksOk: boolean('links_ok'),
-    problems: text('problems').array(),
-    createdAt: createdAt(),
-  },
-  (t) => [index('storyline_summary_line_idx').on(t.storylineId, t.createdAt)],
-);
-
-// ---------- Briefs and agent answers (week 4) ----------
+// ---------- Daily brief ----------
 
 /** One numbered headline an [n] marker stands for. */
 export interface Source {
@@ -1101,8 +969,8 @@ export interface Source {
   date: string;
 }
 
-// The daily brief of a project: code builds the skeleton (top storylines, their numbers, their
-// numbered incident headlines), Haiku writes one or two sentences per storyline citing [n].
+// The daily brief of a project: code builds the skeleton (the top ranked incident stories, their
+// numbers, their numbered headlines), Haiku writes one or two sentences per story citing [n].
 // Append-only (a trigger in the migration refuses UPDATE); a regenerated brief is a new row.
 export const brief = pgTable(
   'brief',
@@ -1116,20 +984,19 @@ export const brief = pgTable(
     text: text('text').notNull(),
     // The same with every [n] replaced by the headline link, as markdown (Discord, export).
     rendered: text('rendered').notNull(),
-    // Structured form for the page: per storyline its title, trend, numbers line and sentences.
+    // Structured form for the page: per story its headline, labels, numbers line and sentences.
     sections: jsonb('sections')
       .$type<
         {
-          storylineId: string;
+          storyId: string;
           title: string;
-          trend: string;
+          labels: SnapshotLabels;
           numbers: string;
           sentences: string;
         }[]
       >()
       .notNull(),
     sources: jsonb('sources').$type<Source[]>().notNull(),
-    storylineIds: uuid('storyline_ids').array().notNull(),
     model: text('model').notNull(),
     numbersOk: boolean('numbers_ok').notNull(),
     linksOk: boolean('links_ok').notNull(),
@@ -1142,40 +1009,39 @@ export const brief = pgTable(
   (t) => [index('brief_project_day_idx').on(t.projectId, t.day, t.createdAt)],
 );
 
-// Questions put to the agent and the answers it gave. Append-only (trigger). The answer is
-// written from the diff of two saved storyline_day rows (facts); history is never recomputed.
-export const agentAnswer = pgTable(
-  'agent_answer',
+// ---------- Agent chat log ----------
+// One row per chat turn with an LLM agent (research, project setup): who asked, what was said,
+// what MarketAtlas handed the model (every tool call and its result), tokens and timing.
+export const agentLog = pgTable(
+  'agent_log',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id')
-      .notNull()
-      .references(() => project.id, { onDelete: 'cascade' }),
-    question: text('question').notNull(),
-    storylineId: uuid('storyline_id').references(() => storyline.id, {
-      onDelete: 'set null',
-    }),
-    sinceDay: date('since_day'),
-    toDay: date('to_day'),
-    // answered | no_storyline | no_history (no saved row for the since day) | no_change (nothing
-    // added or removed, or no row newer than the since day): written by code, no model text
-    outcome: text('outcome').notNull(),
-    // The computed diff the answer is built on (agent/diff.ts).
-    facts: jsonb('facts').$type<Record<string, unknown>>(),
-    text: text('text').notNull(),
-    rendered: text('rendered').notNull(),
-    sources: jsonb('sources').$type<Source[]>().notNull(),
-    model: text('model'), // null when code wrote the answer without the model
-    numbersOk: boolean('numbers_ok').notNull(),
-    linksOk: boolean('links_ok').notNull(),
-    problems: text('problems').array().notNull(),
-    // Model calls made: the pick call plus the write call(s). Usage is their summed tokens.
-    attempts: integer('attempts').notNull(),
+    // 'research' | 'setup'
+    agent: text('agent').notNull(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    // The user's message and the agent's reply.
+    input: text('input').notNull(),
+    output: text('output'),
+    // Earlier turns sent along as context.
+    history: jsonb('history'),
+    // Every model step: tool calls with arguments and the results MarketAtlas returned.
+    trace: jsonb('trace'),
+    // Extra per-agent data: research sources, the setup draft after the turn, ready flag.
+    extra: jsonb('extra'),
+    model: text('model'),
+    modelCalls: integer('model_calls'),
+    // Summed token counts: input, output, cacheRead, cacheCreate.
     usage: jsonb('usage').$type<Record<string, number>>(),
-    createdBy: byUser('created_by'),
+    durationMs: integer('duration_ms').notNull(),
+    error: text('error'),
     createdAt: createdAt(),
   },
-  (t) => [index('agent_answer_project_idx').on(t.projectId, t.createdAt)],
+  (t) => [
+    index('agent_log_org_idx').on(t.organizationId, t.createdAt),
+    index('agent_log_project_idx').on(t.projectId, t.createdAt),
+  ],
 );
 
 // ---------- Conversational agent ----------

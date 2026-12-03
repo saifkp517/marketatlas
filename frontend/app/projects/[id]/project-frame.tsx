@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { Loading } from "@/components/intel";
 import { api, authClient } from "@/lib/auth-client";
 import { deleteProject, projectsPath, type Project } from "@/lib/projects";
-import { danger, outlined } from "@/lib/ui";
+import { outlined } from "@/lib/ui";
 
 const TABS = [
   { href: "", label: "Overview" },
-  { href: "/top-stories", label: "Top stories" },
   { href: "/stories", label: "Stories" },
   { href: "/alerts", label: "Alerts" },
   { href: "/settings", label: "Settings" },
@@ -19,7 +19,7 @@ const TABS = [
 export type ProjectContext = { orgId: string; project: Project; base: string };
 
 // Every page inside a project: the same header (name, description, actions) and tabs,
-// so moving between Overview, Top stories, Stories, Alerts and Settings only changes what is under the tabs.
+// so moving between Overview, Stories, Alerts and Settings only changes what is under the tabs.
 export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => ReactNode }) {
   const { id } = useParams<{ id: string }>();
   return <AppShell>{() => <Inner id={id}>{children}</Inner>}</AppShell>;
@@ -28,6 +28,7 @@ export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => 
 function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) => ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const launchedNote = useSearchParams().get("setup") === "launched";
   const { data: org } = authClient.useActiveOrganization();
   const orgId = org?.id;
   const [project, setProject] = useState<{ orgId: string; p: Project } | null>(null);
@@ -64,7 +65,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
         {error}
       </p>
     );
-  if (!project || project.orgId !== orgId) return null;
+  if (!project || project.orgId !== orgId) return <Loading what="Loading project" />;
 
   const base = `/projects/${id}`;
   const active = (href: string) => (href ? pathname.startsWith(base + href) : pathname === base);
@@ -81,7 +82,12 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
             <Link href={`${base}/setup`} className={outlined}>
               Edit setup
             </Link>
-            <button type="button" className={danger} onClick={remove} disabled={deleting}>
+            <button
+              type="button"
+              className={`${outlined} text-fg-3 hover:!border-danger/60 hover:!text-danger`}
+              onClick={remove}
+              disabled={deleting}
+            >
               {deleting ? "Deleting…" : "Delete"}
             </button>
           </div>
@@ -101,6 +107,11 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
           ))}
         </nav>
       </header>
+      {launchedNote && (
+        <p role="status" className="mb-6 border border-line px-4 py-3 text-[13px] text-fg-2">
+          This project is already running, so its setup is locked. Areas and signals are fixed once news is being fetched.
+        </p>
+      )}
       {error && (
         <p role="alert" className="mb-4 text-[13px] text-danger">
           {error}

@@ -1,5 +1,5 @@
 /**
- * The check shared by storyline summaries, daily briefs and agent answers. The model only
+ * The check shared by daily briefs. The model only
  * writes sentences around facts code already has, so its output is held to two rules:
  *
  *   numbers: every number must come from the saved row(s) the caller passes, be part of a

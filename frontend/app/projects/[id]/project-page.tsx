@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckNote, Cited, Empty, SectionLabel, TrendBadge } from "@/components/intel";
+import { CheckNote, Cited, Empty, SectionLabel } from "@/components/intel";
+import { StoryBadges } from "@/components/story-parts";
 import { api } from "@/lib/auth-client";
 import { dayLabel, useIntel, type Brief, type Place } from "@/lib/intel";
 import { projectsPath } from "@/lib/projects";
@@ -104,7 +105,7 @@ function Overview({ orgId, project, base }: ProjectContext) {
         {!!places.data?.length && (
           <section className="mb-10">
             <SectionLabel>Where the top stories are</SectionLabel>
-            <PlacesMap places={places.data} onOpen={(sid) => router.push(`${base}/top-stories/${sid}`)} />
+            <PlacesMap places={places.data} onOpen={(sid) => router.push(`${base}/stories/${sid}`)} />
           </section>
         )}
         {brief.data !== undefined && <BriefView brief={brief.data} base={base} />}
@@ -114,22 +115,23 @@ function Overview({ orgId, project, base }: ProjectContext) {
   );
 }
 
-// The daily brief: per storyline its numbers (written by code) and the model's sentences, each
+// The daily brief: per top story its numbers (written by code) and the model's sentences, each
 // [n] a link to the headline it rests on. A brief that failed its number or citation check says so.
 function BriefView({ brief, base }: { brief: Brief | null; base: string }) {
-  if (!brief)
+  // Briefs saved before storylines were removed name storylines and have no story links: skip them.
+  if (!brief || brief.sections.some((s) => !s.storyId))
     return (
       <section className="mb-10">
         <SectionLabel>Daily brief</SectionLabel>
-        <Empty>No brief yet. It is written once a day from the top stories.</Empty>
+        <Empty>No brief for this day yet. It is written each night from the top 3 incident stories.</Empty>
       </section>
     );
   return (
     <section className="mb-10">
       <SectionLabel
         action={
-          <Link href={`${base}/top-stories`} className={textLink}>
-            All top stories
+          <Link href={`${base}/stories`} className={textLink}>
+            All stories
           </Link>
         }
       >
@@ -138,15 +140,16 @@ function BriefView({ brief, base }: { brief: Brief | null; base: string }) {
       </SectionLabel>
       <ul className="divide-y divide-line border-y border-line">
         {brief.sections.map((s) => (
-          <li key={s.storylineId} className="py-4 pr-2 pl-3">
+          <li key={s.storyId ?? s.title} className="py-4 pr-2 pl-3">
             <div className="flex items-start justify-between gap-4">
-              <Link
-                href={`${base}/top-stories/${s.storylineId}`}
-                className="text-[15px] leading-snug text-fg hover:underline"
-              >
-                {s.title}
-              </Link>
-              <TrendBadge trend={s.trend} />
+              {s.storyId ? (
+                <Link href={`${base}/stories/${s.storyId}`} className="text-[15px] leading-snug text-fg hover:underline">
+                  {s.title}
+                </Link>
+              ) : (
+                <span className="text-[15px] leading-snug text-fg">{s.title}</span>
+              )}
+              {s.labels && <StoryBadges labels={s.labels} />}
             </div>
             <p className="mt-1 text-[12px] text-fg-4 tabular-nums">{s.numbers}</p>
             <p className="mt-2 text-[14px] leading-relaxed text-fg-2">
@@ -157,6 +160,37 @@ function BriefView({ brief, base }: { brief: Brief | null; base: string }) {
       </ul>
     </section>
   );
+}
+
+// The same headline syndicated by several outlets shows once, with how many copies were folded in.
+const titleKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 60);
+function collapse(articles: Article[]) {
+  const out: { a: Article; copies: number }[] = [];
+  const at = new Map<string, number>();
+  for (const a of articles) {
+    const k = titleKey(a.title);
+    const i = at.get(k);
+    if (i === undefined) {
+      at.set(k, out.length);
+      out.push({ a, copies: 0 });
+    } else out[i].copies++;
+  }
+  return out;
+}
+
+// GDELT gives full names ("Tehran, Tehran, Iran"), once per mention and in several forms ("Iran",
+// "Iranian", "Iran (General)"): show each place once, by its own name.
+function placesOf(a: Article) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of a.places) {
+    const name = p.split(",")[0].replace(/\s*\(general\)$/i, "").trim();
+    const k = name.toLowerCase().replace(/(ian|ians|i)$/, "");
+    if (!name || seen.has(k)) continue;
+    seen.add(k);
+    out.push(name);
+  }
+  return out;
 }
 
 // One quiet line instead of a panel: people care about the news, not the files behind it.
@@ -195,7 +229,7 @@ function Feed({
         </p>
       ) : (
         <ul className="divide-y divide-line border-y border-line" aria-live="polite">
-          {articles.map((a) => (
+          {collapse(articles).map(({ a, copies }) => (
             <li
               key={a.gkgRecordId}
               className={`py-3 pr-2 pl-3 transition-colors duration-1000 ${
@@ -208,7 +242,8 @@ function Feed({
               <p className="mt-1 truncate text-[12px] text-fg-4">
                 {a.source}
                 {a.ts && ` · ${ago(a.ts)}`}
-                {a.places.length > 0 && ` · ${a.places.slice(0, 3).join(", ")}`}
+                {copies > 0 && ` · +${copies} similar`}
+                {placesOf(a).length > 0 && ` · ${placesOf(a).slice(0, 3).join(", ")}`}
               </p>
             </li>
           ))}

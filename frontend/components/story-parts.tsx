@@ -24,7 +24,7 @@ export function StoryBadges({ labels: l }: { labels: StoryLabels }) {
       <span className={`${BADGE} ${surging ? "border-amber/40 bg-amber-dim text-amber" : "border-line text-fg-3"}`}>
         {l.momentum}
         {surging && l.momentumMultiple != null && (
-          <span className="ml-1.5 normal-case tracking-normal">~{l.momentumMultiple < 10 ? l.momentumMultiple.toFixed(1) : Math.round(l.momentumMultiple)}x its earlier share</span>
+          <span className="ml-1.5 normal-case tracking-normal">{l.momentumMultiple < 10 ? l.momentumMultiple.toFixed(1) : Math.round(l.momentumMultiple)}× its earlier share</span>
         )}
       </span>
       <span className={`${BADGE} border-line text-fg-3`}>{l.focus}</span>

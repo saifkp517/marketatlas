@@ -1,7 +1,7 @@
 /**
  * Dedup, the step between filtering and labeling / clustering:
  *
- *   filter -> embed + dedup (here) -> label originals -> attach to stories -> storylines
+ *   filter -> embed + dedup (here) -> label originals -> attach to stories
  *
  * Every kept headline is embedded (once) and compared, oldest first, with the project's
  * ORIGINAL headlines (not copies) from the dedupWindowHours before it. The closest original

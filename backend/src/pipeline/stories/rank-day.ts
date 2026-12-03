@@ -10,7 +10,7 @@
  * Insert only: a day that is already saved is left as it is.
  */
 import type { Pool } from 'pg';
-import { STORY_ROOTS } from '../storylines/sql';
+import { STORY_ROOTS } from './roots';
 import { dayEnd, loadStoryItems, rankAt, type StoryItems } from './ranked';
 
 type Q = Pick<Pool, 'query'>;

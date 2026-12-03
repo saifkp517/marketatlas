@@ -1,0 +1,653 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8818e211-007c-4402-81bf-dc4a31d1001d",
+  "prevIds": [
+    "9ff361fc-1b3e-451a-9242-158222c2ea41"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline_day"
+      ],
+      "writes": [
+        "s|fk|public.storyline_day.storyline_day_storyline_id_storyline_id_fkey",
+        "n|fk|public.storyline_day.storyline_day_storyline_id_storyline_id_fkey",
+        "e|fk|public.storyline_day.storyline_day_storyline_id_storyline_id_fkey",
+        "n|con|public.storyline_day.storyline_day_storyline_id_storyline_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.storyline_day",
+        "n|sch|public",
+        "e|col|public.storyline_day.storyline_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline_story"
+      ],
+      "writes": [
+        "s|fk|public.storyline_story.storyline_story_storyline_id_storyline_id_fkey",
+        "n|fk|public.storyline_story.storyline_story_storyline_id_storyline_id_fkey",
+        "e|fk|public.storyline_story.storyline_story_storyline_id_storyline_id_fkey",
+        "n|con|public.storyline_story.storyline_story_storyline_id_storyline_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.storyline_story",
+        "n|sch|public",
+        "e|col|public.storyline_story.storyline_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline_summary"
+      ],
+      "writes": [
+        "s|fk|public.storyline_summary.storyline_summary_storyline_id_storyline_id_fkey",
+        "n|fk|public.storyline_summary.storyline_summary_storyline_id_storyline_id_fkey",
+        "e|fk|public.storyline_summary.storyline_summary_storyline_id_storyline_id_fkey",
+        "n|con|public.storyline_summary.storyline_summary_storyline_id_storyline_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.storyline_summary",
+        "n|sch|public",
+        "e|col|public.storyline_summary.storyline_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_answer"
+      ],
+      "writes": [
+        "s|fk|public.agent_answer.agent_answer_storyline_id_storyline_id_fkey",
+        "n|fk|public.agent_answer.agent_answer_storyline_id_storyline_id_fkey",
+        "e|fk|public.agent_answer.agent_answer_storyline_id_storyline_id_fkey",
+        "n|con|public.agent_answer.agent_answer_storyline_id_storyline_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_answer",
+        "n|sch|public",
+        "e|col|public.agent_answer.storyline_id"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "escalation_rule"
+      ],
+      "writes": [
+        "s|tbl|public.escalation_rule",
+        "n|tbl|public.escalation_rule",
+        "e|tbl|public.escalation_rule",
+        "n|rel|public.escalation_rule",
+        "n|type|public.escalation_rule"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline"
+      ],
+      "writes": [
+        "s|tbl|public.storyline",
+        "n|tbl|public.storyline",
+        "e|tbl|public.storyline",
+        "n|rel|public.storyline",
+        "n|type|public.storyline"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline_day"
+      ],
+      "writes": [
+        "s|tbl|public.storyline_day",
+        "n|tbl|public.storyline_day",
+        "e|tbl|public.storyline_day",
+        "n|rel|public.storyline_day",
+        "n|type|public.storyline_day"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline_story"
+      ],
+      "writes": [
+        "s|tbl|public.storyline_story",
+        "n|tbl|public.storyline_story",
+        "e|tbl|public.storyline_story",
+        "n|rel|public.storyline_story",
+        "n|type|public.storyline_story"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "storyline_summary"
+      ],
+      "writes": [
+        "s|tbl|public.storyline_summary",
+        "n|tbl|public.storyline_summary",
+        "e|tbl|public.storyline_summary",
+        "n|rel|public.storyline_summary",
+        "n|type|public.storyline_summary"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_answer"
+      ],
+      "writes": [
+        "s|tbl|public.agent_answer",
+        "n|tbl|public.agent_answer",
+        "e|tbl|public.agent_answer",
+        "n|rel|public.agent_answer",
+        "n|type|public.agent_answer"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "brief",
+        "storyline_ids"
+      ],
+      "writes": [
+        "s|col|public.brief.storyline_ids",
+        "n|col|public.brief.storyline_ids",
+        "e|col|public.brief.storyline_ids"
+      ],
+      "reads": [
+        "n|tbl|public.brief",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "membership_source"
+      ],
+      "writes": [
+        "s|enum|public.membership_source",
+        "n|enum|public.membership_source",
+        "e|enum|public.membership_source",
+        "n|type|public.membership_source"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "storyline_trend"
+      ],
+      "writes": [
+        "s|enum|public.storyline_trend",
+        "n|enum|public.storyline_trend",
+        "e|enum|public.storyline_trend",
+        "n|type|public.storyline_trend"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"escalation_rule\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"storyline\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"storyline_day\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"storyline_story\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"storyline_summary\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"agent_answer\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"membership_source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"storyline_trend\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"escalation_rule\",\"version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"escalation_rule\",\"params\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"escalation_rule\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"title\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"merged_into\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"merged_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"storyline_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"day\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"as_of\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"incident_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"new_incident_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"n7\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"n14\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"n30\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"baseline_weekly\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"trend\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"rule_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"model_versions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"domain_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"storyline_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"story_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"removed_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"removed_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_story\",\"created_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"row_hash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"storyline_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"day\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"numbers_ok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"bad_numbers\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"incident_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"question\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"storyline_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"since_day\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"to_day\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"outcome\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"facts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"rendered\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"sources\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"numbers_ok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"links_ok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"problems\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"attempts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"usage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"created_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"agent_answer\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"brief\",\"storyline_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"rendered\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"sources\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"links_ok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_summary\",\"problems\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"title_incidents\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"title_model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline\",\"titled_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"storyline_day\",\"alert_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"storyline_project_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"storyline_day_project_day_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"storyline_story_live_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"storyline_story_line_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"storyline_summary_line_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"agent_answer_project_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline\",\"storyline_project_id_project_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline\",\"storyline_merged_into_storyline_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline_day\",\"storyline_day_storyline_id_storyline_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline_day\",\"storyline_day_project_id_project_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline_story\",\"storyline_story_storyline_id_storyline_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline_story\",\"storyline_story_story_id_stories_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline_story\",\"storyline_story_created_by_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"storyline_summary\",\"storyline_summary_storyline_id_storyline_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"agent_answer\",\"agent_answer_project_id_project_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"agent_answer\",\"agent_answer_storyline_id_storyline_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"agent_answer\",\"agent_answer_created_by_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"storyline_day\",\"storyline_day_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"escalation_rule\",\"escalation_rule_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"storyline\",\"storyline_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"storyline_story\",\"storyline_story_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"storyline_summary\",\"storyline_summary_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"agent_answer\",\"agent_answer_pkey\"]"
+    }
+  ]
+}

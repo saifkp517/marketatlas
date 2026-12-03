@@ -1,23 +1,8 @@
 /**
- * What the writers (summaries, briefs, answers) are shown: saved daily rows and, for each
- * incident story in them, its founding headline with link and its reason.
+ * Facts about stories for readers of the saved data: the founding headline of a story with its
+ * link and label reason, and the story a merged story became.
  */
 import type { Pool } from 'pg';
-import type { Source } from '../../db/schema';
-
-/** A storyline_day row as the writers read it. */
-export interface DayRow {
-  storyline_id: string;
-  day: string;
-  n7: number;
-  n14: number;
-  n30: number;
-  baseline_weekly: number;
-  trend: string;
-  rule_version?: number;
-  incident_ids: string[];
-  new_incident_ids: string[];
-}
 
 export interface IncidentFact {
   storyId: string;
@@ -30,13 +15,7 @@ export interface IncidentFact {
   reason: string | null;
 }
 
-export const fmtNum = (x: number) =>
-  Number.isInteger(x) ? String(x) : x.toFixed(1);
-
-/** Trend wording is code's: a stored "steady" reads "normal". */
-export const trendWord = (t: string) => (t === 'steady' ? 'normal' : t);
-
-/** Dates are YYYY-MM-DD in UTC, as everywhere else in the storyline code. */
+/** Dates are YYYY-MM-DD in UTC, as everywhere else. */
 export const dayOf = (d: Date | string) =>
   (d instanceof Date ? d.toISOString() : d).slice(0, 10);
 
@@ -100,65 +79,4 @@ export async function incidentFacts(
     if (f) out.set(asked, f);
   }
   return out;
-}
-
-/** Numbered sources [from], [from+1], ... for the facts, in the order given. */
-export function toSources(facts: IncidentFact[], from = 1): Source[] {
-  return facts.map((f, i) => ({
-    n: from + i,
-    storyId: f.storyId,
-    url: f.url,
-    title: f.headline,
-    date: f.date,
-  }));
-}
-
-/** One prompt line: "[3] 2026-11-24 seizure_detention [new]: headline". */
-export function sourceLine(s: Source, f: IncidentFact, isNew: boolean): string {
-  return `[${s.n}] ${s.date}${f.reason ? ` ${f.reason}` : ''}${isNew ? ' [new]' : ''}: ${s.title}`;
-}
-
-/** Numbers of a saved row the text may use: its counts, rate, and the window sizes. */
-export function rowNumbers(row: DayRow): string[] {
-  return [
-    String(row.n7),
-    String(row.n14),
-    String(row.n30),
-    fmtNum(Number(row.baseline_weekly)),
-    String(row.new_incident_ids.length),
-    String(row.incident_ids.length),
-    '7',
-    '14',
-    '30',
-  ];
-}
-
-/**
- * The incidents of a row to show: all new ones first, then the most recent, up to `cap`,
- * oldest first (the order a reader follows).
- */
-export function pickIncidents(
-  row: DayRow,
-  facts: Map<string, IncidentFact>,
-  cap: number,
-): IncidentFact[] {
-  const isNew = new Set(
-    row.new_incident_ids.map((id) => facts.get(id)?.storyId ?? id),
-  );
-  const all = [
-    ...new Map(
-      row.incident_ids
-        .map((id) => facts.get(id))
-        .filter((f): f is IncidentFact => !!f)
-        .map((f) => [f.storyId, f] as const),
-    ).values(),
-  ].sort(
-    (a, b) => a.at.localeCompare(b.at) || a.storyId.localeCompare(b.storyId),
-  );
-  const newest = [...all].reverse();
-  const keep = new Set<string>();
-  for (const f of newest.filter((f) => isNew.has(f.storyId)))
-    if (keep.size < cap) keep.add(f.storyId);
-  for (const f of newest) if (keep.size < cap) keep.add(f.storyId);
-  return all.filter((f) => keep.has(f.storyId));
 }

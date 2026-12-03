@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Empty, SectionLabel } from "@/components/intel";
+import { Empty, SectionLabel, Loading } from "@/components/intel";
 import { RankMove, Sparkline, StoryBadges, TERMS } from "@/components/story-parts";
 import { dayLabel, useIntel, type RankedStories, type RankedStory } from "@/lib/intel";
 import { mono } from "@/lib/ui";
@@ -67,8 +67,15 @@ function Stories({ orgId, project, base }: ProjectContext) {
         {view?.asOf && ` · ${dayLabel(view.asOf)}`}
       </SectionLabel>
 
-      <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-fg-4">
-        <span>Score = 0.45 sources + 0.25 size + 0.20 velocity + 0.10 coherence, each scaled 0–1 across the stories shown.</span>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-fg-4">
+        <span>Ranked by how widely a story is reported, how big and how fast it is growing.</span>
+        <details className="group">
+          <summary className="cursor-pointer text-fg-3 hover:text-fg-2">How ranking works</summary>
+          <span className="mt-1 block">
+            Score = 0.45 outlets + 0.25 headlines + 0.20 growth + 0.10 how tightly the headlines agree, each scaled 0–1
+            across the stories shown.
+          </span>
+        </details>
         <span aria-hidden className="hidden items-center gap-3 sm:inline-flex">
           {TERMS.map((t) => (
             <span key={t.id} className="inline-flex items-center gap-1.5">
@@ -77,13 +84,15 @@ function Stories({ orgId, project, base }: ProjectContext) {
             </span>
           ))}
         </span>
-      </p>
+      </div>
 
       {error ? (
         <p role="alert" className="text-[13px] text-danger">
           {error}
         </p>
-      ) : !view ? null : !view.stories.length ? (
+      ) : !view ? (
+        <Loading what="Ranking stories" />
+      ) : !view.stories.length ? (
         <Empty>{incidents ? "No incident stories on this day." : "No stories on this day."}</Empty>
       ) : (
         <div className={`border-y border-line transition-opacity ${loading ? "opacity-50" : ""}`}>

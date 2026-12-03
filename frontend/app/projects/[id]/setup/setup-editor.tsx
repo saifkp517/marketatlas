@@ -19,9 +19,11 @@ import {
   type ReactNode,
 } from "react";
 import { AppShell } from "@/components/app-shell";
+import { Loading } from "@/components/intel";
 import { ChipInput } from "@/components/chip-input";
 import { Popover } from "@/components/popover";
 import { ThemePicker } from "@/components/theme-picker";
+import { GuidePanel } from "@/components/guide-panel";
 import { api, authClient } from "@/lib/auth-client";
 import {
   BUCKET_TEMPLATES,
@@ -73,7 +75,7 @@ function SetupEditor({ id }: { id: string }) {
         if (!live) return;
         if (error || !data)
           return setError(error?.message ?? "Project not found.");
-        if (data.launchedAt) return router.replace(`/projects/${id}`);
+        if (data.launchedAt) return router.replace(`/projects/${id}?setup=launched`);
         setLoaded({
           name: data.name,
           description: data.description ?? "",
@@ -87,7 +89,12 @@ function SetupEditor({ id }: { id: string }) {
   }, [orgId, id, router]);
 
   if (error) return <p className="p-10 text-[14px] text-fg-3">{error}</p>;
-  if (!orgId || !loaded) return null;
+  if (!orgId || !loaded)
+    return (
+      <div className="px-6">
+        <Loading what="Opening the editor" />
+      </div>
+    );
   return <Editor key={id} orgId={orgId} id={id} initial={loaded} />;
 }
 
@@ -115,6 +122,9 @@ function Editor({
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [suggest, setSuggest] = useState<Record<string, string[]>>({});
   const [checking, setChecking] = useState<Record<string, boolean>>({});
+  const [panel, setPanel] = useState<"guide" | "outline">(
+    initial.state.zones.length || initial.state.buckets.length ? "outline" : "guide",
+  );
 
   const patchZone = useCallback(
     (zid: string, p: Partial<Zone>) =>
@@ -338,8 +348,39 @@ function Editor({
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* ---------- Outline ---------- */}
-        <aside className="order-2 flex min-h-0 flex-1 flex-col border-line bg-surface lg:order-1 lg:w-[320px] lg:flex-none lg:border-r">
-          {bucket ? (
+        <aside className="order-2 flex min-h-0 flex-1 flex-col border-line bg-surface lg:order-1 lg:w-[360px] lg:flex-none lg:border-r">
+          <div role="tablist" aria-label="Left panel" className="flex h-10 shrink-0 gap-5 border-b border-line px-4">
+            {(["guide", "outline"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={panel === t}
+                onClick={() => setPanel(t)}
+                className={`-mb-px border-b text-[13px] transition-colors ${
+                  panel === t ? "border-fg text-fg" : "border-transparent text-fg-3 hover:text-fg"
+                }`}
+              >
+                {t === "guide" ? "Guide" : "Outline"}
+              </button>
+            ))}
+          </div>
+          <GuidePanel
+            hidden={panel !== "guide"}
+            projectId={id}
+            orgId={orgId}
+              name={name}
+              description={description}
+              state={s}
+              onApply={(n) => {
+                setName(n.name);
+                setDescription(n.description);
+                const added = n.state.zones.find((z) => !s.zones.some((o) => o.id === z.id));
+                setS(n.state);
+                if (added) setFocus((f) => ({ id: added.id, n: (f?.n ?? 0) + 1 }));
+              }}
+            />
+          {panel !== "outline" ? null : bucket ? (
             <BucketDetail
               b={bucket}
               onBack={() => setBucketSel(null)}

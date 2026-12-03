@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { Readout, SectionLabel } from "@/components/intel";
+import { Readout, SectionLabel, Loading } from "@/components/intel";
 import { StoryBadges } from "@/components/story-parts";
 import { dayLabel, spanLabel, useIntel, type StoryHistory } from "@/lib/intel";
 import { mono, textLink } from "@/lib/ui";
@@ -36,7 +36,13 @@ function Story({ orgId, project, base }: ProjectContext) {
         </p>
       </>
     );
-  if (!h) return back;
+  if (!h)
+    return (
+      <>
+        {back}
+        <Loading what="Loading story" />
+      </>
+    );
 
   const now = h.days[h.days.length - 1];
   const title = h.headline?.title ?? "Headline not found";
@@ -65,8 +71,8 @@ function Story({ orgId, project, base }: ProjectContext) {
       <div className="mt-6 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
         <Readout label="Rank" value={`#${now.rank}`} hint={`of ${now.ranked}, ${dayLabel(now.day)}`} />
         <Readout label="Score" value={now.score.toFixed(2)} hint="0 to 1" />
-        <Readout label="Headlines" value={h.totalHeadlines} hint={`${now.newHeadlines.length} on ${dayLabel(now.day, false)}`} />
-        <Readout label="Outlets" value={h.totalOutlets} hint={`${now.outlets} on ${dayLabel(now.day, false)}`} />
+        <Readout label="Headlines" value={h.totalHeadlines} hint={now.newHeadlines.length ? `${now.newHeadlines.length} new on ${dayLabel(now.day, false)}` : `none new on ${dayLabel(now.day, false)}`} />
+        <Readout label="Outlets" value={h.totalOutlets} hint={`${now.outlets} reporting on ${dayLabel(now.day, false)}`} />
       </div>
 
       <div className="mt-10 grid gap-10 sm:grid-cols-2">
@@ -163,7 +169,7 @@ function RankChart({ days }: { days: Point[] }) {
           </circle>
         ))}
       </svg>
-      <Axis from={days[0].day} to={days[days.length - 1].day} left={`#${best} best`} right={`#${worst} lowest`} />
+      <Axis from={days[0].day} to={days[days.length - 1].day} left={`top: #${best}`} right={`bottom: #${worst}`} />
     </>
   );
 }
@@ -184,7 +190,7 @@ function BarChart({ days }: { days: Point[] }) {
           );
         })}
       </svg>
-      <Axis from={days[0].day} to={days[days.length - 1].day} right={`most ${max}`} />
+      <Axis from={days[0].day} to={days[days.length - 1].day} right={`peak: ${max} a day`} />
     </>
   );
 }

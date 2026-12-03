@@ -6,8 +6,8 @@
  * root), so a day shows what the clusters look like in hindsight, not what was shown that day.
  */
 import type { Pool } from 'pg';
-import { storyHeads, type StoryHead } from '../storylines/history';
-import { STORY_ROOTS } from '../storylines/sql';
+import { storyHeads, type StoryHead } from './heads';
+import { STORY_ROOTS } from './roots';
 import {
   SAMPLER_CONFIG,
   coherence,

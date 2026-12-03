@@ -3,11 +3,10 @@
  * appended, never edited (project_domain; current = highest version).
  *
  * A new version does NOT relabel anything. Headlines are labeled once (labeler.ts) and each
- * label records the domain_version it was made under, and each storyline_day row records the
- * version behind its counts. Relabeling on every edit would
- *   - rewrite what past daily rows were counted from: the baseline of the weeks before would be
- *     counted under the new definition and the last 7 days under the old one (or the reverse),
- *     which makes the trend meaningless until all of it is relabeled;
+ * label records the domain_version it was made under. Relabeling on every edit would
+ *   - rewrite what past rankings and alert days were counted from: the weeks before would be
+ *     counted under the new definition and the last days under the old one (or the reverse),
+ *     which makes comparisons meaningless until all of it is relabeled;
  *   - spend a model call per headline for what may be a wording tweak.
  * So new headlines are labeled under the new version, old labels keep theirs, and GET reports
  * how many current labels are from an older version (staleLabels). Relabeling is a deliberate

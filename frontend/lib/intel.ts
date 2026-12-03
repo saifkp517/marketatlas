@@ -5,86 +5,24 @@ import { api } from "@/lib/auth-client";
 
 // Shapes of the intelligence endpoints (backend/src/projects/intel.controller.ts).
 
-export type Trend = "escalating" | "new" | "steady";
-
 /** One numbered headline an [n] marker in model text stands for. */
 export type Source = { n: number; url: string; title: string; date: string };
 
-export type Storyline = {
-  id: string;
-  title: string;
-  incidents: number;
-  commentary: number;
-  firstSeen: string | null;
-  lastSeen: string | null;
-  day: string | null;
-  n7: number | null;
-  n30: number | null;
-  baselineWeekly: number | null;
-  trend: Trend | null;
-  summary: string | null;
-  summaryDay: string | null;
-  summaryOk: boolean | null;
-};
-
 export type Label = "incident" | "commentary";
 
-export type Headline = {
-  gkgRecordId: string;
-  title: string;
-  url: string;
-  source: string;
-  ts: string | null;
-  label: Label | null;
-  reason: string | null;
-  confidence: number | null;
-  copies: number;
-};
-
-export type Story = {
-  id: string;
-  label: Label | null;
-  reason: string | null;
-  firstSeen: string;
-  lastSeen: string;
-  headlines: Headline[];
-};
-
-export type DayRow = {
-  day: string;
-  n7: number;
-  n14: number;
-  n30: number;
-  baselineWeekly: number;
-  trend: Trend;
-  incidents: number;
-  added: number;
-};
-
+/** One place named by the headlines of a top story (GET places). */
 export type Place = {
   name: string;
   cc: string;
   lat: number;
   lon: number;
   headlines: number;
-  storylineId: string;
+  storyId: string;
+  /** The story's headline. */
   title: string;
-  trend: Trend | null;
-  incident: boolean;
+  /** The story is surging in the ranking. */
+  surging: boolean;
 };
-
-export type Outlet = { source: string; headlines: number };
-
-export type StorylineDetail = Storyline & {
-  sources: Source[];
-  days: DayRow[];
-  stories: Story[];
-  places: Place[];
-  outlets: Outlet[];
-};
-
-/** The headline that stands for a story. */
-export type StoryHead = { id: string; title: string | null; url: string | null; source: string | null; firstSeen: string };
 
 /** One alert, fired or suppressed, as alert_day saved it. */
 export type DayAlert = {
@@ -92,49 +30,19 @@ export type DayAlert = {
   id: string | null;
   sliceTs: string;
   storyId: string | null;
-  storylineId: string | null;
   outcome: "fired" | "suppressed";
   reason: string | null;
   kinds: string[];
   headline: { title: string | null; url: string | null; source: string | null } | null;
 };
 
-export type HistoryDay = {
-  day: string;
-  asOf: string;
-  n7: number;
-  n14: number;
-  n30: number;
-  baselineWeekly: number;
-  trend: Trend;
-  /** Set when the trend differs from the day before. */
-  trendChange: { from: Trend; to: Trend } | null;
-  incidents: number;
-  added: number;
-  alertIds: string[];
-  newIncidents: StoryHead[];
-  summary: { text: string; sources: Source[]; numbersOk: boolean; linksOk: boolean | null; model: string } | null;
-  alerts: DayAlert[];
-};
-
-export type MergedStoryline = { id: string; title: string; mergedInto: string; mergedAt: string | null };
-
-/** GET storylines/:id/history, days oldest first. */
-export type StorylineHistory = {
-  storylineId: string;
-  title: string;
-  mergedInto: string | null;
-  merged: MergedStoryline[];
-  days: HistoryDay[];
-};
-
-/** One day of GET alerts: entries name the storyline they belong to now. */
+/** One day of GET alerts. */
 export type AlertDay = {
   day: string;
   asOf: string;
   fired: number;
   suppressed: number;
-  alerts: (DayAlert & { storylineTitle: string | null })[];
+  alerts: DayAlert[];
 };
 
 export type StoryLabels = {
@@ -228,7 +136,8 @@ export type Brief = {
   day: string;
   numbersOk: boolean;
   linksOk: boolean;
-  sections: { storylineId: string; title: string; trend: Trend | "normal"; numbers: string; sentences: string }[];
+  /** storyId and labels are missing on briefs written before the brief was built from ranked stories. */
+  sections: { storyId?: string; title: string; labels?: StoryLabels; numbers: string; sentences: string }[];
   sources: Source[];
 };
 
@@ -253,8 +162,6 @@ export function useIntel<T>(orgId: string | undefined, path: string | null) {
   const fresh = state.key === key;
   return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload: load };
 }
-
-export const TREND_LABEL: Record<Trend, string> = { escalating: "Above normal", new: "New", steady: "Normal" };
 
 /** "2026-11-27" or an ISO time -> "27 Nov 2026" (UTC). */
 export function dayLabel(value: string, year = true) {
@@ -298,17 +205,3 @@ export const SUPPRESS_LABEL: Record<string, string> = {
 };
 
 export const KIND_LABEL: Record<string, string> = { spike: "Spike", building: "Building" };
-
-export const REASON_LABEL: Record<string, string> = {
-  physical_attack: "Attack",
-  seizure_detention: "Seizure",
-  official_action: "Official action",
-  outage_breach: "Outage",
-  launch_deal: "Launch or deal",
-  result_outcome: "Result",
-  market_reaction: "Market reaction",
-  opinion_analysis: "Opinion",
-  feature: "Feature",
-  preview_speculation: "Preview",
-  other: "Other",
-};
