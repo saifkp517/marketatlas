@@ -133,7 +133,7 @@ export function ChatWidget({ orgId, projectId, projectName }: { orgId: string; p
             exit={{ opacity: 0, y: 16, scale: 0.95, filter: "blur(4px)" }}
             transition={spring}
             style={{ transformOrigin: "bottom right" }}
-            className="flex h-[min(620px,calc(100vh-7rem))] w-[min(400px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl shadow-black/50"
+            className="flex h-[min(620px,calc(100dvh-10rem))] w-[min(400px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl shadow-black/50"
           >
             <header className="flex items-center gap-3 border-b border-line px-4 py-3">
               <motion.div
