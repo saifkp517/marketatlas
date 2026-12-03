@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AgentChatService } from '../agent/agent-chat.service';
+import { AnalyticsController } from './analytics.controller';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { ChatController } from './chat.controller';
 import { IntelController } from './intel.controller';
@@ -9,7 +10,13 @@ import { ProjectsService } from './projects.service';
 
 @Module({
   imports: [PipelineModule],
-  controllers: [ProjectsController, IntelController, ChatController, McpController],
+  controllers: [
+    ProjectsController,
+    IntelController,
+    AnalyticsController,
+    ChatController,
+    McpController,
+  ],
   providers: [ProjectsService, AgentChatService],
   exports: [ProjectsService],
 })

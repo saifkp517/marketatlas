@@ -225,7 +225,7 @@ async function rootMap(
 }
 
 /** The project's now: the end of its newest finished file, at most the real now. */
-async function projectNow(
+export async function projectNow(
   pool: Q,
   projectId: string,
   lastTs: number,
