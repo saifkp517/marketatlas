@@ -79,10 +79,7 @@ async function main() {
       if (r.gaps) console.log(`\n${dim('Not shown by the data: ' + r.gaps)}`);
       console.log('\n' + dim('Sources:'));
       for (const s of r.sources) console.log(dim(`  [${s.n}] ${s.date} ${s.outlet ?? ''} · ${clip(s.title, 90)}\n       ${s.url}`));
-      const ok = r.check.numbersOk && r.check.linksOk && r.check.coverageOk !== false;
-      console.log(
-        dim(`\n${ok ? '✓ checks pass' : '✗ checks failed: ' + r.check.problems.join(' | ')} · ${r.sources.length} sources · ${secs}s\n`),
-      );
+      console.log(dim(`\n${r.sources.length} sources · ${secs}s\n`));
       if (r.answer) history.push({ question, answer: r.answer });
     } catch (e) {
       console.log(`\nerror: ${(e as Error).message}\n`);

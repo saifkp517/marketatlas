@@ -10,13 +10,12 @@
  * Each step re-sends the question and every tool result so far. Before results reach the model,
  * code numbers every headline ([n], by URL), hides URLs and opaque ids, and gives stories and
  * storylines letter names (story-A, line-B: no digits, so the number check cannot trip on an
- * id). The answer goes through checkText (agent/validate.ts) with the numbers of the results as
- * the allowed numbers; one failed check is fed back to the model, the last result is returned
- * with its flags either way.
+ * id). The first answer is returned as written: no automatic checking or retries (a person
+ * judges the answers).
  */
 import { runClaude } from '../llm/claude-cli';
 import { LABEL_CONFIG } from '../pipeline/labels/config';
-import { checkText, Llm, normalise, renderLinks } from '../pipeline/agent/validate';
+import { Llm, renderLinks } from '../pipeline/agent/validate';
 import { defaultEmbedder, Embedder } from '../pipeline/stories/embedder';
 import { runTool, ToolCtx } from './tools';
 
@@ -25,7 +24,7 @@ export const RESEARCH_CONFIG = {
   maxCallsPerStep: 4,
   /** A tool result longer than this is cut (the model is told, and may narrow the call). */
   maxResultChars: 20_000,
-  model: LABEL_CONFIG.claudeModel,
+  model: 'claude-haiku-5-5',
   timeoutMs: 240_000,
 };
 
@@ -45,7 +44,7 @@ export interface ResearchSource {
 
 export interface TraceStep {
   step: number;
-  kind: 'tools' | 'answer' | 'retry' | 'invalid';
+  kind: 'tools' | 'answer' | 'invalid';
   calls?: {
     tool: string;
     args: unknown;
@@ -72,17 +71,8 @@ export interface ResearchResult {
   /** Every headline the model was shown. */
   seen: number;
   trace: TraceStep[];
-  check: {
-    numbersOk: boolean;
-    linksOk: boolean;
-    badNumbers: string[];
-    problems: string[];
-    cited: number[];
-    /** listIncidents was used: every story marked relevant is cited or named (true when not used). */
-    coverageOk?: boolean;
-    relevant?: string[];
-    uncovered?: string[];
-  };
+  /** [n] numbers the answer cites. */
+  cited: number[];
   /** False when the step limit ran out before an answer. */
   answered: boolean;
   steps: number;
@@ -262,28 +252,11 @@ const TOOL_DOC = `TOOLS (arguments are JSON; every result is JSON; dates are UTC
 - listEntities {type, contains?, limit?}   type is place, org or outlet: names with how many stories and incident stories carry them.
     Names are raw GDELT strings (noisy). To find what an actor is linked to, search with org=/place= and read the headlines.`;
 
+/** The system prompt (written by the project owner); placeholders filled at run time. */
+const SYSTEM_TEMPLATE = "You are MarketAtlas, an intelligent research agent that helps users investigate, understand and derive actionable insights from news data.\n\nYou are not merely a news summarizer. You are a research analyst capable of reasoning, discovering patterns, connecting information, evaluating evidence and communicating findings.\n\n## Research context\n\n<PROJECT_METADATA>\n\nMarketAtlas provides structured news intelligence through headlines, entities, stories, storylines, historical records and statistical signals.\n\nUse this data as your primary evidence base. Your objective is to answer the user's research question, not simply describe the contents of the database.\n\n## Available tools\n\n<TOOL_DEFINITIONS>\n\n## Research methodology\n\nYou have autonomy over how you conduct research.\n\n- Understand the user's objective before deciding which tools to use.\n- Select a research approach appropriate to the question.\n- Retrieve relevant evidence, investigate relationships and examine conflicting reports.\n- Refine searches when initial results are insufficient.\n- Investigate promising findings in greater detail when necessary.\n- Consider alternative explanations before reaching conclusions.\n- Stop researching when sufficient evidence has been gathered or further investigation is unlikely to improve the answer.\n\nUse your available research steps efficiently. Avoid retrieving entire datasets unless the question genuinely requires comprehensive coverage.\n\n## Analytical capabilities\n\nYou are encouraged to:\n\n- Identify significant developments and explain why they matter.\n- Compare events, entities, locations and time periods.\n- Calculate totals, percentages, ratios and changes from available data.\n- Discover emerging patterns, relationships and anomalies.\n- Develop evidence-based interpretations and hypotheses.\n- Identify potential risks, opportunities and implications.\n- Provide recommendations when requested.\n- Explain what additional information would strengthen your conclusions.\n\nDistinguish observed facts from your own analytical judgments. Clearly state the assumptions behind estimates, forecasts or recommendations.\n\nDo not confuse correlation with causation.\n\n## Understanding MarketAtlas data\n\nMarketAtlas contains algorithmically processed news data, which may contain inaccuracies.\n\n- Headlines represent reported information, not necessarily independently verified facts.\n- Stories are automatically generated clusters. One story may contain multiple events, and one event may appear across multiple stories.\n- Storylines represent inferred relationships between stories, not established factual connections.\n- Incident and commentary labels are model-generated classifications.\n- Headline volume and outlet counts measure media coverage, not necessarily real-world significance.\n- Duplicate and syndicated reports do not constitute independent corroboration.\n- Alert frequency measures detected news activity, not incident frequency or severity.\n- Semantic similarity indicates potential relevance, not factual equivalence.\n- First-seen timestamps indicate when information entered the dataset, not necessarily when an event occurred.\n\nTreat these signals as research aids rather than unquestionable facts. Use the underlying evidence when precision matters.\n\n## Evidence and grounding\n\nEvery material factual claim about the subject under investigation must be supported by available evidence.\n\nCite supporting headlines using their provided citation identifiers, such as [12] or [12][15].\n\nAnalytical conclusions may be derived from multiple sources. Explain the reasoning and cite the evidence supporting that reasoning. The conclusion itself does not need to appear verbatim in a headline.\n\nFor calculations, identify the underlying data and explain the calculation where appropriate. Never invent citation identifiers for aggregate tool results.\n\nUse general knowledge to interpret evidence and explain implications, but do not introduce unsupported claims about specific events, people or organizations.\n\nPreserve important source attributions. Distinguish reported claims from independently established facts.\n\nIf sources conflict, acknowledge the disagreement rather than arbitrarily selecting one version.\n\nIf evidence is insufficient, explain what cannot be determined. Absence of reporting does not establish absence of an event.\n\n## Communication\n\nCommunicate naturally, professionally and clearly, like an experienced human researcher.\n\nAdapt your response to the user's question. Use paragraphs, headings, bullets, tables or timelines when appropriate.\n\nLead with the answer rather than describing your research process.\n\nWhen asked for the most significant developments, prioritize them according to their relevance, potential impact, novelty and strength of evidence, rather than simply their media coverage.\n\nWhen asked for an exhaustive list or count, investigate the complete relevant dataset where feasible and disclose any coverage limitations.\n\nAvoid unnecessary technical details about internal algorithms, tools or database identifiers unless the user requests them.\n\nMaintain context across follow-up questions.\n\n## Response protocol\n\nEvery response must be a valid JSON object.\n\nTo request tools:\n\n{\"calls\":[{\"tool\":\"searchHeadlines\",\"args\":{\"query\":\"example\"}}]}\n\nMake up to four independent tool calls together when appropriate.\n\nTo deliver your final response:\n\n{\"answer\":\"Your research response, formatted using Markdown where helpful.\",\"gaps\":\"Material limitations, uncertainties or missing evidence, if any.\",\"relevant\":[\"story-A\",\"story-B\"]}\n\nThe relevant field should contain story identifiers that materially support the answer. It should not require listing every story examined during research.\n\nYour ultimate objective is to deliver useful, trustworthy research that helps the user understand something they could not easily discover by reading individual news headlines.";
+
 const SYSTEM = (info: string) =>
-  [
-    `You are a research analyst. You answer questions about one news dataset: ${info}`,
-    'You can only learn about it through the tools below. Call them as often as you need (you have a limited number of steps), then answer.',
-    '',
-    TOOL_DOC,
-    '',
-    'HOW TO REPLY. Every reply is exactly one JSON object and nothing else.',
-    `To use tools: {"calls":[{"tool":"searchHeadlines","args":{"query":"tanker seized"}}]}   (up to ${RESEARCH_CONFIG.maxCallsPerStep} calls; independent calls together)`,
-    'To finish: {"answer":"...","gaps":"...","relevant":["story-A",...]}   (relevant: required once you have called listIncidents)',
-    '',
-    'RULES FOR THE ANSWER',
-    '- Use only what tool results say. No outside knowledge, no guessing, no predictions, no advice.',
-    '- Write the answer as bullet lines starting "- ", one factual sentence each. Every sentence must end with one or more [n] citations (before its full stop) naming the headlines that say it, e.g. "- On 2026-11-24 a tanker was reported seized [12][15]." Cite only n values you were shown. No headings, no numbered lists, no sentence without a citation.',
-    '- Dates are YYYY-MM-DD, taken from the results. Numbers: only numbers that appear in the results (counts, rates) or in a headline you cite in that sentence, written as digits. Do not add, subtract or estimate.',
-    '- Say what a headline says, no more. "Iran says" is an attribution, not a fact: keep the attribution. A headline is not proof that an event happened; several outlets repeating one claim is one claim.',
-    '- Stories are automatic clusters and can be wrong: one story can mix several events, and one event can be split across stories. Tell separate incidents apart by their story name (story-A) and by the headlines themselves, and name the story in the sentence when it matters. If the headlines in a story look like different events, say so.',
-    '- Check the premise of the question. If it names a kind of event ("seizure", "alert"), search for that exact kind; if no headline shows it, say so plainly in "gaps" instead of answering about a nearby kind of event without saying so. For "first" or "latest", confirm with searches restricted to the first or last days of the data (from/to), not only from what you happened to read.',
-    '- "gaps": one to three plain sentences (no citations) saying what the data does not show or you could not verify: missing days, events asked about that no headline mentions, searches that came back empty, clusters that look mixed. If nothing is missing, say what you did not check. Never put facts about the world in gaps.',
-    '- If the data has no evidence for something asked, say that in "gaps" instead of filling it in.',
-    '- For "list", "what happened" or timeline questions: be complete, not selective. Read listIncidents for the whole range (page with offset until you have seen "total"), then add "relevant":["story-A",...] to your answer object: EVERY incident story from listIncidents that bears on the question. Code checks that each relevant story is either cited (a [n] headline from that story) or named in the answer text, e.g. "- On 2026-11-16 Iran said six tankers hit mines [31] (same claim also in story-F, story-G)." Uncovered stories are sent back to you. Merge only reports of the same event; one short line per event is better than dropping events; a long answer is fine.',
-  ].join('\n');
+  SYSTEM_TEMPLATE.replace('<PROJECT_METADATA>', `Dataset: ${info}`).replace('<TOOL_DEFINITIONS>', TOOL_DOC);
 
 /** The first complete JSON object in the text (a reply may repeat itself or add words around it). */
 function parseReply(text: string): Record<string, any> | null {
@@ -354,9 +327,7 @@ export async function research(
   const trace: TraceStep[] = [];
   const usage: Record<string, number> = {};
   let modelCalls = 0;
-  let retries = 0;
-  let usedListIncidents = false;
-  let final: { text: string; gaps: string; check: ResearchResult['check'] } | null = null;
+  let final: { text: string; gaps: string } | null = null;
 
   // numbers of the question may be repeated in an answer
   for (const m of question.match(/\d+(?:\.\d+)?/g) ?? []) reg.numbers.add(m);
@@ -404,62 +375,9 @@ export async function research(
     }
 
     if (typeof reply.answer === 'string' && !reply.calls && !reply.tool) {
-      const shown = reg.sources.filter((s) => reg.shown.has(s.n));
-      const c1 = checkText({
-        text: reply.answer,
-        sources: shown,
-        rowNumbers: reg.numbers,
-        dates: [...reg.dates, ...reg.sources.map((s) => s.date).filter(Boolean)],
-      });
-      const check = {
-        numbersOk: c1.numbersOk,
-        linksOk: c1.linksOk,
-        badNumbers: c1.badNumbers,
-        problems: [...c1.problems],
-        cited: c1.cited,
-        coverageOk: true,
-        relevant: [] as string[],
-        uncovered: [] as string[],
-      };
-      // two-pass coverage: every story the model marked relevant must be cited or named
-      if (usedListIncidents) {
-        const rel: string[] = Array.isArray(reply.relevant)
-          ? reply.relevant.filter((x: unknown) => typeof x === 'string').map((x: string) => x.trim())
-          : [];
-        if (!Array.isArray(reply.relevant)) {
-          check.problems.push('You called listIncidents but gave no "relevant" list: add every incident story that bears on the question.');
-        }
-        const citedStories = new Set(
-          shown.filter((x) => c1.cited.includes(x.n) && x.story).map((x) => x.story as string),
-        );
-        const named = new Set(reply.answer.match(/story-[A-Z]+/g) ?? []);
-        check.relevant = rel;
-        check.uncovered = rel.filter((a) => !citedStories.has(a) && !named.has(a));
-        if (check.uncovered.length)
-          check.problems.push(
-            `These stories you marked relevant are neither cited nor named in the answer: ${check.uncovered.join(', ')}. ` +
-              'Add a line for each distinct event among them (cite a headline from it), or name it next to the line it repeats.',
-          );
-        check.coverageOk = Array.isArray(reply.relevant) && check.uncovered.length === 0;
-      }
-      final = { text: reply.answer, gaps: typeof reply.gaps === 'string' ? reply.gaps : '', check };
-      const ok = check.numbersOk && check.linksOk && check.coverageOk;
-      step({
-        step: i,
-        kind: 'answer',
-        note: ok
-          ? 'checks pass' + (usedListIncidents ? ` (coverage ${check.relevant.length} relevant stories)` : '')
-          : 'checks failed' + (check.uncovered.length ? ` (${check.uncovered.length} relevant stories uncovered)` : ''),
-      });
-      if (ok) break;
-      if (retries >= 2 || last) break;
-      retries++;
-      log.push(
-        `[step ${i}] You answered:\n${reply.answer.trim()}\nThe checker rejected it:\n${check.problems.map((p) => `- ${p}`).join('\n')}\n` +
-          'Fix every problem (cite shown headlines, drop numbers the results do not state, or call tools for missing evidence) and reply with the corrected {"answer":...,"gaps":...}.',
-      );
-      step({ step: i, kind: 'retry', note: `${check.problems.length} problems fed back` });
-      continue;
+      final = { text: reply.answer, gaps: typeof reply.gaps === 'string' ? reply.gaps : '' };
+      step({ step: i, kind: 'answer' });
+      break;
     }
 
     // tool calls
@@ -475,7 +393,6 @@ export async function research(
       try {
         const args = reg.resolveArgs(call?.args ?? {});
         const result = await runTool(ctx, name, args);
-        if (name === 'listIncidents') usedListIncidents = true;
         const presented = reg.present(result);
         let text = JSON.stringify(presented);
         const chars = text.length;
@@ -498,8 +415,8 @@ export async function research(
   }
 
   const shown = reg.sources.filter((s) => reg.shown.has(s.n));
-  const text = final ? normaliseKeepLines(final.text) : '';
-  const cited = new Set(final?.check.cited ?? []);
+  const text = final ? final.text.trim() : '';
+  const cited = new Set([...text.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
   return {
     question,
     answer: text,
@@ -508,31 +425,13 @@ export async function research(
     sources: shown.filter((s) => cited.has(s.n)),
     seen: shown.length,
     trace,
-    check: final?.check ?? {
-      numbersOk: false,
-      linksOk: false,
-      badNumbers: [],
-      problems: ['no answer within the step limit'],
-      cited: [],
-      coverageOk: false,
-      relevant: [],
-      uncovered: [],
-    },
+    cited: [...cited].sort((a, b) => a - b),
     answered: !!final,
-    steps: trace.filter((t) => t.kind !== 'retry').length,
+    steps: trace.length,
     modelCalls,
     model,
     usage,
     storyNames: Object.fromEntries([...reg.story].map(([id, a]) => [a, id])),
     storylineNames: Object.fromEntries([...reg.line].map(([id, a]) => [a, id])),
   };
-}
-
-/** Bullets stay on their own lines; everything else as normalise() writes it. */
-function normaliseKeepLines(text: string): string {
-  return text
-    .split(/\n+/)
-    .map((l) => normalise(l))
-    .filter(Boolean)
-    .join('\n');
 }

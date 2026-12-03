@@ -1,6 +1,6 @@
 /**
  * Runs the researcher (src/research) over a list of questions against the local database and
- * prints, for each: the answer, its numbered sources, the tool trace and the checkText result,
+ * prints, for each: the answer, its numbered sources and the tool trace,
  * then ground-truth helpers (queried straight from the tables) so a person can score:
  *   relevant evidence retrieved / events missed / incidents confused / claims unsupported /
  *   claims traceable to a URL.
@@ -205,8 +205,6 @@ async function main() {
       console.log(`\nSOURCES (${result.sources.length} cited of ${result.seen} shown):`);
       for (const s of result.sources)
         console.log(`  [${s.n}] ${s.date} ${s.story ?? '-'} ${s.outlet} | ${clip(s.title, 90)}\n      ${s.url}`);
-      console.log(`\nCHECK: numbersOk=${result.check.numbersOk} linksOk=${result.check.linksOk} cited=${result.check.cited.length}` +
-        (result.check.problems.length ? `\n  problems:\n${result.check.problems.map((p) => '   - ' + p).join('\n')}` : ''));
       console.log(`\nTRACE (${result.steps} steps, ${result.modelCalls} model calls, ${seconds}s):`);
       for (const t of result.trace)
         if (t.kind === 'tools')
