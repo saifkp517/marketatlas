@@ -47,6 +47,7 @@ export interface TurnSummary {
   attempts: number;
   model: string;
   costUsd: number;
+  switchTo?: { id: string; name: string };
 }
 
 /** A job without its report (the report is fetched by itself: GET jobs/:jobId). */
@@ -63,6 +64,7 @@ export const turnSummary = (t: TurnResult): TurnSummary => ({
   attempts: t.attempts,
   model: t.model,
   costUsd: t.costUsd,
+  ...(t.switchTo ? { switchTo: t.switchTo } : {}),
 });
 
 /**

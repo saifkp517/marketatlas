@@ -55,6 +55,8 @@ export interface TurnResult {
   model: string;
   usage: Record<string, number>;
   costUsd: number;
+  /** switchProject was called: the client moves the chat there. */
+  switchTo?: { id: string; name: string };
 }
 
 export interface TurnOptions {
@@ -161,5 +163,6 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
     model,
     usage,
     costUsd,
+    ...(t.switchTo ? { switchTo: t.switchTo } : {}),
   };
 }

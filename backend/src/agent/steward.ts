@@ -12,7 +12,7 @@
 import type { Pool } from 'pg';
 import type { AgentRunner } from '../llm/claude-agent';
 import type { ToolCtx } from '../research/tools';
-import { CallTrace, CAPABILITIES, RESEARCH_CAPABILITIES } from './capabilities';
+import { CallTrace, CAPABILITIES, PROJECT_CAPABILITIES, RESEARCH_CAPABILITIES } from './capabilities';
 import { Kitchen } from './kitchen';
 import { stewardSystem } from './prompt';
 import {
@@ -95,7 +95,7 @@ export class Steward {
         model: this.o.model ?? STEWARD_CONFIG.model,
         system: stewardSystem,
         maxCalls: STEWARD_CONFIG.maxCalls,
-        capabilities: [...CAPABILITIES, ...RESEARCH_CAPABILITIES],
+        capabilities: [...CAPABILITIES, ...RESEARCH_CAPABILITIES, ...PROJECT_CAPABILITIES],
         kitchen: this.kitchen.handle(sessionId),
         datasetInfo: this.o.datasetInfo,
         signal: opts.signal,

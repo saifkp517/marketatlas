@@ -144,17 +144,19 @@ export interface ResearchOptions {
 /** Name, span and size of the project, for the system prompt. */
 export async function datasetInfo(c: ToolCtx): Promise<string> {
   const { rows } = await c.pool.query(
-    `SELECT p.name, min(a.ts) AS lo, max(a.ts) AS hi,
+    `SELECT p.name, p.description, min(a.ts) AS lo, max(a.ts) AS hi,
             count(*) FILTER (WHERE a.duplicate_of IS NULL)::int AS originals, count(*)::int AS total
-       FROM project p JOIN article a ON a.project_id = p.id WHERE p.id = $1 GROUP BY p.name`,
+       FROM project p JOIN article a ON a.project_id = p.id WHERE p.id = $1 GROUP BY p.name, p.description`,
     [c.projectId],
   );
   const r = rows[0];
   if (!r) return 'an empty project.';
+  const goal = r.description?.trim() ? `Research goal of this project: ${r.description.trim()} ` : 'No research goal is set for this project yet. ';
   return (
     `"${r.name}": news headlines from GDELT, ${r.lo.toISOString().slice(0, 10)} to ${r.hi.toISOString().slice(0, 10)} (UTC), ` +
     `${r.originals} distinct headlines plus ${r.total - r.originals} near copies. Headlines are labelled incident or commentary by a model; ` +
-    'headlines are grouped into stories, and a detector fires or suppresses alerts on story bursts.'
+    'headlines are grouped into stories, and a detector fires or suppresses alerts on story bursts. ' +
+    goal
   );
 }
 

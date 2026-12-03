@@ -35,6 +35,8 @@ export interface TurnCtx {
   onCall?: (c: CallTrace) => void;
   /** Background research of the session (steward turns only). */
   kitchen?: KitchenHandle;
+  /** Set by switchProject: the project the client should move the chat to. */
+  switchTo?: { id: string; name: string };
 }
 
 /** What the steward's research tools reach: the session's jobs (agent/kitchen.ts). */
@@ -220,6 +222,66 @@ export const RESEARCH_CAPABILITIES: Capability[] = [
     inputSchema: obj({ projectId: { type: 'string', description: 'the draft project id from its summary' } }, ['projectId']),
     evidence: false,
     run: (t, a) => kitchen(t).launch(String(a.projectId ?? '')),
+  },
+];
+
+/** The steward's workspace tools: other projects, switching, and this project's goal. */
+export const PROJECT_CAPABILITIES: Capability[] = [
+  {
+    name: 'listProjects',
+    description: 'The projects of this workspace: id, name, status (draft, paused, collecting) and research goal. Marks the current one.',
+    inputSchema: obj({}),
+    evidence: false,
+    run: async (t) => {
+      const { rows } = await t.tools.pool.query(
+        `SELECT p.id, p.name, p.description, p.launched_at, p.fetch_paused
+           FROM project p
+          WHERE p.archived_at IS NULL
+            AND p.organization_id = (SELECT organization_id FROM project WHERE id = $1)
+          ORDER BY p.created_at DESC`,
+        [t.tools.projectId],
+      );
+      return rows
+        .map(
+          (r) =>
+            `- ${r.name} (id ${r.id})${r.id === t.tools.projectId ? ' [CURRENT]' : ''}: ` +
+            `${!r.launched_at ? 'draft' : r.fetch_paused ? 'paused' : 'collecting'}; goal: ${r.description?.trim() || 'not set'}`,
+        )
+        .join('\n');
+    },
+  },
+  {
+    name: 'switchProject',
+    description:
+      'Move this chat to another project of the workspace (by id from listProjects). The user\'s next messages are about that ' +
+      'project; your tools still read the current one in this turn, so do not answer about the new project now.',
+    inputSchema: obj({ projectId: { type: 'string', description: 'project id from listProjects' } }, ['projectId']),
+    evidence: false,
+    run: async (t, a) => {
+      const id = String(a.projectId ?? '');
+      const { rows } = await t.tools.pool.query(
+        `SELECT id, name FROM project WHERE id::text = $1 AND archived_at IS NULL
+            AND organization_id = (SELECT organization_id FROM project WHERE id = $2)`,
+        [id, t.tools.projectId],
+      );
+      if (!rows[0]) throw new Error('no such project in this workspace: call listProjects');
+      t.switchTo = { id: rows[0].id, name: rows[0].name };
+      return `Switching the chat to "${rows[0].name}" once this reply is shown. Tell the user.`;
+    },
+  },
+  {
+    name: 'setProjectGoal',
+    description:
+      'Save the research goal of the CURRENT project: one to three sentences on what the user wants to learn or decide from ' +
+      'this news (replaces the old goal). Only with the user\'s words or their clear yes to your wording.',
+    inputSchema: obj({ goal: { type: 'string', description: 'the research goal' } }, ['goal']),
+    evidence: false,
+    run: async (t, a) => {
+      const goal = String(a.goal ?? '').trim().slice(0, 1000);
+      if (!goal) throw new Error('goal is empty');
+      await t.tools.pool.query('UPDATE project SET description = $1, updated_at = now() WHERE id = $2', [goal, t.tools.projectId]);
+      return 'Goal saved.';
+    },
   },
 ];
 

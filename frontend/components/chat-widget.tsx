@@ -1,12 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, ChefHat, Minus, RotateCcw, X } from "lucide-react";
+import { ArrowUp, ChefHat, ChevronDown, Minus, RotateCcw, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Markdown } from "@/components/chat";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/auth-client";
+import { useProjects } from "@/lib/projects";
 
 // Floating chat with the project's agent (Haiku steward up front, Sonnet research in the
 // background). One session per project, kept in localStorage so a reload picks it up again.
@@ -15,13 +17,67 @@ type Source = { n: number; url: string };
 type Msg = { id: string; role: "user" | "assistant"; text: string; sources?: Source[] };
 type Job = { id: string; status: string; question: string; kind: string };
 
-const SUGGESTIONS = ["What happened today?", "Which stories are surging?", "Research the biggest story this week"];
+const SUGGESTIONS = ["What happened today, and why does it matter?", "Should I be concerned about anything?", "Which projects do I have?"];
 const spring = { type: "spring", stiffness: 420, damping: 32 } as const;
 
-export function ChatWidget({ orgId, projectId, projectName }: { orgId: string; projectId: string; projectName: string }) {
+const PROJECT_KEY = "ma-chat:project";
+
+/** One chat for the whole app: follows the project in the URL, else the last one used. */
+export function GlobalChat() {
+  const pathname = usePathname();
+  const { orgId, projects } = useProjects();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const live = (projects ?? []).filter((p) => p.launchedAt);
+  const fromUrl = pathname.match(/^\/projects\/([0-9a-f-]{36})/)?.[1];
+  useEffect(() => {
+    if (fromUrl) setPicked(fromUrl);
+  }, [fromUrl]);
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(PROJECT_KEY);
+  } catch {}
+  const current = [picked, stored].map((id) => live.find((p) => p.id === id)).find(Boolean) ?? live[0];
+  if (!orgId || !current) return null;
+  const pick = (id: string) => {
+    setPicked(id);
+    try {
+      localStorage.setItem(PROJECT_KEY, id);
+    } catch {}
+  };
+  return (
+    <ChatWidget
+      key={current.id}
+      orgId={orgId}
+      projectId={current.id}
+      projectName={current.name}
+      projects={live.map((p) => ({ id: p.id, name: p.name }))}
+      onSwitch={pick}
+      open={open}
+      setOpen={setOpen}
+    />
+  );
+}
+
+function ChatWidget({
+  orgId,
+  projectId,
+  projectName,
+  projects,
+  onSwitch,
+  open,
+  setOpen,
+}: {
+  orgId: string;
+  projectId: string;
+  projectName: string;
+  projects: { id: string; name: string }[];
+  onSwitch: (id: string) => void;
+  open: boolean;
+  setOpen: (v: boolean | ((o: boolean) => boolean)) => void;
+}) {
   const base = `/api/workspaces/${orgId}/projects/${projectId}/chat`;
   const storeKey = `ma-chat:${projectId}`;
-  const [open, setOpen] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -97,13 +153,19 @@ export function ChatWidget({ orgId, projectId, projectName }: { orgId: string; p
       setSession(id);
       localStorage.setItem(storeKey, id);
     }
-    const { data, error } = await api<{ text: string; sources: Source[]; trace: { tool: string }[] }>(
+    const { data, error } = await api<{
+      text: string;
+      sources: Source[];
+      trace: { tool: string }[];
+      switchTo?: { id: string; name: string };
+    }>(
       `${base}/sessions/${id}/messages`,
       { method: "POST", body: { message: q } },
     );
     setBusy(false);
     if (!data) return setError(error?.message ?? "No answer. Try again.");
     setMsgs((m) => [...m, { id: `a-${Date.now()}`, role: "assistant", text: data.text, sources: data.sources }]);
+    if (data.switchTo) return setTimeout(() => onSwitch(data.switchTo!.id), 900);
     if (data.trace.some((c) => c.tool === "startResearch" || c.tool === "proposeProject")) {
       const r = await api<Job[]>(`${base}/sessions/${id}/jobs`);
       if (r.data) setJobs(r.data);
@@ -148,9 +210,25 @@ export function ChatWidget({ orgId, projectId, projectName }: { orgId: string; p
               </motion.div>
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-medium text-fg">MarketAtlas</p>
-                <p className="truncate text-[12px] text-fg-3">
-                  {busy ? "Thinking…" : running ? "Researching in the background" : projectName}
-                </p>
+                {busy || running ? (
+                  <p className="truncate text-[12px] text-fg-3">{busy ? "Thinking…" : "Researching in the background"}</p>
+                ) : (
+                  <label className="relative flex items-center gap-1 text-[12px] text-fg-3 hover:text-fg">
+                    <span className="sr-only">Project</span>
+                    <select
+                      value={projectId}
+                      onChange={(e) => onSwitch(e.target.value)}
+                      className="max-w-full cursor-pointer appearance-none truncate bg-transparent pr-4 outline-none"
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id} className="bg-surface text-fg">
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-0 size-3" />
+                  </label>
+                )}
               </div>
               <Button variant="ghost" size="icon" aria-label="New chat" onClick={reset} className="text-fg-3 hover:text-fg">
                 <RotateCcw className="size-4" />

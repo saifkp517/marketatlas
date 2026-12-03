@@ -12,6 +12,7 @@ import { Splash } from "@/components/splash";
 import { NewProjectDialog } from "@/components/new-project-dialog";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
+import { GlobalChat } from "@/components/chat-widget";
 import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/", label: "Overview", icon: LayoutGrid }];
@@ -179,6 +180,7 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
           </div>
         </main>
       )}
+      <GlobalChat />
     </div>
   );
 }

@@ -10,7 +10,6 @@ import { MenuItem, Popover } from "@/components/popover";
 import { api, authClient } from "@/lib/auth-client";
 import { spanLabel, useIntel, type ProjectSummary } from "@/lib/intel";
 import { deleteProject, projectsPath, type Project } from "@/lib/projects";
-import { ChatWidget } from "@/components/chat-widget";
 
 const TABS = [
   { href: "", label: "Overview" },
@@ -158,7 +157,6 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
         </p>
       )}
       {children({ orgId: project.orgId, project: project.p, base, refreshSummary })}
-      <ChatWidget orgId={project.orgId} projectId={project.p.id} projectName={project.p.name} />
     </>
   );
 }
