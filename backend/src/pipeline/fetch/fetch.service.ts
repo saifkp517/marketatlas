@@ -92,17 +92,15 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     private readonly incidents: IncidentsService,
   ) {}
 
-  /** Incoming (live) news on; backfill runs either way. */
+  /** Collection is switched per project (play/pause), not by env. */
   get enabled() {
-    return process.env.FETCH_ENABLED === '1';
+    return process.env.NODE_ENV !== 'test';
   }
 
   onModuleInit() {
     if (process.env.NODE_ENV === 'test') return;
     this.log.log(
-      this.enabled
-        ? 'GDELT fetch on: backfill plus incoming news every 15 min'
-        : 'GDELT backfill only (FETCH_ENABLED unset: no incoming news)',
+      'GDELT fetch on: unpaused projects backfill, then collect every 15 min',
     );
     this.kick();
     if (this.enabled) this.timer = setInterval(() => this.kick(), TICK_MS);

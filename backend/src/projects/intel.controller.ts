@@ -209,7 +209,7 @@ export class IntelController {
     await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
     return backfillProgress(pool, projectId, {
-      incoming: process.env.FETCH_ENABLED === '1',
+      incoming: true,
     });
   }
 

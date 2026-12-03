@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Pause, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { NewProjectDialog } from "@/components/new-project-dialog";
 import { Loading } from "@/components/intel";
 import { MenuItem, Popover } from "@/components/popover";
 import { authClient } from "@/lib/auth-client";
-import { deleteProject, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
+import { deleteProject, setCollecting, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
 import { TEMPLATES } from "@/lib/templates";
 import { mono, solid } from "@/lib/ui";
 
@@ -71,9 +71,9 @@ function Overview({ name }: { name: string }) {
           </button>
         }
       />
-      <ul className="grid gap-2">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {projects.map((p) => (
-          <Row key={p.id} p={p} orgId={orgId} />
+          <Card key={p.id} p={p} orgId={orgId} />
         ))}
       </ul>
       {modal}
@@ -81,51 +81,93 @@ function Overview({ name }: { name: string }) {
   );
 }
 
-function Row({ p, orgId }: { p: Project; orgId: string }) {
+function Card({ p, orgId }: { p: Project; orgId: string }) {
+  const [busy, setBusy] = useState(false);
   const zones = Object.keys((p.draft?.zones as { zones?: object } | undefined)?.zones ?? {}).length;
+  const markets = Object.keys((p.draft?.markets as { markets?: object } | undefined)?.markets ?? {}).length;
   const href = p.launchedAt ? `/projects/${p.id}` : `/projects/${p.id}/setup`;
+  const live = !!p.launchedAt;
+  const on = live && !p.fetchPaused;
+  const toggle = async () => {
+    setBusy(true);
+    await setCollecting(orgId, p.id, !on);
+    setBusy(false);
+  };
+  const facts: [string, string][] = [
+    ["Window", `${p.backfillDays}d`],
+    ["Zones", zones ? String(zones) : "—"],
+    ["Markets", markets ? String(markets) : "—"],
+    [live ? "Launched" : "Created", ago(live ? p.launchedAt! : p.createdAt)],
+  ];
   return (
-    <li className="flex items-center gap-4 border border-line bg-surface px-5 py-4 transition-colors hover:border-line-strong">
-      <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[p.status]}`} aria-hidden />
-      <Link href={href} className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] text-fg hover:underline">{p.name}</span>
-        <span className="block text-[13px] text-fg-3">
-          {statusLabel(p)}
-          {!p.launchedAt && zones > 0 && ` · ${zones} zone${zones > 1 ? "s" : ""}`}
-          {` · updated ${ago(p.updatedAt)}`}
+    <li className="group relative flex flex-col rounded-xl border border-line bg-surface p-5 transition-colors hover:border-line-strong">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[p.status]} ${p.status === "backfilling" ? "animate-pulse" : ""}`} aria-hidden />
+        <span className="text-[12px] text-fg-3">{statusLabel(p)}</span>
+        <span className="ml-auto flex items-center gap-1">
+          {live && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={toggle}
+              aria-label={on ? `Pause collection for ${p.name}` : `Start collection for ${p.name}`}
+              title={on ? "Pause data collection" : "Start data collection"}
+              className={`grid h-8 w-8 place-items-center rounded-full transition-colors disabled:opacity-50 ${
+                on ? "bg-surface-2 text-fg hover:bg-line" : "bg-success/15 text-success hover:bg-success/25"
+              }`}
+            >
+              {on ? <Pause size={14} strokeWidth={2} fill="currentColor" /> : <Play size={14} strokeWidth={2} fill="currentColor" />}
+            </button>
+          )}
+          <Popover
+            label={`${p.name} actions`}
+            trigger={({ toggle, open }) => (
+              <button
+                type="button"
+                onClick={toggle}
+                aria-expanded={open}
+                aria-haspopup="menu"
+                aria-label={`${p.name} actions`}
+                className="grid h-8 w-8 place-items-center rounded-full text-fg-4 hover:bg-surface-2 hover:text-fg"
+              >
+                <MoreHorizontal size={16} strokeWidth={1.5} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <MenuItem
+                onClick={() => {
+                  close();
+                  if (confirm(`Delete "${p.name}" and all its articles?`)) void deleteProject(orgId, p.id);
+                }}
+              >
+                Delete
+              </MenuItem>
+            )}
+          </Popover>
+        </span>
+      </div>
+      <Link href={href} className="mt-3 block">
+        <span className="block truncate text-[17px] tracking-[-0.01em] text-fg group-hover:underline">{p.name}</span>
+        <span className="mt-1 line-clamp-2 min-h-[2.5em] text-[13px] text-fg-3">
+          {p.description || (live ? "No description." : "Draft — finish setup to launch.")}
         </span>
       </Link>
-      {p.status === "backfilling" && (
-        <span className="hidden h-1 w-32 bg-surface-2 sm:block" aria-hidden>
-          <span className="block h-full bg-amber" style={{ width: `${p.progress * 100}%` }} />
-        </span>
-      )}
-      <Popover
-        label={`${p.name} actions`}
-        trigger={({ toggle, open }) => (
-          <button
-            type="button"
-            onClick={toggle}
-            aria-expanded={open}
-            aria-haspopup="menu"
-            aria-label={`${p.name} actions`}
-            className="grid h-8 w-8 place-items-center text-fg-4 hover:bg-surface-2 hover:text-fg"
-          >
-            <MoreHorizontal size={16} strokeWidth={1.5} />
-          </button>
-        )}
-      >
-        {(close) => (
-          <MenuItem
-            onClick={() => {
-              close();
-              if (confirm(`Delete "${p.name}" and all its articles?`)) void deleteProject(orgId, p.id);
-            }}
-          >
-            Delete
-          </MenuItem>
-        )}
-      </Popover>
+      <dl className="mt-4 grid grid-cols-4 gap-2 border-t border-line pt-4">
+        {facts.map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-[11px] uppercase tracking-wide text-fg-4">{k}</dt>
+            <dd className="truncate text-[13px] text-fg-2">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-4 h-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+        <span
+          className={`block h-full rounded-full ${p.status === "backfilling" ? "bg-amber" : on ? "bg-success" : "bg-fg-4"}`}
+          style={{ width: `${(live ? p.progress : 0) * 100}%` }}
+        />
+      </div>
+      <span className="mt-2 text-[12px] text-fg-4">Updated {ago(p.updatedAt)}</span>
     </li>
   );
 }

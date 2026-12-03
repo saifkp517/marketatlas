@@ -85,3 +85,10 @@ export const statusLabel = (p: Pick<Project, "status" | "progress" | "backfillDa
   p.status === "backfilling"
     ? `Backfilling ${p.backfillDays}d · ${Math.floor(p.progress * 100)}%`
     : p.status.charAt(0).toUpperCase() + p.status.slice(1);
+
+/** Play/pause data collection for one project. */
+export async function setCollecting(orgId: string, id: string, on: boolean) {
+  const res = await api(`${projectsPath(orgId)}/${id}/${on ? "resume" : "pause"}`, { method: "POST" });
+  refreshProjects();
+  return res;
+}
