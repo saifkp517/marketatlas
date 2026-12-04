@@ -5,6 +5,7 @@ import { PipelineModule } from '../pipeline/pipeline.module';
 import { ChatController } from './chat.controller';
 import { IntelController } from './intel.controller';
 import { McpController } from './mcp.controller';
+import { ObservatoryController } from './observatory.controller';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 
@@ -14,6 +15,7 @@ import { ProjectsService } from './projects.service';
     ProjectsController,
     IntelController,
     AnalyticsController,
+    ObservatoryController,
     ChatController,
     McpController,
   ],
