@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutGrid, Menu, MoreHorizontal, PanelLeft, Plus, Users, X, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plus, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { InviteBell } from "@/components/invite-bell";
@@ -12,7 +12,6 @@ import { Splash } from "@/components/splash";
 import { NewProjectDialog } from "@/components/new-project-dialog";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
-import { GlobalChat } from "@/components/chat-widget";
 import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/", label: "Overview", icon: LayoutGrid }];
@@ -180,7 +179,6 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
           </div>
         </main>
       )}
-      <GlobalChat />
     </div>
   );
 }
@@ -201,6 +199,7 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
         {NAV.map((item) => (
           <NavLink key={item.href} {...item} rail={rail} active={pathname === item.href} />
         ))}
+        <ChatLink pathname={pathname} rail={rail} />
         <SidebarProjects pathname={pathname} rail={rail} />
         {rail ? (
           <span aria-hidden className="mx-2 my-3 border-t border-line" />
@@ -286,6 +285,12 @@ export function PageHeader({
       {action}
     </header>
   );
+}
+
+// The agent chat, opened on the project being viewed (else the last one chatted with).
+function ChatLink({ pathname, rail }: { pathname: string; rail: boolean }) {
+  const project = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
+  return <NavLink href={project ? `/chat?project=${project}` : "/chat"} label="Chat" icon={MessageSquare} rail={rail} active={pathname.startsWith("/chat")} />;
 }
 
 // One click to any project; the dot is its status (grey draft/paused, amber backfilling, green running).
