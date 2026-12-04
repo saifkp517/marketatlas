@@ -1,5 +1,0 @@
-.venv/
-out/
-*.zip
-hormuz-15d/*
-!hormuz-15d/README.md
