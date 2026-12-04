@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "@/lib/auth-client";
 import type { ObsResp, ProfileResp } from "./observatory-frame";
 
@@ -26,15 +26,30 @@ function useGet<T>(url: string | null) {
   return { data: state.data, error: state.url === url ? state.error : undefined, loading: state.url !== url };
 }
 
-export const useObservatory = (orgId: string | undefined, projectId: string, range: string) =>
-  useGet<ObsResp>(orgId ? `${root(orgId, projectId)}?range=${range}` : null);
-
-export const useStoryProfile = (orgId: string | undefined, projectId: string, storyId: string, asOf: string | null) =>
-  useGet<ProfileResp>(orgId ? `${root(orgId, projectId)}/stories/${storyId}${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ""}` : null);
-
-export function fetchEvidence(orgId: string, projectId: string, f: { story?: string; from: string; to: string; source?: string }, limit = 15) {
-  const q = new URLSearchParams({ limit: String(limit) });
-  for (const [k, v] of Object.entries(f)) if (v) q.set(k, v);
-  return api<Evidence>(`${root(orgId, projectId)}/evidence?${q}`);
+/**
+ * Where the Observatory reads from. Inside a project: the workspace routes. On a share page: the
+ * share's routes (`/api/shares/:token/observatory`), which serve only the shared view, and links
+ * to other views are switched off.
+ */
+export const ObsSource = createContext<{ root: string | null; shared: boolean }>({ root: null, shared: false });
+export const useShared = () => useContext(ObsSource).shared;
+export function useObsRoot(orgId: string | undefined, projectId: string): string | null {
+  const ctx = useContext(ObsSource);
+  return ctx.root ?? (orgId ? root(orgId, projectId) : null);
 }
 
+export function useObservatory(orgId: string | undefined, projectId: string, range: string) {
+  const r = useObsRoot(orgId, projectId);
+  return useGet<ObsResp>(r ? `${r}?range=${range}` : null);
+}
+
+export function useStoryProfile(orgId: string | undefined, projectId: string, storyId: string, asOf: string | null) {
+  const r = useObsRoot(orgId, projectId);
+  return useGet<ProfileResp>(r ? `${r}/stories/${storyId}${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ""}` : null);
+}
+
+export function fetchEvidence(obsRoot: string, f: { story?: string; from: string; to: string; source?: string }, limit = 15) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  for (const [k, v] of Object.entries(f)) if (v) q.set(k, v);
+  return api<Evidence>(`${obsRoot}/evidence?${q}`);
+}

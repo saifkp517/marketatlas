@@ -21,6 +21,7 @@ import {
 import { GRID, Legend, NEUTRAL, Seg, TICK, TIP } from "@/components/analytics/kit";
 import { axisTime } from "@/lib/analytics";
 import { HOUR, hoursLabel, isActive, kaplanMeier, PHASE_LABEL, utcLabel, type Frame, type Model, type StoryState } from "@/lib/observatory";
+import { useShared } from "@/lib/observatory";
 import { EmptyNote, EvidencePanel, Frame as Panel, GapDefs, PhaseChip, short, storyColor, type EvidenceAsk } from "./parts";
 
 const color = (m: Model, i: number) => storyColor(m.d.stories[i].color);
@@ -37,6 +38,10 @@ export function MomentumPanel({ m, f, focus, orgId, projectId }: { m: Model; f: 
   const sorted = pts.map((p) => p.x).sort((a, b) => a - b);
   const midX = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 1;
   const maxY = Math.max(1, ...pts.map((p) => Math.abs(p.y)));
+  // whole-number growth ticks, symmetric around zero
+  const yEdge = Math.ceil(maxY);
+  const yStep = yEdge <= 4 ? 1 : 2;
+  const yTicks = Array.from({ length: Math.floor(yEdge / yStep) * 2 + 1 }, (_, i) => (i - Math.floor(yEdge / yStep)) * yStep);
   const maxX = Math.max(4, ...pts.map((p) => p.x));
   // log axis: 1-2-5 ticks inside the domain (auto ticks repeat after rounding)
   const xTicks = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].filter((v) => v <= maxX * 1.3);
@@ -78,7 +83,7 @@ export function MomentumPanel({ m, f, focus, orgId, projectId }: { m: Model; f: 
                   name="Headlines, last 24h"
                   label={{ value: "headlines, last 24h", position: "insideBottomRight", offset: -2, fill: "var(--fg-4)", fontSize: 10.5 }}
                 />
-                <YAxis dataKey="y" type="number" domain={[-maxY - 0.3, maxY + 0.3]} tick={TICK} axisLine={false} tickLine={false} width={38} tickFormatter={(v: number) => (v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1))} />
+                <YAxis dataKey="y" type="number" domain={[-yEdge - 0.4, yEdge + 0.4]} ticks={yTicks} tick={TICK} axisLine={false} tickLine={false} width={38} tickFormatter={(v: number) => (v > 0 ? `+${v}` : `${v}`)} />
                 <ZAxis dataKey="z" type="number" range={[30, 520]} />
                 <ReferenceLine y={0} stroke="var(--line-strong)" />
                 <ReferenceLine x={midX} stroke="var(--line-strong)" strokeDasharray="3 3" />
@@ -173,7 +178,7 @@ export function LifespanPanel({ m, f, focus, onOpen }: { m: Model; f: Frame; foc
           busiest 12h. Active stories (a headline in the last {m.d.config.inactiveHours}h) continue as a dashed line to “now”; inactive ones stay
           on the chart, dimmed; a red dashed bar went quiet during an ingest gap (unobserved, not known to have ended). Stories stop taking new
           headlines {m.d.config.attachCapHours}h after their first one (the clustering’s attach cap), so no bar is much longer than that by
-          construction. Showing the {rows.length} largest of {all.length}. Click a bar to open the story.
+          construction. Showing the {rows.length} largest of {all.length}.{useShared() ? "" : " Click a bar to open the story."}
         </>
       }
     >

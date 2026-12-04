@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { HOUR, PHASE_LABEL, type Frame, type Model } from "@/lib/observatory";
+import { useShared } from "@/lib/observatory";
 import { EmptyNote, Frame as Panel, short, storyColor } from "./parts";
 
 const W = 760;
@@ -119,7 +120,7 @@ export function NetworkPanel({ m, f, focus, onOpen }: { m: Model; f: Frame; focu
           Nodes are stories active at this moment (a headline in the last {m.d.config.inactiveHours}h, 2+ headlines; the {m.d.network.maxNodes} busiest).
           Size = headlines in the last {m.d.config.inactiveHours}h. A line joins two stories whose headline-wording centroids (mean title embedding
           of their headlines so far) have cosine ≥ {m.d.network.edgeMin.toFixed(2)}, each keeping its {m.d.network.topK} closest. Lines mean
-          similar wording, <em className="not-italic text-fg-3">not</em> that one story caused or followed another. Click a node to open the story.
+          similar wording, <em className="not-italic text-fg-3">not</em> that one story caused or followed another.{useShared() ? "" : " Click a node to open the story."}
         </>
       }
     >

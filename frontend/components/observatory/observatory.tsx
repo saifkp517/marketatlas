@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, X } from "lucide-react";
 import { Seg, Skeleton } from "@/components/analytics/kit";
 import { RANGES, num, pct } from "@/lib/analytics";
-import { buildModel, frameAt, HOUR, isActive, useObservatory, utcLabel, type Frame, type Model, type Observatory } from "@/lib/observatory";
+import { buildModel, frameAt, HOUR, isActive, useObservatory, useShared, utcLabel, type Frame, type Model, type Observatory } from "@/lib/observatory";
+import { ShareButton } from "@/components/share-button";
 import { mono } from "@/lib/ui";
 import { BrowsePanel } from "./browse";
 import { DisplacementPanel, StreamPanel, streamData } from "./flows";
@@ -172,19 +173,40 @@ function Replay({
   const f = useMemo(() => frameAt(m, k), [m, k]);
   const s = useMemo(() => streamData(m, f), [m, f]);
   const latest = k === K - 1;
-  const href = (i: number) => `${base}/stories/${m.d.stories[i].id}${latest ? "" : `?asOf=${encodeURIComponent(new Date(f.t).toISOString())}`}`;
-  const open = (i: number) => router.push(href(i));
+  const shared = useShared();
+  // a shared view links nowhere else: it serves only itself
+  const href = (i: number) => (shared ? null : `${base}/stories/${m.d.stories[i].id}${latest ? "" : `?asOf=${encodeURIComponent(new Date(f.t).toISOString())}`}`);
+  const open = (i: number) => {
+    const h = href(i);
+    if (h) router.push(h);
+  };
 
   return (
     <>
       <div className="sticky top-0 z-20 -mx-1 border-b border-line bg-bg/95 px-1 pt-2.5 pb-3 backdrop-blur">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <RangeBar range={range} setRange={setRange} />
-          <p className="text-[12px] text-fg-4">
+          {shared ? (
+            <p className="text-[12px] text-fg-3">
+              Shared view · range <span className="text-fg">{m.d.meta.range}</span> · frozen at {utcLabel(m.asOf)} UTC
+            </p>
+          ) : (
+            <RangeBar range={range} setRange={setRange} />
+          )}
+          <p className="flex items-center text-[12px] text-fg-4">
             {loading ? "Loading range…" : `${utcLabel(m.windowStart)} to ${utcLabel(m.asOf)} UTC · ${m.d.stories.length.toLocaleString("en-GB")} stories in view`}
             <Link href="#browse" className="ml-3 text-fg-3 hover:text-fg">
               Browse ↓
             </Link>
+            {!shared && (
+              <span className="ml-3">
+                <ShareButton
+                  orgId={orgId}
+                  projectId={projectId}
+                  what="this dashboard"
+                  target={{ type: "observatory", params: { range, at: latest ? null : new Date(f.t).toISOString() } }}
+                />
+              </span>
+            )}
           </p>
         </div>
         <Scrubber m={m} k={k} setK={setK} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} />

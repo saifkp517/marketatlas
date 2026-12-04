@@ -8,6 +8,7 @@ import { McpController } from './mcp.controller';
 import { ObservatoryController } from './observatory.controller';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
+import { ProjectSharesController, SharesController } from './shares.controller';
 
 @Module({
   imports: [PipelineModule],
@@ -18,6 +19,8 @@ import { ProjectsService } from './projects.service';
     ObservatoryController,
     ChatController,
     McpController,
+    ProjectSharesController,
+    SharesController,
   ],
   providers: [ProjectsService, AgentChatService],
   exports: [ProjectsService],

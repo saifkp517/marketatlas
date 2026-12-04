@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Search } from "lucide-react";
 import {
@@ -23,9 +22,10 @@ import {
 } from "recharts";
 import { CAT, GRID, Legend, NEUTRAL, NEUTRAL_SOFT, Seg, Skeleton, TICK, TIP } from "@/components/analytics/kit";
 import { axisTime, num, pct } from "@/lib/analytics";
-import { countIn, HOUR, hoursLabel, phaseAt, useStoryProfile, utcLabel, type Evidence, type Novelty, type StoryProfile } from "@/lib/observatory";
+import { countIn, HOUR, hoursLabel, phaseAt, useShared, useStoryProfile, utcLabel, type Evidence, type Novelty, type StoryProfile } from "@/lib/observatory";
 import { mono, textLink } from "@/lib/ui";
-import { EmptyNote, Frame as Panel, HeadlineList, PhaseChip, Stat, short } from "./parts";
+import { ShareButton } from "@/components/share-button";
+import { EmptyNote, Frame as Panel, HeadlineList, PhaseChip, Stat, short, MaybeLink } from "./parts";
 
 // One story as an investigation workspace: what it measured at a moment (default: the project's
 // now; from a replay: that frame's moment), with every headline one click away.
@@ -42,11 +42,12 @@ type Ask = { title: string; ids: Set<string> } | null;
 
 export function StoryWorkspace({ orgId, projectId, storyId, asOf, base }: { orgId: string; projectId: string; storyId: string; asOf: string | null; base: string }) {
   const { data, error } = useStoryProfile(orgId, projectId, storyId, asOf);
-  const back = (
-    <Link href={`${base}/stories${asOf ? `?at=${encodeURIComponent(asOf)}` : ""}`} className={`${textLink} mb-6 inline-flex items-center gap-1.5`}>
+  const shared = useShared();
+  const back = shared ? null : (
+    <MaybeLink href={`${base}/stories${asOf ? `?at=${encodeURIComponent(asOf)}` : ""}`} className={`${textLink} mb-6 inline-flex items-center gap-1.5`}>
       <ArrowLeft size={14} strokeWidth={1.5} aria-hidden />
       All stories{asOf ? " at this moment" : ""}
-    </Link>
+    </MaybeLink>
   );
   if (error && !data)
     return (
@@ -72,19 +73,24 @@ export function StoryWorkspace({ orgId, projectId, storyId, asOf, base }: { orgI
       <>
         {back}
         <EmptyNote title="Not yet reported at this moment">
-          This story’s first headline arrived {utcLabel(data.firstAt)} UTC, after {utcLabel(data.asOf)} UTC. <Link href={`${base}/stories/${storyId}`} className="underline">Open it as of now</Link>.
+          This story’s first headline arrived {utcLabel(data.firstAt)} UTC, after {utcLabel(data.asOf)} UTC.{" "}
+          {!shared && (
+            <MaybeLink href={`${base}/stories/${storyId}`} className="underline">
+              Open it as of now
+            </MaybeLink>
+          )}
         </EmptyNote>
       </>
     );
   return (
     <>
       {back}
-      <Workspace p={data} base={base} />
+      <Workspace p={data} base={base} share={shared ? null : { orgId, projectId }} />
     </>
   );
 }
 
-function Workspace({ p, base }: { p: StoryProfile; base: string }) {
+function Workspace({ p, base, share }: { p: StoryProfile; base: string; share: { orgId: string; projectId: string } | null }) {
   const asOf = Date.parse(p.asOf);
   const replay = Date.parse(p.asOf) < Date.parse(p.projectAsOf) && !p.merged;
   const times = useMemo(() => p.headlines.map((h) => Date.parse(h.at)), [p]);
@@ -131,16 +137,26 @@ function Workspace({ p, base }: { p: StoryProfile; base: string }) {
       {replay && (
         <p role="status" className="border border-amber/40 bg-amber-dim/40 px-4 py-2.5 text-[13px] text-fg-2">
           <span className="text-amber">Replay.</span> This is the story as it stood at {utcLabel(p.asOf)} UTC: nothing published after that moment is
-          used. <Link href={`${base}/stories/${p.id}`} className="text-fg underline-offset-2 hover:underline">See it as of now</Link>
+          used.{" "}
+          {share && (
+            <MaybeLink href={`${base}/stories/${p.id}`} className="text-fg underline-offset-2 hover:underline">
+              See it as of now
+            </MaybeLink>
+          )}
         </p>
       )}
       {p.merged && (
         <p role="status" className="border border-line-strong px-4 py-2.5 text-[13px] text-fg-2">
-          Merged at {utcLabel(p.merged.at)} UTC into “<Link href={`${base}/stories/${p.merged.into}`} className="text-fg hover:underline">{short(p.merged.title, 90)}</Link>” by the
+          Merged at {utcLabel(p.merged.at)} UTC into “<MaybeLink href={`${base}/stories/${p.merged.into}`} className="text-fg hover:underline">{short(p.merged.title, 90)}</MaybeLink>” by the
           nightly merge; this page shows the story up to that moment.
         </p>
       )}
       <header>
+        {share && (
+          <div className="float-right ml-4">
+            <ShareButton orgId={share.orgId} projectId={share.projectId} what="this story" target={{ type: "story", id: p.id, params: { asOf: replay ? p.asOf : null } }} />
+          </div>
+        )}
         <h2 className="max-w-[40em] text-[22px] leading-[1.25] tracking-[-0.015em] text-fg">
           <a href={p.url} target="_blank" rel="noreferrer" className="hover:underline">
             {p.title}
@@ -159,9 +175,9 @@ function Workspace({ p, base }: { p: StoryProfile; base: string }) {
             {p.absorbed.map((a, i) => (
               <span key={a.id}>
                 {i > 0 && "; "}
-                <Link href={`${base}/stories/${a.id}`} className="text-fg-3 hover:text-fg hover:underline">
+                <MaybeLink href={`${base}/stories/${a.id}`} className="text-fg-3 hover:text-fg hover:underline">
                   “{short(a.title, 60)}”
-                </Link>{" "}
+                </MaybeLink>{" "}
                 ({a.headlines} headlines, {utcLabel(a.at)} UTC)
               </span>
             ))}
@@ -566,9 +582,9 @@ function SimilarPanel({ p, base }: { p: StoryProfile; base: string }) {
                 </span>
               </span>
               <span className="min-w-0">
-                <Link href={`${base}/stories/${s.id}${replay ? `?asOf=${encodeURIComponent(p.asOf)}` : ""}`} className="block truncate text-[13px] text-fg-2 hover:text-fg hover:underline" title={s.title}>
+                <MaybeLink href={`${base}/stories/${s.id}${replay ? `?asOf=${encodeURIComponent(p.asOf)}` : ""}`} className="block truncate text-[13px] text-fg-2 hover:text-fg hover:underline" title={s.title}>
                   {s.title}
-                </Link>
+                </MaybeLink>
                 <span className="mt-0.5 block font-mono text-[11px] text-fg-4 tabular-nums">
                   {REL[s.relation]} · {utcLabel(s.firstAt)} – {utcLabel(s.lastAt)} · {s.headlines} headlines
                 </span>

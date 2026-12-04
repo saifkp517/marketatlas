@@ -31,7 +31,7 @@ const SORTS: { id: Sort; label: string }[] = [
 const ended = (p: Phase) => p === "inactive" || p === "unobserved" || p === "merged";
 
 /** Every story as of this moment: search, filter by phase and size, sort, open. */
-export function BrowsePanel({ m, f, href }: { m: Model; f: Frame; href: (i: number) => string }) {
+export function BrowsePanel({ m, f, href }: { m: Model; f: Frame; href: (i: number) => string | null }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("recent");
@@ -139,9 +139,15 @@ export function BrowsePanel({ m, f, href }: { m: Model; f: Frame; href: (i: numb
                         <Swatch color={storyColor(st.color)} faded={!isActive(s.phase)} />
                       </td>
                       <td className="py-2 pr-3">
-                        <Link href={href(s.i)} className="block truncate text-fg-2 hover:text-fg hover:underline" title={st.title}>
-                          {st.title}
-                        </Link>
+                        {href(s.i) ? (
+                          <Link href={href(s.i)!} className="block truncate text-fg-2 hover:text-fg hover:underline" title={st.title}>
+                            {st.title}
+                          </Link>
+                        ) : (
+                          <span className="block truncate text-fg-2" title={st.title}>
+                            {st.title}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2">
                         <PhaseChip phase={s.phase} />

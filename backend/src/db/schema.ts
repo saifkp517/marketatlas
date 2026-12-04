@@ -1162,3 +1162,33 @@ export const mcpToken = pgTable(
     index('mcp_token_project_user_idx').on(t.projectId, t.userId, t.createdAt),
   ],
 );
+
+// A link to one read-only view of a project: the Story Observatory as of a moment, one story as
+// of a moment, a chat conversation, or a research report. The view's parameters are frozen at
+// creation (params). Private links open only for members of the project's workspace; public ones
+// for anyone with the token. The token is kept (not hashed) so members can copy the link again;
+// revoking keeps the row, so a token is never reissued. (share_link above is the older report link.)
+export const viewShare = pgTable(
+  'view_share',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    token: text('token').notNull(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id'),
+    params: jsonb('params')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    visibility: text('visibility').notNull().default('private'),
+    createdBy: byUser('created_by'),
+    createdAt: createdAt(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('view_share_token_idx').on(t.token),
+    index('view_share_target_idx').on(t.projectId, t.targetType, t.targetId),
+  ],
+);

@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { BasisTag, CAT, Insufficient, type Basis } from "@/components/analytics/kit";
-import { fetchEvidence, PHASE_HINT, PHASE_LABEL, utcLabel, type Evidence, type Phase } from "@/lib/observatory";
+import { fetchEvidence, PHASE_HINT, PHASE_LABEL, useObsRoot, useShared, utcLabel, type Evidence, type Phase } from "@/lib/observatory";
 import { timeLabel } from "@/lib/intel";
 import { mono } from "@/lib/ui";
 
@@ -103,16 +104,17 @@ export type EvidenceAsk = { story?: string; from: string; to: string; source?: s
 export function EvidencePanel({ orgId, projectId, ask, onClose }: { orgId: string; projectId: string; ask: EvidenceAsk | null; onClose: () => void }) {
   const [state, setState] = useState<{ key: string; data?: Evidence; error?: string }>({ key: "" });
   const key = ask ? JSON.stringify(ask) : "";
+  const root = useObsRoot(orgId, projectId);
   useEffect(() => {
-    if (!ask) return;
+    if (!ask || !root) return;
     let live = true;
-    void fetchEvidence(orgId, projectId, { story: ask.story, from: ask.from, to: ask.to, source: ask.source }).then(({ data, error }) => {
+    void fetchEvidence(root, { story: ask.story, from: ask.from, to: ask.to, source: ask.source }).then(({ data, error }) => {
       if (live) setState({ key, data: data ?? undefined, error: error?.message });
     });
     return () => {
       live = false;
     };
-  }, [orgId, projectId, ask, key]);
+  }, [root, ask, key]);
   if (!ask) return null;
   const ready = state.key === key;
   return <HeadlineList title={ask.title} span={`${utcLabel(ask.from)} – ${utcLabel(ask.to)} UTC`} loading={!ready} error={ready ? state.error : undefined} data={ready ? state.data : undefined} onClose={onClose} />;
@@ -190,5 +192,21 @@ export function Stat({ label, value, hint, basis }: { label: string; value: Reac
       <p className="mt-2 font-mono text-[22px] leading-none text-fg tabular-nums">{value}</p>
       {hint && <p className="mt-2 text-[12px] leading-snug text-fg-3">{hint}</p>}
     </div>
+  );
+}
+
+/** A link to another view, or plain text on a shared page (which serves only itself). */
+export function MaybeLink({ href, className, title, children }: { href: string; className?: string; title?: string; children: ReactNode }) {
+  const shared = useShared();
+  if (shared)
+    return (
+      <span className={className?.replace(/hover:\S+/g, "")} title={title}>
+        {children}
+      </span>
+    );
+  return (
+    <Link href={href} className={className} title={title}>
+      {children}
+    </Link>
   );
 }
