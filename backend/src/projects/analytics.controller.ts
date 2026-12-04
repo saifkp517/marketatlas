@@ -93,14 +93,6 @@ export class AnalyticsController {
     return this.run(r, o, p, range, 'structure', (w) => analytics.structure(pool, p, w));
   }
 
-  /** Unavailable until the workspace has market price data. */
-  @Get('market')
-  async market(@Req() r: Request, @Param('orgId') o: string, @Param('projectId') p: string) {
-    await this.requireMember(r, o);
-    await this.requireProject(o, p);
-    return analytics.market();
-  }
-
   /**
    * The headlines behind a chart point, at most 30: ?from= &to= (ISO, required) plus any of
    * country, eventCountry, place, entity (+ etype org|person|location), source, story, reason,

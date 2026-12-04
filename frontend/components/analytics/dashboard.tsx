@@ -14,7 +14,6 @@ import { GeographyPanel } from "./geography";
 import { HistoryPanel } from "./history";
 import { Kpis } from "./kpis";
 import { AxProvider, Seg, refreshMs, type Ax } from "./kit";
-import { MarketPanel } from "./market";
 import { NarrativePanel } from "./narrative";
 import { SourcesPanel } from "./sources";
 import { StructurePanel } from "./structure";
@@ -123,7 +122,6 @@ export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; p
           <SourcesPanel />
           <NarrativePanel />
         </div>
-        <MarketPanel />
       </div>
     </AxProvider>
   );

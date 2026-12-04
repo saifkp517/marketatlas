@@ -80,13 +80,3 @@ export async function summary(
     labeledShare: c && c.n ? c.labeled / c.n : null,
   };
 }
-
-/** Correlation of news activity with market moves needs a market price series. None exists. */
-export function market() {
-  return {
-    status: 'unavailable' as const,
-    missing: 'market price data',
-    detail:
-      'This workspace stores no market prices (no price or quote tables, and no price feed in the ingest pipeline). A correlation needs a daily or intraday price series for an instrument, aligned with the news counts. Add that source and this chart can compute r, n, the window and the lags from it.',
-  };
-}

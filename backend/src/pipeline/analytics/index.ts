@@ -7,5 +7,5 @@ export { sources } from './sources';
 export { narrative, parseBy, parseDim } from './narrative';
 export { history, parseMetric } from './history';
 export { structure } from './structure';
-export { summary, market } from './summary';
+export { summary } from './summary';
 export { headlines, parseDrill } from './headlines';
