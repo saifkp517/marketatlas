@@ -1053,9 +1053,11 @@ export const chatSession = pgTable(
   'chat_session',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id')
+    organizationId: text('organization_id')
       .notNull()
-      .references(() => project.id, { onDelete: 'cascade' }),
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    // The project the chat is looking at (switchProject moves it); null: none picked yet.
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
     title: text('title'),
     registry: jsonb('registry').$type<Record<string, unknown>>().notNull().default({}),
     createdBy: byUser('created_by'),
@@ -1063,7 +1065,10 @@ export const chatSession = pgTable(
     updatedAt: updatedAt(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
   },
-  (t) => [index('chat_session_project_idx').on(t.projectId, t.createdBy, t.updatedAt)],
+  (t) => [
+    index('chat_session_org_idx').on(t.organizationId, t.createdBy, t.updatedAt),
+    index('chat_session_project_idx').on(t.projectId, t.createdBy, t.updatedAt),
+  ],
 );
 
 // The messages of a session, in order (seq). Assistant messages carry what the turn did: its
@@ -1086,6 +1091,9 @@ export const chatMessage = pgTable(
     model: text('model'),
     usage: jsonb('usage').$type<Record<string, number>>(),
     costUsd: doublePrecision('cost_usd'),
+    // Wall time of the turn (message in -> reply saved) and CLI runs (2 = the citation check sent it back).
+    latencyMs: integer('latency_ms'),
+    attempts: integer('attempts'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1105,6 +1113,8 @@ export const researchJob = pgTable(
     sessionId: uuid('session_id')
       .notNull()
       .references(() => chatSession.id, { onDelete: 'cascade' }),
+    // The project a research job reads (null for project jobs, which are workspace-wide).
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
     // research: a report on `question`. project: a draft project config from `spec`
     // (name, region, topics, backfill days); `result` holds the draft's project id.
     kind: text('kind').notNull().default('research'),

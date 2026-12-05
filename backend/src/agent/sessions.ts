@@ -12,7 +12,9 @@ type Q = Pick<Pool, 'query'>;
 
 export interface SessionRow {
   id: string;
-  projectId: string;
+  organizationId: string;
+  /** The project the chat is looking at; null until one is picked. */
+  projectId: string | null;
   title: string | null;
   createdBy: string | null;
   createdAt: string;
@@ -26,6 +28,8 @@ export type JobKind = 'research' | 'project';
 export interface JobRow {
   id: string;
   sessionId: string;
+  /** The project a research job reads; null for project jobs. */
+  projectId: string | null;
   kind: JobKind;
   question: string;
   spec: Record<string, unknown> | null;
@@ -48,6 +52,7 @@ const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : d == null ? n
 
 const session = (r: any): SessionRow => ({
   id: r.id,
+  organizationId: r.organization_id,
   projectId: r.project_id,
   title: r.title,
   createdBy: r.created_by,
@@ -58,6 +63,7 @@ const session = (r: any): SessionRow => ({
 const job = (r: any): JobRow => ({
   id: r.id,
   sessionId: r.session_id,
+  projectId: r.project_id,
   kind: r.kind,
   question: r.question,
   spec: r.spec,
@@ -81,36 +87,58 @@ const job = (r: any): JobRow => ({
 
 export async function createSession(
   db: Q,
-  a: { projectId: string; createdBy?: string | null; title?: string | null },
+  a: { organizationId: string; projectId?: string | null; createdBy?: string | null; title?: string | null },
 ): Promise<SessionRow> {
   const { rows } = await db.query(
-    `INSERT INTO chat_session (project_id, created_by, title) VALUES ($1, $2, $3) RETURNING *`,
-    [a.projectId, a.createdBy ?? null, a.title ?? null],
+    `INSERT INTO chat_session (organization_id, project_id, created_by, title) VALUES ($1, $2, $3, $4) RETURNING *`,
+    [a.organizationId, a.projectId ?? null, a.createdBy ?? null, a.title ?? null],
   );
   return session(rows[0]);
 }
 
-export async function getSession(db: Q, id: string): Promise<(SessionRow & { registry: Registry }) | null> {
-  const { rows } = await db.query(`SELECT * FROM chat_session WHERE id = $1 AND archived_at IS NULL`, [id]);
-  if (!rows[0]) return null;
-  return { ...session(rows[0]), registry: Registry.restore(rows[0].registry as RegistrySnapshot) };
+/** A session's citation registries, one per project: [n] name a headline of one project only. */
+export type ProjectRegistries = Map<string, Registry>;
+
+/** Stored as {projects: {<id>: snapshot}}; a session from before workspaces held one snapshot,
+ * which belongs to its project. */
+function restoreRegistries(raw: any, projectId: string | null): ProjectRegistries {
+  if (Array.isArray(raw?.sources))
+    return new Map(projectId ? [[projectId, Registry.restore(raw as RegistrySnapshot)]] : []);
+  return new Map(Object.entries((raw?.projects ?? {}) as Record<string, RegistrySnapshot>).map(([id, x]) => [id, Registry.restore(x)]));
 }
 
-export async function listSessions(db: Q, projectId: string, createdBy?: string | null): Promise<SessionRow[]> {
+export async function getSession(db: Q, id: string): Promise<(SessionRow & { registries: ProjectRegistries }) | null> {
+  const { rows } = await db.query(`SELECT * FROM chat_session WHERE id = $1 AND archived_at IS NULL`, [id]);
+  if (!rows[0]) return null;
+  return { ...session(rows[0]), registries: restoreRegistries(rows[0].registry, rows[0].project_id) };
+}
+
+/** The user's sessions of a workspace, or only those looking at one project. */
+export async function listSessions(
+  db: Q,
+  a: { organizationId: string; projectId?: string | null; createdBy?: string | null },
+): Promise<SessionRow[]> {
   const { rows } = await db.query(
     `SELECT * FROM chat_session
-      WHERE project_id = $1 AND archived_at IS NULL AND ($2::text IS NULL OR created_by = $2)
+      WHERE organization_id = $1 AND archived_at IS NULL AND ($2::text IS NULL OR created_by = $2)
+        AND ($3::uuid IS NULL OR project_id = $3)
       ORDER BY updated_at DESC LIMIT 100`,
-    [projectId, createdBy ?? null],
+    [a.organizationId, a.createdBy ?? null, a.projectId ?? null],
   );
   return rows.map(session);
 }
 
-export async function saveRegistry(db: Q, sessionId: string, reg: Registry): Promise<void> {
+export async function saveRegistries(db: Q, sessionId: string, regs: ProjectRegistries): Promise<void> {
+  const projects = Object.fromEntries([...regs].map(([id, r]) => [id, r.snapshot()]));
   await db.query(`UPDATE chat_session SET registry = $2, updated_at = now() WHERE id = $1`, [
     sessionId,
-    JSON.stringify(reg.snapshot()),
+    JSON.stringify({ projects }),
   ]);
+}
+
+/** Points the session at a project (switchProject). */
+export async function setSessionProject(db: Q, sessionId: string, projectId: string): Promise<void> {
+  await db.query(`UPDATE chat_session SET project_id = $2, updated_at = now() WHERE id = $1`, [sessionId, projectId]);
 }
 
 export async function setTitle(db: Q, sessionId: string, title: string): Promise<void> {
@@ -124,12 +152,12 @@ export async function setTitle(db: Q, sessionId: string, title: string): Promise
 export async function appendMessage(
   db: Q,
   sessionId: string,
-  m: ChatMessage & { turn?: TurnResult },
+  m: ChatMessage & { turn?: TurnResult; latencyMs?: number },
 ): Promise<number> {
   const t = m.turn;
   const { rows } = await db.query(
-    `INSERT INTO chat_message (session_id, seq, role, text, rendered, sources, trace, "check", model, usage, cost_usd)
-     SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+    `INSERT INTO chat_message (session_id, seq, role, text, rendered, sources, trace, "check", model, usage, cost_usd, latency_ms, attempts)
+     SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
        FROM chat_message WHERE session_id = $1
      RETURNING seq`,
     [
@@ -143,6 +171,8 @@ export async function appendMessage(
       t?.model ?? null,
       t ? JSON.stringify(t.usage) : null,
       t?.costUsd ?? null,
+      m.latencyMs ?? null,
+      t?.attempts ?? null,
     ],
   );
   await db.query(`UPDATE chat_session SET updated_at = now() WHERE id = $1`, [sessionId]);
@@ -181,11 +211,18 @@ export async function loadMessages(db: Q, sessionId: string, limit = 200): Promi
 
 export async function createJob(
   db: Q,
-  a: { sessionId: string; question: string; model: string; kind?: JobKind; spec?: Record<string, unknown> },
+  a: {
+    sessionId: string;
+    projectId?: string | null;
+    question: string;
+    model: string;
+    kind?: JobKind;
+    spec?: Record<string, unknown>;
+  },
 ): Promise<JobRow> {
   const { rows } = await db.query(
-    `INSERT INTO research_job (session_id, question, model, kind, spec) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [a.sessionId, a.question, a.model, a.kind ?? 'research', a.spec ? JSON.stringify(a.spec) : null],
+    `INSERT INTO research_job (session_id, project_id, question, model, kind, spec) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+    [a.sessionId, a.projectId ?? null, a.question, a.model, a.kind ?? 'research', a.spec ? JSON.stringify(a.spec) : null],
   );
   return job(rows[0]);
 }
@@ -289,20 +326,20 @@ export async function recoverJobs(db: Q): Promise<number> {
 }
 
 /**
- * The live citation registry of each session, shared by the steward's turns and the chef's
- * jobs in this process (one object per session, so their [n] never collide), saved after each
- * turn or job.
+ * The live citation registries of each session, one per project the session has looked at,
+ * shared by the steward's turns and the chef's jobs in this process (one object per session and
+ * project, so their [n] never collide and never mix projects), saved after each turn or job.
  */
 export class SessionRegistries {
-  private live = new Map<string, Promise<Registry>>();
+  private live = new Map<string, Promise<ProjectRegistries>>();
   constructor(private db: Q) {}
 
-  get(sessionId: string): Promise<Registry> {
+  private all(sessionId: string): Promise<ProjectRegistries> {
     let r = this.live.get(sessionId);
     if (!r) {
       r = getSession(this.db, sessionId).then((s) => {
         if (!s) throw new Error(`no chat session ${sessionId}`);
-        return s.registry;
+        return s.registries;
       });
       r.catch(() => this.live.delete(sessionId));
       this.live.set(sessionId, r);
@@ -310,8 +347,15 @@ export class SessionRegistries {
     return r;
   }
 
+  async get(sessionId: string, projectId: string): Promise<Registry> {
+    const regs = await this.all(sessionId);
+    let reg = regs.get(projectId);
+    if (!reg) regs.set(projectId, (reg = new Registry()));
+    return reg;
+  }
+
   async save(sessionId: string): Promise<void> {
     const r = this.live.get(sessionId);
-    if (r) await saveRegistry(this.db, sessionId, await r);
+    if (r) await saveRegistries(this.db, sessionId, await r);
   }
 }

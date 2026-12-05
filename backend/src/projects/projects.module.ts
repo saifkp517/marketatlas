@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AgentChatService } from '../agent/agent-chat.service';
 import { AnalyticsController } from './analytics.controller';
 import { PipelineModule } from '../pipeline/pipeline.module';
-import { ChatController } from './chat.controller';
+import { ChatController, WorkspaceChatController } from './chat.controller';
 import { IntelController } from './intel.controller';
 import { McpController } from './mcp.controller';
 import { ObservatoryController } from './observatory.controller';
@@ -18,6 +18,7 @@ import { ProjectSharesController, SharesController } from './shares.controller';
     AnalyticsController,
     ObservatoryController,
     ChatController,
+    WorkspaceChatController,
     McpController,
     ProjectSharesController,
     SharesController,

@@ -11,6 +11,7 @@
  */
 import { Registry } from './citations';
 import { runTool, ToolCtx } from '../research/tools';
+import { setSessionProject } from './sessions';
 
 export interface CallTrace {
   tool: string;
@@ -37,6 +38,9 @@ export interface TurnCtx {
   kitchen?: KitchenHandle;
   /** Set by switchProject: the project the client should move the chat to. */
   switchTo?: { id: string; name: string };
+  /** The workspace and session of a steward turn (project tools). tools.projectId is '' when the
+   * session has no project yet. */
+  workspace?: { orgId: string; sessionId: string };
 }
 
 /** What the steward's research tools reach: the session's jobs (agent/kitchen.ts). */
@@ -225,7 +229,13 @@ export const RESEARCH_CAPABILITIES: Capability[] = [
   },
 ];
 
-/** The steward's workspace tools: other projects, switching, and this project's goal. */
+const workspace = (t: TurnCtx) => {
+  if (!t.workspace) throw new Error('workspace tools are not available here');
+  return t.workspace;
+};
+
+/** The steward's workspace tools: the projects, switching, and the current project's goal
+ * (setProjectGoal only while a project is selected). */
 export const PROJECT_CAPABILITIES: Capability[] = [
   {
     name: 'listProjects',
@@ -236,11 +246,11 @@ export const PROJECT_CAPABILITIES: Capability[] = [
       const { rows } = await t.tools.pool.query(
         `SELECT p.id, p.name, p.description, p.launched_at, p.fetch_paused
            FROM project p
-          WHERE p.archived_at IS NULL
-            AND p.organization_id = (SELECT organization_id FROM project WHERE id = $1)
+          WHERE p.archived_at IS NULL AND p.organization_id = $1
           ORDER BY p.created_at DESC`,
-        [t.tools.projectId],
+        [workspace(t).orgId],
       );
+      if (!rows.length) return 'no projects in this workspace yet';
       return rows
         .map(
           (r) =>
@@ -253,18 +263,19 @@ export const PROJECT_CAPABILITIES: Capability[] = [
   {
     name: 'switchProject',
     description:
-      'Move this chat to another project of the workspace (by id from listProjects). The user\'s next messages are about that ' +
-      'project; your tools still read the current one in this turn, so do not answer about the new project now.',
+      'Move this chat to a project of the workspace (by id from listProjects). The user\'s next messages are about that ' +
+      'project; your tools still read the current one (or none) in this turn, so do not answer about the new project now.',
     inputSchema: obj({ projectId: { type: 'string', description: 'project id from listProjects' } }, ['projectId']),
     evidence: false,
     run: async (t, a) => {
       const id = String(a.projectId ?? '');
+      const w = workspace(t);
       const { rows } = await t.tools.pool.query(
-        `SELECT id, name FROM project WHERE id::text = $1 AND archived_at IS NULL
-            AND organization_id = (SELECT organization_id FROM project WHERE id = $2)`,
-        [id, t.tools.projectId],
+        `SELECT id, name FROM project WHERE id::text = $1 AND archived_at IS NULL AND organization_id = $2`,
+        [id, w.orgId],
       );
       if (!rows[0]) throw new Error('no such project in this workspace: call listProjects');
+      await setSessionProject(t.tools.pool, w.sessionId, rows[0].id);
       t.switchTo = { id: rows[0].id, name: rows[0].name };
       return `Switching the chat to "${rows[0].name}" once this reply is shown. Tell the user.`;
     },
@@ -279,6 +290,7 @@ export const PROJECT_CAPABILITIES: Capability[] = [
     run: async (t, a) => {
       const goal = String(a.goal ?? '').trim().slice(0, 1000);
       if (!goal) throw new Error('goal is empty');
+      if (!t.tools.projectId) throw new Error('no project is selected: switch to one first');
       await t.tools.pool.query('UPDATE project SET description = $1, updated_at = now() WHERE id = $2', [goal, t.tools.projectId]);
       return 'Goal saved.';
     },

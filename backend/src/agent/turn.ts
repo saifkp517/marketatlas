@@ -78,6 +78,8 @@ export interface TurnOptions {
   notes?: string[];
   /** Background research, for the steward's research tools. */
   kitchen?: KitchenHandle;
+  /** The steward's workspace and session, for the project tools. */
+  workspace?: TurnCtx['workspace'];
 }
 
 /** The user side of a turn: earlier messages (context) and the new one. */
@@ -111,6 +113,7 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
     trace: [],
     onCall: o.onCall,
     kitchen: o.kitchen,
+    workspace: o.workspace,
   };
   const system = (o.system ?? agentSystem)(o.datasetInfo ?? (await datasetInfo(c)));
   const prompt = turnPrompt(message, o.history, o.notes);

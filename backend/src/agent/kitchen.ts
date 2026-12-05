@@ -17,11 +17,10 @@ import {
   draftConfig,
   launchDraft,
   ProjectSpec,
-  projectConfig,
   saveDraftProject,
   summarize,
+  templateConfig,
 } from './project-draft';
-import type { ToolCtx } from '../research/tools';
 import type { CallTrace, KitchenHandle } from './capabilities';
 import { chefSystem } from './prompt';
 import {
@@ -69,15 +68,16 @@ export class Kitchen {
 
   constructor(
     private db: Q,
-    private tools: ToolCtx,
+    /** The workspace: new projects are drafted here. */
+    private orgId: string,
     private regs: SessionRegistries,
     private o: KitchenOptions = {},
   ) {}
 
-  /** The steward's view of one session's jobs. */
-  handle(sessionId: string): KitchenHandle {
+  /** The steward's view of one session's jobs; research reads `projectId` (null: none selected). */
+  handle(sessionId: string, projectId: string | null): KitchenHandle {
     return {
-      start: (q) => this.start(sessionId, q).then((j) => `started research job ${j.id}: "${j.question}"`),
+      start: (q) => this.start(sessionId, projectId, q).then((j) => `started research job ${j.id}: "${j.question}"`),
       status: () => this.status(sessionId),
       get: (id) => this.report(sessionId, id),
       cancel: (id) => this.cancel(sessionId, id).then((ok) => (ok ? `job ${id} cancelled` : `job ${id} had already ended`)),
@@ -119,14 +119,15 @@ export class Kitchen {
     return `project ${projectId} launched: fetching ${(job.spec as any)?.backfillDays ?? '?'} days of history has started`;
   }
 
-  start(sessionId: string, question: string): Promise<JobRow> {
+  start(sessionId: string, projectId: string | null, question: string): Promise<JobRow> {
+    if (!projectId) return Promise.reject(new Error('no project is selected: research reads one project, switch to it first'));
     if (!question.trim()) return Promise.reject(new Error('the research question is empty'));
-    return this.enqueue(sessionId, { kind: 'research', question: question.trim() });
+    return this.enqueue(sessionId, { kind: 'research', projectId, question: question.trim() });
   }
 
   private async enqueue(
     sessionId: string,
-    a: { kind: 'research' | 'project'; question: string; spec?: Record<string, unknown> },
+    a: { kind: 'research' | 'project'; projectId?: string; question: string; spec?: Record<string, unknown> },
   ): Promise<JobRow> {
     const busy = [...this.active.values()].filter((a) => a.sessionId === sessionId).length;
     if (busy >= KITCHEN_CONFIG.maxActivePerSession)
@@ -144,8 +145,9 @@ export class Kitchen {
     let turn: TurnResult | null = null;
     let error: string | null = null;
     try {
-      const reg = await this.regs.get(job.sessionId);
-      turn = await runAgentTurn(this.tools, job.question, {
+      if (!job.projectId) throw new Error('the project of this research is gone');
+      const reg = await this.regs.get(job.sessionId, job.projectId);
+      turn = await runAgentTurn({ pool: this.db, projectId: job.projectId }, job.question, {
         reg,
         runner: this.o.runner,
         model: job.model,
@@ -170,12 +172,12 @@ export class Kitchen {
     const spec = job.spec as unknown as ProjectSpec;
     let wrote: boolean;
     try {
-      const example = await projectConfig(this.db, this.tools.projectId);
+      const example = templateConfig();
       const { config, usage } = await draftConfig(spec, example, { llm: this.o.llm, model: job.model, signal });
       if (signal.aborted) return;
       const s = await getSession(this.db, job.sessionId);
       const projectId = await saveDraftProject(this.db, {
-        fromProjectId: this.tools.projectId,
+        organizationId: this.orgId,
         createdBy: s?.createdBy ?? null,
         spec,
         config,

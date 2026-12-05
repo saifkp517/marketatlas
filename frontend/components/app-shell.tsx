@@ -13,6 +13,8 @@ import { NewProjectDialog } from "@/components/new-project-dialog";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
 import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
+import { store, workspaceChatApi, type Session } from "@/lib/chat";
+import { CHAT_CHANGED, CHAT_OPEN, type ChatChanged } from "@/components/agent-chat";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/", label: "Overview", icon: LayoutGrid }];
 const SETTINGS: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/settings/members", label: "Members", icon: Users }];
@@ -288,9 +290,69 @@ export function PageHeader({
 }
 
 // The agent chat, opened on the project being viewed (else the last one chatted with).
+// Recent conversations sit under it; the chat page keeps the list current through window events.
 function ChatLink({ pathname, rail }: { pathname: string; rail: boolean }) {
   const project = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
-  return <NavLink href={project ? `/chat?project=${project}` : "/chat"} label="Chat" icon={MessageSquare} rail={rail} active={pathname.startsWith("/chat")} />;
+  const router = useRouter();
+  const { orgId } = useProjects();
+  const [list, setList] = useState<ChatChanged>({ sessions: [], current: null });
+  useEffect(() => {
+    if (!orgId) return;
+    let live = true;
+    void workspaceChatApi(orgId)
+      .sessions()
+      .then(({ data }) => live && data && setList((l) => ({ ...l, sessions: data })));
+    const on = (e: Event) => setList((e as CustomEvent<ChatChanged>).detail);
+    window.addEventListener(CHAT_CHANGED, on);
+    return () => {
+      live = false;
+      window.removeEventListener(CHAT_CHANGED, on);
+    };
+  }, [orgId]);
+  const onChat = pathname.startsWith("/chat");
+  const go = (id: string | null) => {
+    if (!orgId) return;
+    store(`ma-chat:ws:${orgId}`, id);
+    if (onChat) window.dispatchEvent(new CustomEvent<string | null>(CHAT_OPEN, { detail: id }));
+    else router.push("/chat");
+  };
+  const link = <NavLink href={project ? `/chat?project=${project}` : "/chat"} label="Chat" icon={MessageSquare} rail={rail} active={onChat} />;
+  if (rail) return link;
+  return (
+    <>
+      <div className="group/chat relative">
+        {link}
+        <button
+          type="button"
+          onClick={() => go(null)}
+          aria-label="New chat"
+          title="New chat"
+          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded text-fg-4 transition-colors hover:bg-surface-4 hover:text-fg"
+        >
+          <Plus size={14} strokeWidth={1.75} aria-hidden />
+        </button>
+      </div>
+      {list.sessions.length > 0 && (
+        <ul aria-label="Recent chats" className="mb-1 ml-3 border-l border-line/60 pl-1.5">
+          {list.sessions.slice(0, 8).map((s: Session) => {
+            const on = onChat && s.id === list.current;
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => go(s.id)}
+                  aria-current={on || undefined}
+                  className={`block h-7 w-full truncate px-2 text-left text-[12.5px] transition-colors ${on ? "text-fg" : "text-fg-4 hover:text-fg-2"}`}
+                >
+                  {s.title ?? "Untitled"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
 }
 
 // One click to any project; the dot is its status (grey draft/paused, amber backfilling, green running).

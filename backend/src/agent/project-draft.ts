@@ -1,15 +1,18 @@
 /**
  * New projects through the agent, in two moves the user sees:
  *   1. draft: a strong model writes the project's config (zones and market buckets, the shape
- *      the classifier reads) from what the user asked for, with an existing project's config as
- *      the worked example. The config must build classifier rules (buildRules), else it is sent
+ *      the classifier reads) from what the user asked for, with the Hormuz config (backend/config)
+ *      as the worked example. The config must build classifier rules (buildRules), else it is sent
  *      back once with the error. It is saved as an unlaunched draft project: nothing is fetched.
  *   2. launch: only after the user confirmed in a later message (the gate is in kitchen.ts).
  *      Saves the draft as config v1 and marks the project launched; the fetch loop picks up
  *      launched projects on its own tick.
  * The steward never writes config itself; this module never launches without being asked to.
  */
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 import type { Pool } from 'pg';
+import { parse as parseYaml } from 'yaml';
 import { runClaude } from '../llm/claude-cli';
 import { buildRules, MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
 import { MAX_BACKFILL_DAYS } from '../pipeline/fetch/limits';
@@ -102,7 +105,7 @@ export async function draftConfig(
   const model = o.model ?? PROJECT_DRAFT_CONFIG.model;
   const usage: Record<string, number> = {};
   const prompt = [
-    example ? `WORKED EXAMPLE (another project's config):\n${JSON.stringify(example)}\n` : '',
+    example ? `WORKED EXAMPLE (another project's config, Strait of Hormuz shipping):\n${JSON.stringify(example)}\n` : '',
     'NEW PROJECT',
     `name: ${spec.name}`,
     spec.description ? `description: ${spec.description}` : '',
@@ -125,33 +128,34 @@ export async function draftConfig(
   throw new Error('unreachable');
 }
 
-/** The config of a project (the example for a new one), or null. */
-export async function projectConfig(db: Q, projectId: string): Promise<DraftConfig | null> {
-  const { rows } = await db.query(
-    `SELECT zones, markets FROM project_config WHERE project_id = $1 ORDER BY version DESC LIMIT 1`,
-    [projectId],
+/** The worked example for a new project: the Hormuz config of backend/config (zones.yaml,
+ * markets.yaml), so drafting needs no existing project. Null when the files are not found. */
+export function templateConfig(): DraftConfig | null {
+  const dir = [join(process.cwd(), 'config'), join(__dirname, '../../config'), join(__dirname, '../../../config')].find((d) =>
+    existsSync(join(d, 'zones.yaml')),
   );
-  return rows[0] ? { zones: rows[0].zones, markets: rows[0].markets } : null;
+  if (!dir) return null;
+  const read = (f: string) => parseYaml(readFileSync(join(dir, f), 'utf8'), { version: '1.1' });
+  return { zones: read('zones.yaml') as ZonesConfig, markets: read('markets.yaml') as MarketsConfig };
 }
 
-/** Saves an unlaunched draft project in the same organisation as `fromProjectId`. */
+/** Saves an unlaunched draft project in the workspace. */
 export async function saveDraftProject(
   db: Q,
-  a: { fromProjectId: string; createdBy: string | null; spec: ProjectSpec; config: DraftConfig },
+  a: { organizationId: string; createdBy: string | null; spec: ProjectSpec; config: DraftConfig },
 ): Promise<string> {
   const { rows } = await db.query(
     `INSERT INTO project (organization_id, name, description, draft, created_by)
-     SELECT organization_id, $2, $3, $4, $5 FROM project WHERE id = $1
+     VALUES ($1, $2, $3, $4, $5)
      RETURNING id`,
     [
-      a.fromProjectId,
+      a.organizationId,
       a.spec.name,
       a.spec.description ?? null,
       JSON.stringify({ ...a.config, backfillDays: a.spec.backfillDays }),
       a.createdBy,
     ],
   );
-  if (!rows[0]) throw new Error('the current project no longer exists');
   return rows[0].id;
 }
 

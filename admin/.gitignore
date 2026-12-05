@@ -1,0 +1,10 @@
+/node_modules
+/.next/
+/out/
+.DS_Store
+npm-debug.log*
+# env files: the database URL and the admin password stay local
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts

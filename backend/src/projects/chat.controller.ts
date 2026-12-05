@@ -32,56 +32,16 @@ export class ChatMessageBody {
   message!: string;
 }
 
-// Conversations with the agent (src/agent): the steward answers each message, and research it
-// hands off runs as background jobs. Sessions belong to the user who created them, inside one
-// project. Messages need the claude CLI (SUMMARIES=claude-cli, like /research); reading sessions
-// and jobs and cancelling a job work everywhere. There is no stream yet: a client that wants to
-// know a job finished polls GET jobs.
-@ApiTags('chat')
-@Controller('api/workspaces/:orgId/projects/:projectId/chat')
-export class ChatController {
-  constructor(private readonly chat: AgentChatService) {}
+export class NewSessionBody {
+  /** The project the session starts on; none when absent. */
+  projectId?: string;
+}
 
-  @Post('sessions')
-  async newSession(@Req() req: Request, @Param('orgId') orgId: string, @Param('projectId') projectId: string) {
-    const me = await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    return this.chat.newSession(projectId, me.userId);
-  }
+/** Auth, ownership and error mapping shared by the workspace routes and the project ones. */
+abstract class ChatRoutes {
+  constructor(protected readonly chat: AgentChatService) {}
 
-  /** The user's own sessions in this project, newest activity first. */
-  @Get('sessions')
-  async sessions(@Req() req: Request, @Param('orgId') orgId: string, @Param('projectId') projectId: string) {
-    const me = await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    return this.chat.listSessions(projectId, me.userId);
-  }
-
-  /** The session with its messages and its research jobs (without their reports). */
-  @Get('sessions/:sessionId')
-  async session(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
-  ) {
-    const me = await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    return this.guard(() => this.chat.detail(projectId, me.userId, sessionId));
-  }
-
-  /** One turn: the reply, its sources and citation check, what the tools did, and the cost. Slow. */
-  @Post('sessions/:sessionId/messages')
-  @HttpCode(200)
-  async send(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
-    @Body() body: ChatMessageBody,
-  ) {
-    const me = await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
+  protected async turn(orgId: string, userId: string, sessionId: string, body: ChatMessageBody) {
     const message = typeof body?.message === 'string' ? body.message.trim() : '';
     if (!message || message.length > CHAT_CONFIG.maxMessage)
       throw new BadRequestException({
@@ -93,7 +53,7 @@ export class ChatController {
       });
     return this.guard(async () => {
       try {
-        return await this.chat.send(projectId, me.userId, sessionId, message);
+        return await this.chat.send(orgId, userId, sessionId, message);
       } catch (e) {
         if (e instanceof SessionBusy) throw new ConflictException({ message: e.message });
         if (e instanceof ChatNotFound) throw e;
@@ -102,6 +62,180 @@ export class ChatController {
         });
       }
     });
+  }
+
+  /** A session or job that is missing, in another workspace or someone else's is a 404. */
+  protected async guard<T>(f: () => Promise<T>): Promise<T> {
+    try {
+      return await f();
+    } catch (e) {
+      if (e instanceof ChatNotFound) throw new NotFoundException({ message: e.message });
+      throw e;
+    }
+  }
+
+  protected async requireProject(orgId: string, projectId: string) {
+    const [p] = await db
+      .select()
+      .from(schema.project)
+      .where(and(eq(schema.project.id, projectId), eq(schema.project.organizationId, orgId)));
+    if (!p) throw new NotFoundException({ message: 'Project not found.' });
+    return p;
+  }
+
+  protected async requireMember(req: Request, orgId: string) {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    if (!session) throw new UnauthorizedException({ message: 'Sign in first.' });
+    const [m] = await db
+      .select()
+      .from(schema.member)
+      .where(and(eq(schema.member.organizationId, orgId), eq(schema.member.userId, session.user.id)));
+    if (!m) throw new ForbiddenException({ message: "You're not in this workspace." });
+    return m;
+  }
+}
+
+// Conversations with the agent (src/agent): the steward answers each message, and research it
+// hands off runs as background jobs. Sessions belong to the user who created them, inside one
+// workspace, and look at one project at a time (none at first; the agent's switchProject moves
+// them), so the agent can set up a first project in an empty workspace. Messages need the claude
+// CLI (SUMMARIES=claude-cli, like /research); reading sessions and jobs and cancelling a job work
+// everywhere. There is no stream yet: a client that wants to know a job finished polls GET jobs.
+@ApiTags('chat')
+@Controller('api/workspaces/:orgId/chat')
+export class WorkspaceChatController extends ChatRoutes {
+  constructor(chat: AgentChatService) {
+    super(chat);
+  }
+
+  /** A new session; body.projectId (optional) is the project it starts on. */
+  @Post('sessions')
+  async newSession(@Req() req: Request, @Param('orgId') orgId: string, @Body() body: NewSessionBody) {
+    const me = await this.requireMember(req, orgId);
+    const projectId = typeof body?.projectId === 'string' && body.projectId ? body.projectId : null;
+    if (projectId) {
+      if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new BadRequestException({ message: 'projectId must be a UUID.' });
+      await this.requireProject(orgId, projectId);
+    }
+    return this.chat.newSession(orgId, me.userId, projectId);
+  }
+
+  /** The user's own sessions in this workspace, newest activity first. */
+  @Get('sessions')
+  async sessions(@Req() req: Request, @Param('orgId') orgId: string) {
+    const me = await this.requireMember(req, orgId);
+    return this.chat.listSessions(orgId, me.userId);
+  }
+
+  /** The session with its messages and its research jobs (without their reports). */
+  @Get('sessions/:sessionId')
+  async session(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    return this.guard(() => this.chat.detail(orgId, me.userId, sessionId));
+  }
+
+  /** One turn: the reply, its sources and citation check, what the tools did, and the cost. Slow. */
+  @Post('sessions/:sessionId/messages')
+  @HttpCode(200)
+  async send(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+    @Body() body: ChatMessageBody,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    return this.turn(orgId, me.userId, sessionId, body);
+  }
+
+  @Get('sessions/:sessionId/jobs')
+  async jobs(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    return this.guard(() => this.chat.jobs(orgId, me.userId, sessionId));
+  }
+
+  /** One research job with its report. */
+  @Get('sessions/:sessionId/jobs/:jobId')
+  async job(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+    @Param('jobId', new ParseUUIDPipe()) jobId: string,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    return this.guard(() => this.chat.job(orgId, me.userId, sessionId, jobId));
+  }
+
+  /** Stops a queued or running job. `cancelled` is false when it had already ended. */
+  @Post('sessions/:sessionId/jobs/:jobId/cancel')
+  @HttpCode(200)
+  async cancel(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+    @Param('jobId', new ParseUUIDPipe()) jobId: string,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    return this.guard(() => this.chat.cancel(orgId, me.userId, sessionId, jobId));
+  }
+}
+
+// The older project-scoped routes, kept as thin wrappers: a new session starts on the project,
+// the list holds the sessions now looking at it, and the rest is the workspace session (which
+// may have switched to another project since).
+@ApiTags('chat')
+@Controller('api/workspaces/:orgId/projects/:projectId/chat')
+export class ChatController extends ChatRoutes {
+  constructor(chat: AgentChatService) {
+    super(chat);
+  }
+
+  @Post('sessions')
+  async newSession(@Req() req: Request, @Param('orgId') orgId: string, @Param('projectId') projectId: string) {
+    const me = await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return this.chat.newSession(orgId, me.userId, projectId);
+  }
+
+  /** The user's own sessions looking at this project, newest activity first. */
+  @Get('sessions')
+  async sessions(@Req() req: Request, @Param('orgId') orgId: string, @Param('projectId') projectId: string) {
+    const me = await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return this.chat.listSessions(orgId, me.userId, projectId);
+  }
+
+  @Get('sessions/:sessionId')
+  async session(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return this.guard(() => this.chat.detail(orgId, me.userId, sessionId));
+  }
+
+  @Post('sessions/:sessionId/messages')
+  @HttpCode(200)
+  async send(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+    @Body() body: ChatMessageBody,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return this.turn(orgId, me.userId, sessionId, body);
   }
 
   @Get('sessions/:sessionId/jobs')
@@ -113,10 +247,9 @@ export class ChatController {
   ) {
     const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
-    return this.guard(() => this.chat.jobs(projectId, me.userId, sessionId));
+    return this.guard(() => this.chat.jobs(orgId, me.userId, sessionId));
   }
 
-  /** One research job with its report. */
   @Get('sessions/:sessionId/jobs/:jobId')
   async job(
     @Req() req: Request,
@@ -127,10 +260,9 @@ export class ChatController {
   ) {
     const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
-    return this.guard(() => this.chat.job(projectId, me.userId, sessionId, jobId));
+    return this.guard(() => this.chat.job(orgId, me.userId, sessionId, jobId));
   }
 
-  /** Stops a queued or running job. `cancelled` is false when it had already ended. */
   @Post('sessions/:sessionId/jobs/:jobId/cancel')
   @HttpCode(200)
   async cancel(
@@ -142,36 +274,6 @@ export class ChatController {
   ) {
     const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
-    return this.guard(() => this.chat.cancel(projectId, me.userId, sessionId, jobId));
-  }
-
-  /** A session or job that is missing, in another project or someone else's is a 404. */
-  private async guard<T>(f: () => Promise<T>): Promise<T> {
-    try {
-      return await f();
-    } catch (e) {
-      if (e instanceof ChatNotFound) throw new NotFoundException({ message: e.message });
-      throw e;
-    }
-  }
-
-  private async requireProject(orgId: string, projectId: string) {
-    const [p] = await db
-      .select()
-      .from(schema.project)
-      .where(and(eq(schema.project.id, projectId), eq(schema.project.organizationId, orgId)));
-    if (!p) throw new NotFoundException({ message: 'Project not found.' });
-    return p;
-  }
-
-  private async requireMember(req: Request, orgId: string) {
-    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-    if (!session) throw new UnauthorizedException({ message: 'Sign in first.' });
-    const [m] = await db
-      .select()
-      .from(schema.member)
-      .where(and(eq(schema.member.organizationId, orgId), eq(schema.member.userId, session.user.id)));
-    if (!m) throw new ForbiddenException({ message: "You're not in this workspace." });
-    return m;
+    return this.guard(() => this.chat.cancel(orgId, me.userId, sessionId, jobId));
   }
 }

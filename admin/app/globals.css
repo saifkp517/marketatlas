@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* Dark only. Tokens copied from frontend/app/globals.css (only the ones this app uses). */
+:root {
+  --bg: #0b0d10;
+  --surface: #0f1114;
+  --surface-2: #111316;
+  --surface-3: #121417;
+  --surface-4: #15181c;
+  --line: #2a2d33;
+  --line-strong: #5a5d64;
+  --fg: #e8e5de;
+  --fg-2: #a7a49e;
+  --fg-3: #8f8c87;
+  --fg-4: #83868d;
+  --danger: #e5484d;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, Menlo, Consolas, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-fg-4: var(--fg-4);
+  --color-danger: var(--danger);
+}
+
+html {
+  color-scheme: dark;
+  @apply font-sans;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--fg);
+  color: var(--bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

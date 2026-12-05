@@ -172,7 +172,7 @@ export class ProjectSharesController {
       frozen = { asOf: at(params.asOf) };
     } else if (b.targetType === 'chat') {
       targetId = String(b.targetId ?? '');
-      const s = await this.ownSession(targetId, p, me.userId);
+      const s = await this.ownSession(targetId, o, me.userId);
       const msgs = await loadMessages(pool, s.id);
       if (!msgs.length)
         throw new BadRequestException({
@@ -188,7 +188,7 @@ export class ProjectSharesController {
         ? await getJob(pool, targetId)
         : null;
       if (!job) throw new NotFoundException({ message: 'Report not found.' });
-      await this.ownSession(job.sessionId, p, me.userId);
+      await this.ownSession(job.sessionId, o, me.userId);
       if (job.status !== 'done' || !job.text)
         throw new BadRequestException({
           message: 'Only a finished report can be shared.',
@@ -247,9 +247,11 @@ export class ProjectSharesController {
   }
 
   /** Conversations are personal: only their owner shares them. */
-  private async ownSession(id: string, projectId: string, userId: string) {
+  /** The user's own chat session in this workspace (sessions are workspace-wide and can switch
+   * projects, so the share's project need not be the session's current one). */
+  private async ownSession(id: string, orgId: string, userId: string) {
     const s = /^[0-9a-f-]{36}$/i.test(id) ? await getSession(pool, id) : null;
-    if (!s || s.projectId !== projectId || s.createdBy !== userId)
+    if (!s || s.organizationId !== orgId || s.createdBy !== userId)
       throw new NotFoundException({ message: 'Conversation not found.' });
     return s;
   }

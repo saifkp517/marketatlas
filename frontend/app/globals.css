@@ -162,6 +162,10 @@
   }
 }
 
+/* chat empty state: gentle staggered entrance (set --d for the delay) */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 320ms var(--ease) both; animation-delay: var(--d, 0ms); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition: none !important;

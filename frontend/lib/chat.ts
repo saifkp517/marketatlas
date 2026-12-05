@@ -2,14 +2,16 @@
 
 import { api } from "@/lib/auth-client";
 
-// Shapes of /api/workspaces/:org/projects/:project/chat (backend src/projects/chat.controller.ts,
-// src/agent). The steward answers each message; research it hands off runs as background jobs.
+// Shapes of /api/workspaces/:org/chat and the older /api/workspaces/:org/projects/:project/chat
+// (backend src/projects/chat.controller.ts, src/agent). The steward answers each message; research
+// it hands off runs as background jobs. A session belongs to the workspace and looks at one
+// project at a time (projectId null: none yet).
 
 export type Source = { n: number; url: string; title: string; outlet: string | null; date: string };
 export type Check = { checked: boolean; ok: boolean; numbersOk: boolean; linksOk: boolean; problems: string[]; cited: number[] };
 export type Trace = { tool: string; ms: number; error?: string };
 
-export type Session = { id: string; projectId: string; title: string | null; createdAt: string; updatedAt: string };
+export type Session = { id: string; organizationId: string; projectId: string | null; title: string | null; createdAt: string; updatedAt: string };
 export type StoredMessage = {
   seq: number;
   role: "user" | "assistant";
@@ -23,6 +25,8 @@ export type StoredMessage = {
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 export type Job = {
   id: string;
+  /** The project a research job reads; null for project jobs. */
+  projectId: string | null;
   kind: "research" | "project";
   question: string;
   status: JobStatus;
@@ -33,6 +37,8 @@ export type Job = {
   startedAt: string | null;
   finishedAt: string | null;
   deliveredAt: string | null;
+  /** A done project job: the draft's id (its editor is /projects/<id>/setup). */
+  result?: { projectId?: string } | null;
 };
 export type JobReport = Job & { text: string | null; rendered: string | null; sources: Source[] | null; check: Check | null };
 export type Turn = {
@@ -50,7 +56,20 @@ export type Turn = {
 export const isRunning = (j: Pick<Job, "status">) => j.status === "queued" || j.status === "running";
 
 export function chatApi(orgId: string, projectId: string) {
-  const base = `/api/workspaces/${orgId}/projects/${projectId}/chat`;
+  return routes(`/api/workspaces/${orgId}/projects/${projectId}/chat`);
+}
+
+/** The workspace chat: sessions start on `projectId` when given, else on no project. */
+export function workspaceChatApi(orgId: string) {
+  const r = routes(`/api/workspaces/${orgId}/chat`);
+  return {
+    ...r,
+    newSession: (projectId?: string | null) =>
+      api<Session>(`/api/workspaces/${orgId}/chat/sessions`, { method: "POST", body: projectId ? { projectId } : {} }),
+  };
+}
+
+function routes(base: string) {
   return {
     sessions: () => api<Session[]>(`${base}/sessions`),
     newSession: () => api<Session>(`${base}/sessions`, { method: "POST" }),
