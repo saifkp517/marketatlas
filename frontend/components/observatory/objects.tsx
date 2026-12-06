@@ -123,7 +123,7 @@ export function MomentumPanel({ m, f, focus, orgId, projectId }: { m: Model; f: 
                   }}
                 >
                   {pts.map((p) => (
-                    <Cell key={p.i} fill={color(m, p.i)} fillOpacity={focus === null || focus === p.i ? 0.78 : 0.12} stroke="var(--bg)" strokeWidth={1.5} />
+                    <Cell key={p.i} fill={color(m, p.i)} fillOpacity={focus === null || focus === p.i ? 0.78 : 0.12} stroke="var(--surface-2)" strokeWidth={1.5} />
                   ))}
                 </Scatter>
               </ScatterChart>

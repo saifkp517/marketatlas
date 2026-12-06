@@ -52,7 +52,7 @@ export function HistoryPanel() {
       {(r) => {
         const c = r.comparisons.find((x) => x.key === cmp && x.available) ?? r.comparisons.find((x) => x.available);
         if (!c)
-          return <p className="border border-dashed border-line-strong px-5 py-6 text-[13px] text-fg-2">No comparison period has enough data: {unavailable.map((u) => u.reason).join("; ")}.</p>;
+          return <p className="rounded-xl border border-dashed border-line px-5 py-6 text-[13px] text-fg-2">No comparison period has enough data: {unavailable.map((u) => u.reason).join("; ")}.</p>;
         const norm = (v: number) => (index ? (c.mean > 0 ? (v / c.mean) * 100 : 0) : v);
         const rows = r.timeline.map((t, i) => ({ t, i, now: norm(r.current.counts[i]), then: norm(c.counts[i]), rawNow: r.current.counts[i], rawThen: c.counts[i] }));
         const span = r.meta.buckets * r.meta.bucketHours;
@@ -99,8 +99,8 @@ export function HistoryPanel() {
                       );
                     }}
                   />
-                  <Line dataKey="then" stroke={CAT[1]} strokeWidth={1.6} strokeDasharray="5 4" dot={false} activeDot={{ r: 3, fill: CAT[1], stroke: "var(--bg)" }} isAnimationActive={false} />
-                  <Line dataKey="now" stroke={INK} strokeWidth={2} dot={false} activeDot={{ r: 3.5, fill: INK, stroke: "var(--bg)" }} isAnimationActive={false} />
+                  <Line dataKey="then" stroke={CAT[1]} strokeWidth={1.6} strokeDasharray="5 4" dot={false} activeDot={{ r: 3, fill: CAT[1], stroke: "var(--surface-2)" }} isAnimationActive={false} />
+                  <Line dataKey="now" stroke={INK} strokeWidth={2} dot={false} activeDot={{ r: 3.5, fill: INK, stroke: "var(--surface-2)" }} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

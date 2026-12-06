@@ -19,12 +19,12 @@ function Delta({ value, previous, invert = false }: { value: number | null; prev
 
 function Tile({ label, value, basis, children }: { label: string; value: string; basis: Basis; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 bg-bg px-4 py-3.5">
+    <div className="min-w-0 rounded-xl border border-line bg-surface-2 px-4 py-3.5">
       <p className="flex items-center justify-between gap-2 text-[12.5px] text-fg-3">
         <span className="truncate">{label}</span>
         <BasisTag kind={basis}>{""}</BasisTag>
       </p>
-      <p className="mt-2 font-mono text-[24px] leading-none text-fg tabular-nums">{value}</p>
+      <p className="mt-3 font-mono text-[26px] leading-none text-fg tabular-nums">{value}</p>
       <p className="mt-2 text-[12px] leading-snug">{children}</p>
     </div>
   );
@@ -39,7 +39,7 @@ export function Kpis({ chart }: { chart: { data?: Resp<Summary> | Unavailable; r
       {!d ? (
         <Skeleton h={96} />
       ) : (
-        <div className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <Tile label="Headlines" value={num(d.headlines.value ?? 0)} basis="measured">
             <Delta value={d.headlines.value} previous={d.headlines.previous} />
           </Tile>

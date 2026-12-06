@@ -77,7 +77,7 @@ export function Popover({
           ref={panel}
           role="menu"
           aria-label={label}
-          className={`absolute z-40 min-w-[200px] ${side === "top" ? "bottom-full mb-1" : "mt-1"} border border-line bg-surface-4 py-1 ${
+          className={`absolute z-40 min-w-[200px] ${side === "top" ? "bottom-full mb-1" : "mt-1"} rounded-xl border border-line bg-surface-4 p-1 shadow-xl shadow-black/40 ${
             align === "right" ? "right-0" : "left-0"
           } ${className}`}
         >
@@ -111,7 +111,7 @@ export function MenuItem({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className={`flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-colors outline-none hover:bg-surface-2 focus-visible:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors outline-none hover:bg-surface-3 focus-visible:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 ${
         tone === "danger" ? "text-danger" : "text-fg-2 hover:text-fg"
       }`}
     >
@@ -121,6 +121,6 @@ export function MenuItem({
 }
 
 export const MenuLabel = ({ children }: { children: ReactNode }) => (
-  <p className="px-3 pt-1.5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">{children}</p>
+  <p className="px-2.5 pt-1.5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">{children}</p>
 );
-export const MenuDivider = () => <div role="separator" className="my-1 h-px bg-line" />;
+export const MenuDivider = () => <div role="separator" className="-mx-1 my-1 h-px bg-line" />;

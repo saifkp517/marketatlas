@@ -68,7 +68,7 @@ export function BrowsePanel({ m, f, href }: { m: Model; f: Frame; href: (i: numb
             }}
             placeholder="Search headlines"
             aria-label="Search story headlines"
-            className="h-7 w-[220px] rounded-none border border-line bg-surface-3 pr-2 pl-7 text-[12.5px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong"
+            className="h-7 w-[220px] rounded-lg border border-line bg-surface-3 pr-2 pl-7 text-[12.5px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong"
           />
         </label>
       }
@@ -102,10 +102,10 @@ export function BrowsePanel({ m, f, href }: { m: Model; f: Frame; href: (i: numb
         <EmptyNote title="No stories match">Try another phase, a lower minimum or fewer search words.</EmptyNote>
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] table-fixed text-left text-[12.5px]">
+          <div className="tbl-wrap">
+            <table className="tbl w-full min-w-[860px] table-fixed text-left text-[12.5px]">
               <colgroup>
-                <col className="w-5" />
+                <col className="w-8" />
                 <col />
                 <col className="w-[116px]" />
                 <col className="w-[118px]" />
@@ -116,7 +116,7 @@ export function BrowsePanel({ m, f, href }: { m: Model; f: Frame; href: (i: numb
                 <col className="w-[56px]" />
               </colgroup>
               <thead>
-                <tr className={`${mono} border-b border-line`}>
+                <tr className={mono}>
                   <th className="py-2 font-normal" />
                   <th className="py-2 pr-3 font-normal">Story</th>
                   <th className="py-2 font-normal">Phase</th>
@@ -134,7 +134,7 @@ export function BrowsePanel({ m, f, href }: { m: Model; f: Frame; href: (i: numb
                 {list.slice(0, shown).map((s) => {
                   const st = m.d.stories[s.i];
                   return (
-                    <tr key={st.id} className="border-b border-line transition-colors hover:bg-surface-2">
+                    <tr key={st.id} className="transition-colors hover:bg-surface-3">
                       <td className="py-2">
                         <Swatch color={storyColor(st.color)} faded={!isActive(s.phase)} />
                       </td>

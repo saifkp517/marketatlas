@@ -20,7 +20,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
           /* clipboard blocked */
         }
       }}
-      className="grid h-7 w-7 shrink-0 place-items-center border border-line text-fg-3 transition-colors hover:border-line-strong hover:text-fg"
+      className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line text-fg-3 transition-colors hover:border-line-strong hover:text-fg"
     >
       {done ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={1.75} />}
     </button>
@@ -29,7 +29,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
 
 export function CodeBlock({ code, label }: { code: string; label: string }) {
   return (
-    <div className="relative border border-line bg-surface-3">
+    <div className="relative rounded-lg border border-line bg-sunk">
       <div className="absolute top-2 right-2">
         <CopyButton text={code} label={`Copy ${label}`} />
       </div>

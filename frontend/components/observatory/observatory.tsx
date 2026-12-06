@@ -65,7 +65,7 @@ export function StoriesObservatory({ orgId, projectId, base }: { orgId: string; 
       </p>
     );
   return (
-    <div className="space-y-7">
+    <div className="space-y-4">
       {!data ? (
         <>
           <Skeleton h={88} />
@@ -183,7 +183,7 @@ function Replay({
 
   return (
     <>
-      <div className="sticky top-0 z-20 -mx-1 border-b border-line bg-bg/95 px-1 pt-2.5 pb-3 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-1 rounded-xl bg-surface/90 px-1 pt-2 pb-3 backdrop-blur">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           {shared ? (
             <p className="text-[12px] text-fg-3">
@@ -214,17 +214,17 @@ function Replay({
 
       <FrameKpis m={m} f={f} />
       <StreamPanel m={m} f={f} s={s} focus={focus} setFocus={setFocus} orgId={orgId} projectId={projectId} />
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <MomentumPanel m={m} f={f} focus={focus} orgId={orgId} projectId={projectId} />
         <DisplacementPanel m={m} f={f} s={s} focus={focus} orgId={orgId} projectId={projectId} />
       </div>
       <LifespanPanel m={m} f={f} focus={focus} onOpen={open} />
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <NetworkPanel m={m} f={f} focus={focus} onOpen={open} />
         <SurvivalPanel m={m} f={f} />
       </div>
       <HeatmapPanel m={m} f={f} focus={focus} orgId={orgId} projectId={projectId} />
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <LeadLagPanel d={m.d} />
         <DataNotes m={m} f={f} />
       </div>
@@ -243,7 +243,7 @@ function FrameKpis({ m, f }: { m: Model; f: Frame }) {
   const allDay = f.states.filter((s) => s.phase !== "merged").reduce((a, s) => a + s.v24, 0);
   const cov = m.coverage(m.windowStart, f.t);
   return (
-    <section aria-label="This moment" className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-3 xl:grid-cols-6">
+    <section aria-label="This moment" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       <Stat label="Active stories" value={num(active.length)} basis="inferred" hint={`2+ headlines, one in the last ${m.d.config.inactiveHours}h`} />
       <Stat label="Emerging" value={num(emerging)} basis="inferred" hint="first headline under 12h ago" />
       <Stat label="Ended in range" value={num(endedInRange)} basis="inferred" hint={`quiet ${m.d.config.inactiveHours}h+ with files ingested`} />
@@ -268,7 +268,7 @@ function LeadLagPanel({ d }: { d: Observatory }) {
       basis={["estimate"]}
       note={`Checked over the whole range up to ${utcLabel(d.frame.asOf)} UTC, not per replay frame. A lead–lag matrix would cross-correlate stories’ headline counts at shifted hours. It is withheld, not approximated: a matrix from short, unvalidated groupings would read as findings it cannot support.`}
     >
-      <div role="status" className="border border-dashed border-line-strong px-5 py-5">
+      <div role="status" className="rounded-xl border border-dashed border-line px-5 py-5">
         <p className={mono}>Insufficient data · not shown</p>
         <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-fg-2">Needs {ll.need}.</p>
         <ul className="mt-3 space-y-2.5">

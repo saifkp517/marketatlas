@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { api, authClient } from "@/lib/auth-client";
-import { danger, mono, outlined } from "@/lib/ui";
+import { card, danger, mono, outlined, pill } from "@/lib/ui";
 import { statusDot, watchesPath, when, type WatchAlert, type WatchDetail } from "@/lib/watches";
 
 export function WatchPage() {
@@ -63,7 +63,7 @@ function Watch() {
         description={w.condition}
         action={
           <div className="flex items-center gap-2">
-            <span className="mr-2 inline-flex items-center gap-2 text-[13px] text-fg-3">
+            <span className={`${pill} mr-1 h-6 text-[12px]`}>
               <span className={`h-1.5 w-1.5 rounded-full ${statusDot(w.status)}`} />
               {active ? "Active" : "Paused"}
             </span>
@@ -78,17 +78,17 @@ function Watch() {
       />
       {error && <p className="mb-4 text-[13px] text-danger">{error}</p>}
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section>
           <p className={`${mono} mb-3`}>Alerts</p>
           {alerts && alerts.length === 0 && <p className="text-[13px] text-fg-3">No alerts yet. They show up here when the rule below is met.</p>}
           <ol className="grid gap-4">
             {alerts?.map((a) => (
-              <li key={a.id} className="border border-line p-4">
+              <li key={a.id} className={`${card} p-4`}>
                 <p className="text-[12px] text-fg-4">{when(a.createdAt)}</p>
                 <p className="mt-1 text-[15px] text-fg">{a.summary}</p>
                 {a.llmReason && <p className="mt-2 text-[13px] text-fg-3">Why it matched: {a.llmReason}</p>}
-                <ul className="mt-3 grid gap-2 border-t border-line pt-3">
+                <ul className="mt-3 grid gap-2 border-t border-line/60 pt-3">
                   {a.evidence.map((e, i) => (
                     <li key={i} className="text-[13px]">
                       <a href={`https://bsky.app/profile/${e.handle}`} target="_blank" rel="noreferrer" className="text-fg-2 hover:underline">
@@ -108,8 +108,8 @@ function Watch() {
           </ol>
         </section>
 
-        <aside className="grid content-start gap-6">
-          <div>
+        <aside className="grid content-start gap-4">
+          <div className={`${card} p-4`}>
             <p className={`${mono} mb-2`}>Alert rule</p>
             <p className="text-[13px] text-fg-2">
               {w.minAccounts}+ independent accounts within {w.windowMinutes} min, LLM-checked against the condition.
@@ -117,18 +117,18 @@ function Watch() {
             </p>
           </div>
           {w.keywords.length > 0 && (
-            <div>
+            <div className={`${card} p-4`}>
               <p className={`${mono} mb-2`}>Keywords</p>
               <div className="flex flex-wrap gap-1.5">
                 {w.keywords.map((k) => (
-                  <span key={k} className="border border-line px-2 py-0.5 text-[12px] text-fg-3">
+                  <span key={k} className="rounded-md border border-line bg-surface-3 px-2 py-0.5 text-[12px] text-fg-3">
                     {k}
                   </span>
                 ))}
               </div>
             </div>
           )}
-          <div>
+          <div className={`${card} p-4`}>
             <p className={`${mono} mb-2`}>Accounts · {w.accounts.length}</p>
             <ul className="grid gap-1.5">
               {w.accounts.map((a) => (

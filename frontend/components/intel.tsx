@@ -49,7 +49,7 @@ export function CheckNote({ ok }: { ok: boolean }) {
   return <span className="normal-case tracking-normal text-fg-3"> · some numbers unchecked</span>;
 }
 
-/** Mono label over a hairline, the heading every section uses. */
+/** Quiet mono label, the heading every section uses. */
 export function SectionLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-4">
@@ -62,7 +62,7 @@ export function SectionLabel({ children, action }: { children: ReactNode; action
 /** A labeled machine value: mono label, tabular number. */
 export function Readout({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="min-w-0 bg-bg px-4 py-3">
+    <div className="min-w-0 rounded-xl border border-line bg-surface-2 px-4 py-3.5">
       <p className={mono}>{label}</p>
       <p className="mt-2 font-mono text-[20px] leading-none text-fg tabular-nums">{value}</p>
       {hint && <p className="mt-1.5 truncate text-[12px] text-fg-4">{hint}</p>}
@@ -70,9 +70,9 @@ export function Readout({ label, value, hint }: { label: string; value: ReactNod
   );
 }
 
-/** Quiet empty state inside a hairline box. */
+/** Quiet empty state in a dashed card. */
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="border-y border-line py-10 text-center text-[13px] text-fg-3">{children}</p>;
+  return <p className="rounded-xl border border-dashed border-line py-10 text-center text-[13px] text-fg-3">{children}</p>;
 }
 
 /** One alert: fired (signal color) or suppressed with its reason, and the story it was about. */

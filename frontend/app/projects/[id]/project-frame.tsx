@@ -85,11 +85,11 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
 
   return (
     <>
-      <header className="mb-8 border-b border-line">
-        <div className="flex flex-wrap items-end justify-between gap-4 pb-5">
+      <header className="mb-7">
+        <div className="flex flex-wrap items-end justify-between gap-4 pb-4">
           <div className="min-w-0">
-            <h1 className="text-[28px] leading-[1.15] tracking-[-0.025em] text-fg">{project.p.name}</h1>
-            {subtitle && <p className="mt-2 text-[14px] text-fg-3">{subtitle}</p>}
+            <h1 className="text-[24px] leading-[1.15] tracking-[-0.02em] text-fg">{project.p.name}</h1>
+            {subtitle && <p className="mt-1.5 text-[13.5px] text-fg-3">{subtitle}</p>}
           </div>
           <Popover
             align="right"
@@ -101,7 +101,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
                 aria-expanded={open}
                 aria-haspopup="menu"
                 aria-label="Project actions"
-                className="grid h-8 w-8 place-items-center text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg"
+                className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface-2 text-fg-3 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-fg"
               >
                 <MoreHorizontal size={16} strokeWidth={1.5} />
               </button>
@@ -131,14 +131,14 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
             )}
           </Popover>
         </div>
-        <nav aria-label="Project" className="-mb-px flex gap-6">
+        <nav aria-label="Project" className="flex gap-1">
           {TABS.map((t) => (
             <Link
               key={t.label}
               href={base + t.href}
               aria-current={active(t.href) ? "page" : undefined}
-              className={`border-b py-2.5 text-[14px] transition-colors ${
-                active(t.href) ? "border-fg text-fg" : "border-transparent text-fg-3 hover:text-fg"
+              className={`rounded-md px-3 py-1.5 text-[13.5px] transition-colors ${
+                active(t.href) ? "bg-surface-3 text-fg" : "text-fg-3 hover:bg-surface-2 hover:text-fg"
               }`}
             >
               {t.label}
@@ -147,7 +147,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
         </nav>
       </header>
       {launchedNote && (
-        <p role="status" className="mb-6 border border-line px-4 py-3 text-[13px] text-fg-2">
+        <p role="status" className="mb-6 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px] text-fg-2">
           This project is already running, so its setup is locked. Areas and signals are fixed once news is being fetched.
         </p>
       )}

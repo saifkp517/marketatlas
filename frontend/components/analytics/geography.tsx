@@ -127,16 +127,16 @@ export function GeographyPanel() {
               <div className="min-w-0">
                 <p className={`${mono} mb-2`}>Emerging hotspots · vs previous period</p>
                 {g.hotspots === null ? (
-                  <p className="border border-dashed border-line-strong px-4 py-4 text-[12.5px] leading-relaxed text-fg-2">Not available: {g.hotspotsNote}</p>
+                  <p className="rounded-xl border border-dashed border-line px-4 py-4 text-[12.5px] leading-relaxed text-fg-2">Not available: {g.hotspotsNote}</p>
                 ) : g.hotspots.length === 0 ? (
-                  <p className="border-y border-line py-4 text-center text-[13px] text-fg-3">No place gained share significantly.</p>
+                  <p className="rounded-lg border border-dashed border-line py-4 text-center text-[13px] text-fg-3">No place gained share significantly.</p>
                 ) : (
-                  <ul className="divide-y divide-line border-y border-line text-[12.5px]">
+                  <ul className="divide-y divide-line/60 overflow-hidden rounded-lg border border-line bg-sunk text-[12.5px]">
                     {g.hotspots.slice(0, 7).map((h) => (
                       <li key={`${h.kind}:${h.key}`}>
                         <button
                           type="button"
-                          className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-left transition-colors hover:bg-surface-2"
+                          className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-surface-3"
                           onClick={() => drill.open(h.kind === "country" ? { from: g.meta.from, to: g.meta.to, country: h.key } : { from: g.meta.from, to: g.meta.to, place: h.key }, `mentioning ${h.name}`)}
                         >
                           <span className="min-w-0">
@@ -175,7 +175,7 @@ export function GeographyPanel() {
                             type="button"
                             aria-label={`${row.name}, ${bucketLabel(heat.timeline[i], g.meta.bucketHours)}: ${v}`}
                             title={`${row.name} · ${bucketLabel(heat.timeline[i], g.meta.bucketHours)} UTC · ${v} headlines (row peak ${max})`}
-                            className="h-[18px] border border-line/60 transition-[outline] hover:outline hover:outline-1 hover:outline-fg-3"
+                            className="h-[18px] rounded-[3px] border border-line/60 transition-[outline] hover:outline hover:outline-1 hover:outline-fg-3"
                             style={{ background: cell(v, max) }}
                             onClick={() => {
                               const from = heat.timeline[i];

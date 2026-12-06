@@ -179,7 +179,7 @@ export function ZoneMap({
 
   return (
     <div className="relative h-full w-full">
-      <div ref={box} className="zone-map h-full w-full bg-bg" />
+      <div ref={box} className="zone-map h-full w-full bg-sunk" />
       {inspector && <div className="absolute top-16 right-3 bottom-3 z-[1000] flex w-[320px] flex-col justify-start">{inspector}</div>}
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[1000] flex items-start gap-2">
         <PlaceSearch onPick={flyTo} />
@@ -187,7 +187,7 @@ export function ZoneMap({
           type="button"
           onClick={() => setDrawing((d) => !d)}
           aria-pressed={drawing}
-          className={`pointer-events-auto inline-flex h-[34px] shrink-0 items-center gap-1.5 border px-3 text-[13px] transition-colors ${
+          className={`pointer-events-auto inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[13px] transition-colors ${
             drawing ? "border-amber bg-amber text-solid-fg" : "border-line bg-surface-4 text-fg hover:border-line-strong"
           }`}
         >
@@ -277,10 +277,10 @@ function PlaceSearch({ onPick }: { onPick: (h: SearchHit) => void }) {
         }}
         placeholder="Search a port, strait, city…"
         aria-label="Search places"
-        className="h-[34px] w-full border border-line bg-surface-4 pr-3 pl-9 text-[13px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong"
+        className="h-[34px] w-full rounded-lg border border-line bg-surface-4 pr-3 pl-9 text-[13px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong"
       />
       {open && q.trim().length >= 3 && (
-        <ul role="listbox" className="absolute inset-x-0 top-[36px] border border-line bg-surface-4">
+        <ul role="listbox" className="absolute inset-x-0 top-[36px] overflow-hidden rounded-lg border border-line bg-surface-4 shadow-xl shadow-black/40">
           {hits.length === 0 && <li className="px-3 py-2 text-[13px] text-fg-4">No places found.</li>}
           {hits.map((h, i) => (
             <li key={i}>
@@ -292,7 +292,7 @@ function PlaceSearch({ onPick }: { onPick: (h: SearchHit) => void }) {
                   setOpen(false);
                   setQ("");
                 }}
-                className="block w-full px-3 py-2 text-left hover:bg-surface-2"
+                className="block w-full px-3 py-2 text-left hover:bg-surface-3"
               >
                 <span className="block text-[14px] text-fg">{h.name}</span>
                 <span className="block truncate text-[12px] text-fg-4">

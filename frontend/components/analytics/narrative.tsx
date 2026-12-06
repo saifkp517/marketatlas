@@ -83,7 +83,7 @@ export function NarrativePanel() {
                       dataKey={`c${i}`}
                       stackId="s"
                       fill={color(i)}
-                      stroke="var(--bg)"
+                      stroke="var(--surface-2)"
                       strokeWidth={1.5}
                       isAnimationActive={false}
                       cursor="pointer"

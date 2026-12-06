@@ -133,9 +133,9 @@ function Workspace({ p, base, share }: { p: StoryProfile; base: string; share: {
   const drawer = ask && <HeadlineList title={ask.title} data={evidence} onClose={() => setAsk(null)} />;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       {replay && (
-        <p role="status" className="border border-amber/40 bg-amber-dim/40 px-4 py-2.5 text-[13px] text-fg-2">
+        <p role="status" className="rounded-xl border border-amber/40 bg-amber-dim/40 px-4 py-2.5 text-[13px] text-fg-2">
           <span className="text-amber">Replay.</span> This is the story as it stood at {utcLabel(p.asOf)} UTC: nothing published after that moment is
           used.{" "}
           {share && (
@@ -146,7 +146,7 @@ function Workspace({ p, base, share }: { p: StoryProfile; base: string; share: {
         </p>
       )}
       {p.merged && (
-        <p role="status" className="border border-line-strong px-4 py-2.5 text-[13px] text-fg-2">
+        <p role="status" className="rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-[13px] text-fg-2">
           Merged at {utcLabel(p.merged.at)} UTC into “<MaybeLink href={`${base}/stories/${p.merged.into}`} className="text-fg hover:underline">{short(p.merged.title, 90)}</MaybeLink>” by the
           nightly merge; this page shows the story up to that moment.
         </p>
@@ -186,7 +186,7 @@ function Workspace({ p, base, share }: { p: StoryProfile; base: string; share: {
         )}
       </header>
 
-      <section aria-label="Properties" className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4 xl:grid-cols-5">
+      <section aria-label="Properties" className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
         <Stat label="Age" value={hoursLabel((asOf - first) / HOUR)} basis="measured" hint={`since the first headline`} />
         <Stat label="Active lifespan" value={hoursLabel((last - first) / HOUR)} basis="measured" hint={`first to last headline · cap ${p.thresholds.attachCapHours}h`} />
         <Stat label="Headlines" value={num(p.headlines.length)} basis="measured" hint={`${num(originals)} original · ${num(copies)} copies`} />
@@ -201,12 +201,12 @@ function Workspace({ p, base, share }: { p: StoryProfile; base: string; share: {
 
       <CoveragePanel p={p} onPick={show} drawer={ask?.title.startsWith("Coverage") ? drawer : null} />
       <VelocityPanel p={p} times={times} />
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <DevelopmentsPanel p={p} onPick={show} drawer={ask?.title.startsWith("Development") ? drawer : null} />
         <NoveltyPanel p={p} onPick={show} drawer={ask?.title.startsWith("Headline") ? drawer : null} />
       </div>
       <DriftPanel p={p} />
-      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <SimilarPanel p={p} base={base} />
         <EntitiesPanel p={p} />
       </div>
@@ -471,7 +471,7 @@ function NoveltyPanel({ p, onPick, drawer }: { p: StoryProfile; onPick: (t: stri
                   onPick(`Headline ${utcLabel(h.at)}: ${short(h.title, 60)}`, (x) => x.id === h.id);
                 }}>
                   {pts.map((d) => (
-                    <Cell key={d.h.id} fill={NOV[d.h.novelty].color} fillOpacity={0.85} stroke="var(--bg)" strokeWidth={1} />
+                    <Cell key={d.h.id} fill={NOV[d.h.novelty].color} fillOpacity={0.85} stroke="var(--surface-2)" strokeWidth={1} />
                   ))}
                 </Scatter>
               </ScatterChart>
@@ -572,12 +572,12 @@ function SimilarPanel({ p, base }: { p: StoryProfile; base: string }) {
       {!p.similar.length ? (
         <EmptyNote>No other story is worded similarly (cosine ≥ 0.5).</EmptyNote>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="divide-y divide-line/60">
           {p.similar.map((s) => (
             <li key={s.id} className="grid grid-cols-[52px_minmax(0,1fr)] gap-3 py-2.5">
               <span className="pt-0.5">
                 <span className="block font-mono text-[13px] text-fg tabular-nums">{s.sim.toFixed(2)}</span>
-                <span className="mt-1 block h-1 bg-surface-3">
+                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-surface-3">
                   <span className="block h-1" style={{ width: `${Math.max(0, (s.sim - 0.5) / 0.5) * 100}%`, background: CAT[0] }} />
                 </span>
               </span>
@@ -630,7 +630,7 @@ function EntitiesPanel({ p }: { p: StoryProfile }) {
               <span className="truncate text-fg-2" title={e.name}>
                 {e.name}
               </span>
-              <span className="h-1.5 bg-surface-3">
+              <span className="h-1.5 overflow-hidden rounded-full bg-surface-3">
                 <span className="block h-1.5" style={{ width: `${(e.n / max) * 100}%`, background: CAT[0] }} />
               </span>
               <span className="text-right font-mono text-fg-3 tabular-nums">{e.n}</span>
@@ -648,8 +648,8 @@ function PublishersPanel({ p }: { p: StoryProfile }) {
   const first = Date.parse(p.firstAt);
   return (
     <Panel id="publishers" title={`Publishers · ${p.publishers.length}`} basis={["measured"]} note="Earliest within this dataset at 15-minute resolution, never proof of who reported first. Copies are near-identical to an earlier headline (syndication).">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] table-fixed text-left text-[12.5px]">
+      <div className="tbl-wrap">
+        <table className="tbl w-full min-w-[560px] table-fixed text-left text-[12.5px]">
           <colgroup>
             <col />
             <col className="w-[90px]" />
@@ -658,7 +658,7 @@ function PublishersPanel({ p }: { p: StoryProfile }) {
             <col className="w-[110px]" />
           </colgroup>
           <thead>
-            <tr className={`${mono} border-b border-line`}>
+            <tr className={mono}>
               <th className="py-2 font-normal">Publisher</th>
               <th className="py-2 text-right font-normal">Headlines</th>
               <th className="py-2 text-right font-normal">Copies</th>
@@ -668,7 +668,7 @@ function PublishersPanel({ p }: { p: StoryProfile }) {
           </thead>
           <tbody>
             {list.map((x) => (
-              <tr key={x.source} className="border-b border-line">
+              <tr key={x.source}>
                 <td className="truncate py-2 text-fg-2">{x.source}</td>
                 <td className="py-2 text-right font-mono text-fg tabular-nums">{x.headlines}</td>
                 <td className="py-2 text-right font-mono text-fg-3 tabular-nums">{x.copies}</td>
@@ -705,7 +705,7 @@ function AllHeadlines({ p }: { p: StoryProfile }) {
       controls={
         <label className="relative flex items-center">
           <Search size={13} strokeWidth={1.75} className="pointer-events-none absolute left-2 text-fg-4" aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search headlines or publishers" aria-label="Search headlines" className="h-7 w-[240px] rounded-none border border-line bg-surface-3 pr-2 pl-7 text-[12.5px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search headlines or publishers" aria-label="Search headlines" className="h-7 w-[240px] rounded-lg border border-line bg-surface-3 pr-2 pl-7 text-[12.5px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong" />
         </label>
       }
     >
@@ -727,7 +727,7 @@ function AllHeadlines({ p }: { p: StoryProfile }) {
         />
         <span className="text-[12px] text-fg-4">{list.length} shown</span>
       </div>
-      <ul className="max-h-[640px] divide-y divide-line overflow-y-auto border-y border-line">
+      <ul className="max-h-[640px] divide-y divide-line/60 overflow-y-auto">
         {rows.map((h) => (
           <li key={h.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 py-2.5 pr-2">
             <span className="pt-0.5 font-mono text-[11px] whitespace-nowrap text-fg-4 tabular-nums">{utcLabel(h.at)}</span>

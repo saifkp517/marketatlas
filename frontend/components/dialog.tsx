@@ -27,7 +27,7 @@ export function Dialog({
       ref={ref}
       onClose={onClose}
       onMouseDown={(event) => event.target === ref.current && onClose()}
-      className="m-auto w-[calc(100%-32px)] max-w-[440px] rounded-none border border-line bg-surface-4 p-0 text-fg backdrop:bg-[#0b0d10]/70"
+      className="m-auto w-[calc(100%-32px)] max-w-[440px] rounded-xl border border-line bg-surface-2 p-0 text-fg shadow-2xl shadow-black/50 backdrop:bg-[#08090b]/70 backdrop:backdrop-blur-[2px]"
     >
       {open && (
         <div className="p-6">

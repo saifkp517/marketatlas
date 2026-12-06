@@ -44,7 +44,7 @@ const ZoneMap = dynamic(
   () => import("@/components/zone-map").then((m) => m.ZoneMap),
   {
     ssr: false,
-    loading: () => <div className="h-full w-full bg-bg" />,
+    loading: () => <div className="h-full w-full bg-surface" />,
   },
 );
 
@@ -292,7 +292,7 @@ function Editor({
   return (
     <div className="flex h-full flex-col">
       {/* ---------- Top bar ---------- */}
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-4">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line/60 bg-surface px-4">
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -301,7 +301,7 @@ function Editor({
           size={Math.max(12, name.length + 1)}
           className="min-w-0 border-b border-transparent bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-4 hover:border-line focus:border-line-strong"
         />
-        <span className="shrink-0 border border-line px-1.5 py-0.5 font-mono text-[10.5px] tracking-[0.06em] text-fg-4 uppercase">
+        <span className="shrink-0 rounded-md border border-line px-1.5 py-0.5 font-mono text-[10.5px] tracking-[0.06em] text-fg-4 uppercase">
           Draft ·{" "}
           {save === "saving" ? (
             "saving"
@@ -339,7 +339,7 @@ function Editor({
                 ? `Needs ${todo.join(", ")}`
                 : "Save and start fetching news"
             }
-            className="inline-flex h-8 items-center bg-solid px-3.5 text-[13px] font-medium text-solid-fg transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-solid"
+            className="inline-flex h-8 items-center rounded-lg bg-solid px-3.5 text-[13px] font-medium text-solid-fg transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-solid"
           >
             {launching ? "Launching…" : "Launch"}
           </button>
@@ -348,8 +348,8 @@ function Editor({
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* ---------- Outline ---------- */}
-        <aside className="order-2 flex min-h-0 flex-1 flex-col border-line bg-surface lg:order-1 lg:w-[360px] lg:flex-none lg:border-r">
-          <div role="tablist" aria-label="Left panel" className="flex h-10 shrink-0 gap-5 border-b border-line px-4">
+        <aside className="order-2 flex min-h-0 flex-1 flex-col border-line bg-surface lg:order-1 lg:w-[360px] lg:flex-none lg:border-r lg:border-line/60">
+          <div role="tablist" aria-label="Left panel" className="flex h-10 shrink-0 gap-5 border-b border-line/60 px-4">
             {(["guide", "outline"] as const).map((t) => (
               <button
                 key={t}
@@ -466,7 +466,7 @@ function Editor({
                               close();
                               addBucket(t);
                             }}
-                            className="block w-full px-3 py-1.5 text-left text-[13px] text-fg hover:bg-surface-2"
+                            className="block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] text-fg hover:bg-surface-3"
                           >
                             {t.name}
                             <span className="block text-[11px] text-fg-4">
@@ -511,12 +511,12 @@ function Editor({
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="What is this project watching? (optional)"
                   rows={2}
-                  className="mx-4 w-[calc(100%-32px)] resize-none border border-transparent bg-transparent px-0 text-[13px] text-fg-2 outline-none placeholder:text-fg-4 focus:border-line focus:px-2 focus:py-1"
+                  className="mx-4 w-[calc(100%-32px)] resize-none rounded-lg border border-transparent bg-transparent px-0 text-[13px] text-fg-2 outline-none placeholder:text-fg-4 focus:border-line focus:px-2 focus:py-1"
                 />
               </Group>
             </div>
           )}
-          <footer className="shrink-0 border-t border-line px-4 py-2.5 text-[12px] text-fg-4">
+          <footer className="shrink-0 border-t border-line/60 px-4 py-2.5 text-[12px] text-fg-4">
             {s.zones.length} zone{s.zones.length === 1 ? "" : "s"} ·{" "}
             {s.buckets.length} signal{s.buckets.length === 1 ? "" : "s"} ·{" "}
             {s.backfillDays}d backfill
@@ -600,7 +600,7 @@ function Group({
               onClick={onAdd}
               aria-label={addLabel}
               title={addLabel}
-              className="grid h-6 w-6 place-items-center text-fg-3 hover:bg-surface-2 hover:text-fg"
+              className="grid h-6 w-6 place-items-center rounded-md text-fg-3 hover:bg-surface-3 hover:text-fg"
             >
               <Plus size={14} strokeWidth={1.75} />
             </button>
@@ -633,7 +633,7 @@ function Row({
       onMouseLeave={() => onHover?.(false)}
       aria-pressed={active}
       className={`relative flex h-8 w-full items-center gap-2.5 px-4 text-left text-[13px] transition-colors ${
-        active ? "bg-surface-2" : "hover:bg-surface-2/60"
+        active ? "bg-surface-3" : "hover:bg-surface-2"
       }`}
     >
       {active && (
@@ -676,7 +676,7 @@ function BackfillMenu({
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          className="inline-flex h-8 items-center gap-1.5 border border-line px-2.5 text-[13px] text-fg-2 transition-colors hover:border-line-strong hover:text-fg"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[13px] text-fg-2 transition-colors hover:border-line-strong hover:text-fg"
         >
           <Calendar size={13} strokeWidth={1.5} aria-hidden />
           {days}d backfill
@@ -705,7 +705,7 @@ function BackfillMenu({
                 key={d}
                 type="button"
                 onClick={() => onChange(d)}
-                className={`border py-1 text-[12px] ${d === days ? "border-line-strong bg-surface-2 text-fg" : "border-line text-fg-3 hover:text-fg"}`}
+                className={`rounded-lg border py-1 text-[12px] ${d === days ? "border-line-strong bg-surface-3 text-fg" : "border-line text-fg-3 hover:text-fg"}`}
               >
                 {d}d
               </button>
@@ -739,8 +739,8 @@ function ZoneInspector({
 }) {
   const [coords, setCoords] = useState(false);
   return (
-    <div className="pointer-events-auto max-h-full overflow-y-auto border border-line bg-surface-4/95 backdrop-blur-sm">
-      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+    <div className="pointer-events-auto max-h-full overflow-y-auto rounded-lg border border-line bg-surface-4/95 backdrop-blur-sm">
+      <div className="flex items-center gap-2 border-b border-line/60 px-3 py-2">
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
           style={{ background: z.color }}
@@ -791,7 +791,7 @@ function ZoneInspector({
                 })
               }
               aria-label="Radius in km"
-              className="w-16 border border-line bg-surface-3 px-1.5 py-0.5 text-right text-[12px] text-fg tabular-nums outline-none focus:border-line-strong"
+              className="w-16 rounded-md border border-line bg-surface-3 px-1.5 py-0.5 text-right text-[12px] text-fg tabular-nums outline-none focus:border-line-strong"
             />
             km
           </label>
@@ -816,7 +816,7 @@ function ZoneInspector({
                   key={n}
                   type="button"
                   onClick={() => onChange({ names: [...z.names, n] })}
-                  className="inline-flex items-center gap-1 border border-dashed border-line px-1.5 py-0.5 text-[12px] text-fg-3 hover:border-line-strong hover:text-fg"
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-line px-1.5 py-0.5 text-[12px] text-fg-3 hover:border-line-strong hover:text-fg"
                 >
                   <Plus size={10} strokeWidth={2} aria-hidden />
                   {n}
@@ -826,7 +826,7 @@ function ZoneInspector({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5 text-[12px] text-fg-4">
+        <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-[12px] text-fg-4">
           <span
             className="truncate"
             title="Countries this circle touches (GDELT codes)"
@@ -864,7 +864,7 @@ function ZoneInspector({
                     const v = Number(e.target.value);
                     if (Number.isFinite(v)) onChange({ [k]: v });
                   }}
-                  className="w-full border border-line bg-surface-3 px-1.5 py-0.5 text-[12px] text-fg outline-none focus:border-line-strong"
+                  className="w-full rounded-md border border-line bg-surface-3 px-1.5 py-0.5 text-[12px] text-fg outline-none focus:border-line-strong"
                 />
               </label>
             ))}
@@ -892,13 +892,13 @@ function BucketDetail({
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex h-11 items-center gap-2 border-b border-line px-2">
+      <div className="flex h-11 items-center gap-2 border-b border-line/60 px-2">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to outline"
           title="Back (Esc)"
-          className="grid h-7 w-7 place-items-center text-fg-3 hover:bg-surface-2 hover:text-fg"
+          className="grid h-7 w-7 place-items-center rounded-md text-fg-3 hover:bg-surface-3 hover:text-fg"
         >
           <ArrowLeft size={15} strokeWidth={1.5} />
         </button>

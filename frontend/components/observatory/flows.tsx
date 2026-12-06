@@ -144,15 +144,15 @@ export function StreamPanel({ m, f, s, focus, setFocus, orgId, projectId }: { m:
                     );
                   }}
                 />
-                <Area dataKey="single" stackId="a" type="monotone" stroke="var(--bg)" strokeWidth={1} fill={NEUTRAL_SOFT} isAnimationActive={false} />
-                <Area dataKey="other" stackId="a" type="monotone" stroke="var(--bg)" strokeWidth={1} fill={NEUTRAL} fillOpacity={0.55} isAnimationActive={false} />
+                <Area dataKey="single" stackId="a" type="monotone" stroke="var(--surface-2)" strokeWidth={1} fill={NEUTRAL_SOFT} isAnimationActive={false} />
+                <Area dataKey="other" stackId="a" type="monotone" stroke="var(--surface-2)" strokeWidth={1} fill={NEUTRAL} fillOpacity={0.55} isAnimationActive={false} />
                 {legend.map(({ i, j, st }) => (
                   <Area
                     key={st.id}
                     dataKey={`s${j}`}
                     stackId="a"
                     type="monotone"
-                    stroke="var(--bg)"
+                    stroke="var(--surface-2)"
                     strokeWidth={1}
                     fill={storyColor(st.color)}
                     fillOpacity={focus === null || focus === i ? 0.92 : 0.18}
@@ -342,15 +342,15 @@ export function DisplacementPanel({ m, f, s, focus, orgId, projectId }: { m: Mod
                     );
                   }}
                 />
-                <Area dataKey="single" stackId="a" type="linear" stroke="var(--bg)" strokeWidth={1} fill={NEUTRAL_SOFT} isAnimationActive={false} />
-                <Area dataKey="other" stackId="a" type="linear" stroke="var(--bg)" strokeWidth={1} fill={NEUTRAL} fillOpacity={0.55} isAnimationActive={false} />
+                <Area dataKey="single" stackId="a" type="linear" stroke="var(--surface-2)" strokeWidth={1} fill={NEUTRAL_SOFT} isAnimationActive={false} />
+                <Area dataKey="other" stackId="a" type="linear" stroke="var(--surface-2)" strokeWidth={1} fill={NEUTRAL} fillOpacity={0.55} isAnimationActive={false} />
                 {legend.map(({ i, j, st }) => (
                   <Area
                     key={st.id}
                     dataKey={`s${j}`}
                     stackId="a"
                     type="linear"
-                    stroke="var(--bg)"
+                    stroke="var(--surface-2)"
                     strokeWidth={1}
                     fill={storyColor(st.color)}
                     fillOpacity={focus === null || focus === i ? 0.92 : 0.18}

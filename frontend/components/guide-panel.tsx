@@ -179,7 +179,7 @@ export function GuidePanel({
         )}
         <ChatLog messages={messages} busy={busy} busyText="Checking current news, places and topics · usually 1–2 minutes" />
       </div>
-      <div className="px-4 [&>form]:mt-0 [&>form]:bg-surface">
+      <div className="px-4 [&>form]:mt-0 [&>form]:border-line/60 [&>form]:bg-transparent">
         <ChatInput value={text} onChange={setText} onSend={() => send(text)} busy={busy} placeholder="Ask the guide" />
       </div>
     </div>

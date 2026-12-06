@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { api, authClient } from "@/lib/auth-client";
-import { mono, outlined } from "@/lib/ui";
+import { mono, outlined, pill } from "@/lib/ui";
 import { statusDot, watchesPath, when, type WatchRow } from "@/lib/watches";
 
 export function WatchesPage() {
@@ -32,7 +32,7 @@ function Watches() {
       {list === null ? (
         <p className="text-[13px] text-fg-4">Loading…</p>
       ) : list.length === 0 ? (
-        <div className="max-w-[560px] border border-line p-5">
+        <div className="max-w-[560px] rounded-xl border border-line bg-surface-2 p-5">
           <h2 className="text-[15px] text-fg">No watches yet</h2>
           <p className="mt-1 text-[13px] text-fg-3">
             Your agent sets them up. Connect it, then say something like{" "}
@@ -43,10 +43,10 @@ function Watches() {
           </Link>
         </div>
       ) : (
-        <div className="border border-line">
-          <table className="w-full text-[13px]">
+        <div className="tbl-wrap bg-surface-2">
+          <table className="tbl w-full text-[13px]">
             <thead>
-              <tr className="border-b border-line text-left">
+              <tr className="text-left">
                 <th className={`${mono} px-3 py-2 font-normal`}>Watch</th>
                 <th className={`${mono} px-3 py-2 font-normal`}>Status</th>
                 <th className={`${mono} hidden px-3 py-2 font-normal sm:table-cell`}>Accounts</th>
@@ -55,7 +55,7 @@ function Watches() {
             </thead>
             <tbody>
               {list.map((w) => (
-                <tr key={w.id} className="border-b border-line/60 transition-colors last:border-0 hover:bg-surface-2">
+                <tr key={w.id} className="transition-colors hover:bg-surface-3">
                   <td className="px-3 py-2.5">
                     <Link href={`/watches/${w.id}`} className="text-fg hover:underline">
                       {w.name}
@@ -63,7 +63,7 @@ function Watches() {
                     <p className="mt-0.5 line-clamp-1 text-fg-4">{w.condition}</p>
                   </td>
                   <td className="px-3 py-2.5 text-fg-3">
-                    <span className="inline-flex items-center gap-2">
+                    <span className={pill}>
                       <span className={`h-1.5 w-1.5 rounded-full ${statusDot(w.status)}`} />
                       {w.status === "active" ? "Active" : "Paused"}
                     </span>

@@ -38,7 +38,7 @@ export function WorkspaceSwitcher() {
             aria-haspopup="menu"
             aria-label="Switch workspace"
             title={active?.name}
-            className="flex h-8 min-w-0 items-center gap-1.5 px-2 text-[14px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="flex h-8 w-full min-w-0 items-center justify-between gap-1.5 rounded-md px-2 text-[13.5px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
           >
             <span className="max-w-[110px] truncate sm:max-w-[200px]">{active?.name ?? "\u00a0"}</span>
             <ChevronDown size={14} strokeWidth={1.5} className="shrink-0 text-fg-4" />
@@ -47,7 +47,7 @@ export function WorkspaceSwitcher() {
       >
         {(close) => (
           <>
-            <p className="px-3 pt-1.5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Workspaces</p>
+            <p className="px-2.5 pt-1.5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Workspaces</p>
             {sorted.map((org) => (
               <button
                 key={org.id}
@@ -59,18 +59,18 @@ export function WorkspaceSwitcher() {
                   close();
                   if (org.id !== active?.id) void authClient.organization.setActive({ organizationId: org.id });
                 }}
-                className="flex h-8 w-full items-center justify-between gap-2 px-3 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2"
+                className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3"
               >
                 <span className="truncate">{org.name}</span>
                 {org.id === active?.id && <Check size={14} strokeWidth={1.5} className="shrink-0 text-fg" />}
               </button>
             ))}
-            <div role="separator" className="my-1 h-px bg-line" />
+            <div role="separator" className="-mx-1 my-1 h-px bg-line" />
             <Link
               href="/settings/members"
               role="menuitem"
               onClick={close}
-              className="flex h-8 w-full items-center gap-2 px-3 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2"
+              className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3"
             >
               <Settings size={14} strokeWidth={1.5} />
               Workspace settings
@@ -82,7 +82,7 @@ export function WorkspaceSwitcher() {
                 close();
                 setCreating(true);
               }}
-              className="flex h-8 w-full items-center gap-2 px-3 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2"
+              className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3"
             >
               <Plus size={14} strokeWidth={1.5} />
               Create workspace

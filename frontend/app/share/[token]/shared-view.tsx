@@ -51,8 +51,8 @@ export function SharedView() {
 
   const meta = state?.meta;
   return (
-    <div className="min-h-dvh bg-bg">
-      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-bg px-4 sm:px-6">
+    <div className="min-h-dvh bg-surface">
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line/60 bg-surface px-4 sm:px-6">
         <Logo size={20} />
         <span className="text-[14px] text-fg">MarketAtlas</span>
         <span className="text-fg-4">/</span>
@@ -98,11 +98,11 @@ function Blocked({ status, message, token }: { status: number; message?: string;
   const title =
     status === 401 ? "This link is private" : status === 403 ? "Not available to this account" : status === 410 ? "This link was revoked" : status === 404 ? "Link not found" : "Couldn't open this link";
   return (
-    <div role="alert" className="max-w-[560px] border border-line px-6 py-6">
+    <div role="alert" className="max-w-[560px] rounded-xl border border-line bg-surface-2 px-6 py-6">
       <p className="text-[17px] text-fg">{title}</p>
       <p className="mt-2 text-[13.5px] leading-relaxed text-fg-3">{message ?? "Try again later."}</p>
       {status === 401 && (
-        <Link href={`/auth/sign-in?next=${encodeURIComponent(`/share/${token}`)}`} className="mt-4 inline-flex h-9 items-center bg-solid px-4 text-[13.5px] text-solid-fg hover:bg-white">
+        <Link href={`/auth/sign-in?next=${encodeURIComponent(`/share/${token}`)}`} className="mt-4 inline-flex h-9 items-center rounded-lg bg-solid px-4 text-[13.5px] text-solid-fg hover:bg-white">
           Sign in
         </Link>
       )}

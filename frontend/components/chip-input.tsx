@@ -24,7 +24,7 @@ export function ChipInput({
     setText("");
   };
   return (
-    <div className="flex min-h-[34px] flex-wrap items-center gap-1.5 border border-line bg-surface-3 px-2 py-1.5 focus-within:border-line-strong">
+    <div className="flex min-h-[34px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-3 px-2 py-1.5 focus-within:border-line-strong">
       {value.map((v) => (
         <Chip key={v} label={v} mono={mono} onRemove={() => onChange(value.filter((x) => x !== v))} />
       ))}
@@ -47,7 +47,7 @@ export function ChipInput({
 
 export function Chip({ label, onRemove, mono, title }: { label: string; onRemove: () => void; mono?: boolean; title?: string }) {
   return (
-    <span title={title} className="inline-flex max-w-full items-center gap-1 border border-line bg-surface-2 py-0.5 pr-1 pl-2 text-[13px] text-fg">
+    <span title={title} className="inline-flex max-w-full items-center gap-1 rounded-md border border-line bg-surface-2 py-0.5 pr-1 pl-2 text-[13px] text-fg">
       <span className={`truncate ${mono ? "font-mono text-[12px]" : ""}`}>{label}</span>
       <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="text-fg-4 hover:text-fg">
         <X size={12} strokeWidth={1.75} />

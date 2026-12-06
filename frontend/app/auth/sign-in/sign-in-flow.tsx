@@ -7,9 +7,9 @@ import { appUrl, authClient, safeNext } from "@/lib/auth-client";
 
 const RESEND_SECONDS = 30;
 
-const control = "h-[38px] w-full rounded-none text-[14px] transition-colors duration-150";
+const control = "h-[38px] w-full rounded-lg text-[14px] transition-colors duration-150";
 const solid = `${control} bg-solid font-medium text-solid-fg hover:bg-white disabled:opacity-60 disabled:hover:bg-solid`;
-const outlined = `${control} border border-line bg-transparent text-fg hover:border-line-strong hover:bg-surface-2 hover:text-white disabled:opacity-60`;
+const outlined = `${control} rounded-lg border border-line bg-surface-2 text-fg hover:border-line-strong hover:bg-surface-2 hover:text-white disabled:opacity-60`;
 const textLink = "text-[13px] text-fg-4 transition-colors hover:text-fg-2 disabled:hover:text-fg-4";
 
 type Step = { kind: "email" } | { kind: "code"; email: string };
@@ -108,7 +108,7 @@ function EmailStep({
           onChange={(event) => setEmail(event.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "email-error" : undefined}
-          className="h-[38px] w-full rounded-none border border-line bg-surface-3 px-3 text-[14px] text-fg outline-none placeholder:text-fg-4 read-only:text-fg-3 focus:border-line-strong aria-invalid:border-danger"
+          className="h-[38px] w-full rounded-lg border border-line bg-surface-3 px-3 text-[14px] text-fg outline-none placeholder:text-fg-4 read-only:text-fg-3 focus:border-line-strong aria-invalid:border-danger"
         />
         {error && (
           <p id="email-error" role="alert" className="text-left text-[13px] text-danger">
@@ -221,7 +221,7 @@ function CodeStep({
                 key={index}
                 index={index}
                 aria-invalid={error ? true : undefined}
-                className="h-11 flex-1 rounded-none border-line bg-surface-3 font-mono text-[18px] text-fg first:rounded-none last:rounded-none data-[active=true]:border-line-strong data-[active=true]:ring-0 dark:bg-surface-3"
+                className="h-11 flex-1 rounded-lg border-line bg-surface-3 font-mono text-[18px] text-fg first:rounded-lg last:rounded-lg data-[active=true]:border-line-strong data-[active=true]:ring-0 dark:bg-surface-3"
               />
             ))}
           </InputOTPGroup>

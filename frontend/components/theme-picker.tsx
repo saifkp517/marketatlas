@@ -49,7 +49,7 @@ export function ThemePicker({ value, onChange }: { value: string[]; onChange: (v
 
   return (
     <div className="relative">
-      <div className="flex min-h-[34px] flex-wrap items-center gap-1.5 border border-line bg-surface-3 px-2 py-1.5 focus-within:border-line-strong">
+      <div className="flex min-h-[34px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-3 px-2 py-1.5 focus-within:border-line-strong">
         {value.map((c) => (
           <Chip key={c} label={byCode.get(c)?.[1] ?? c} title={c} onRemove={() => onChange(value.filter((x) => x !== c))} />
         ))}
@@ -74,7 +74,7 @@ export function ThemePicker({ value, onChange }: { value: string[]; onChange: (v
         />
       </div>
       {open && q.trim() && (
-        <div className="absolute inset-x-0 top-full z-20 max-h-[320px] overflow-y-auto border border-line bg-surface-4">
+        <div className="absolute inset-x-0 top-full z-20 max-h-[320px] overflow-y-auto rounded-lg border border-line bg-surface-4 shadow-xl shadow-black/40">
           {prefix && (
             <Option onPick={() => add(prefix)} label={`All themes starting with ${prefix.slice(0, -1)}`} code={prefix} />
           )}
@@ -99,7 +99,7 @@ function Option({ label, code, onPick }: { label: string; code: string; onPick: 
       type="button"
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
-      className="flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left hover:bg-surface-2"
+      className="flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left hover:bg-surface-3"
     >
       <span className="truncate text-[13px] text-fg">{label}</span>
       <span className="shrink-0 truncate font-mono text-[11px] text-fg-4">{code}</span>

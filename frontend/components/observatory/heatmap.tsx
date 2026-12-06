@@ -128,7 +128,7 @@ export function HeatmapPanel({ m, f, focus, orgId, projectId }: { m: Model; f: F
                               }
                               title={`${m.d.sources[p]} · ${short(st.title, 60)}: ${n} ${n === 1 ? "headline" : "headlines"}`}
                               className="flex h-[22px] w-full items-center justify-center font-mono text-[10.5px] tabular-nums transition-[outline] enabled:hover:outline enabled:hover:outline-1 enabled:hover:outline-fg disabled:cursor-default"
-                              style={{ background: n ? `rgba(${BLUE}, ${(0.16 + 0.84 * Math.sqrt(v)).toFixed(3)})` : "var(--surface-2)", color: Math.sqrt(v) > 0.6 ? "var(--bg)" : "var(--fg-2)" }}
+                              style={{ background: n ? `rgba(${BLUE}, ${(0.16 + 0.84 * Math.sqrt(v)).toFixed(3)})` : "var(--sunk)", color: Math.sqrt(v) > 0.6 ? "var(--surface-2)" : "var(--fg-2)" }}
                             >
                               {n || ""}
                             </button>

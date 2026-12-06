@@ -41,13 +41,13 @@ function Overview({ name }: { name: string }) {
           Create your first project
         </button>
         <p className={`${mono} mt-12 mb-3`}>Or start from a template</p>
-        <div className="grid gap-px border border-line bg-line sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-3">
           {TEMPLATES.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setDialog({ template: t.id })}
-              className="bg-surface p-5 text-left transition-colors hover:bg-surface-2"
+              className="rounded-xl border border-line bg-surface-2 p-5 text-left transition-colors hover:border-line-strong hover:bg-surface-3"
             >
               <span className="block text-[15px] text-fg">{t.name}</span>
               <span className="mt-1 block text-[13px] text-fg-3">{t.blurb}</span>
@@ -62,7 +62,6 @@ function Overview({ name }: { name: string }) {
     <>
       <PageHeader
         title="Projects"
-        divider={false}
         description={`${projects.length} in ${org?.name ?? "this workspace"}`}
         action={
           <button type="button" className={`${solid} gap-2`} onClick={() => setDialog({ template: "" })}>
@@ -100,7 +99,7 @@ function Card({ p, orgId }: { p: Project; orgId: string }) {
     [live ? "Launched" : "Created", ago(live ? p.launchedAt! : p.createdAt)],
   ];
   return (
-    <li className="group relative flex flex-col rounded-xl border border-line bg-surface p-5 transition-colors hover:border-line-strong">
+    <li className="group relative flex flex-col rounded-xl border border-line bg-surface-2 p-5 transition-colors hover:border-line-strong">
       <div className="flex items-center gap-2">
         <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[p.status]} ${p.status === "backfilling" ? "animate-pulse" : ""}`} aria-hidden />
         <span className="text-[12px] text-fg-3">{statusLabel(p)}</span>
@@ -113,7 +112,7 @@ function Card({ p, orgId }: { p: Project; orgId: string }) {
               aria-label={on ? `Pause collection for ${p.name}` : `Start collection for ${p.name}`}
               title={on ? "Pause data collection" : "Start data collection"}
               className={`grid h-8 w-8 place-items-center rounded-full transition-colors disabled:opacity-50 ${
-                on ? "bg-surface-2 text-fg hover:bg-line" : "bg-success/15 text-success hover:bg-success/25"
+                on ? "bg-surface-3 text-fg hover:bg-surface-4" : "bg-success/15 text-success hover:bg-success/25"
               }`}
             >
               {on ? <Pause size={14} strokeWidth={2} fill="currentColor" /> : <Play size={14} strokeWidth={2} fill="currentColor" />}
@@ -128,7 +127,7 @@ function Card({ p, orgId }: { p: Project; orgId: string }) {
                 aria-expanded={open}
                 aria-haspopup="menu"
                 aria-label={`${p.name} actions`}
-                className="grid h-8 w-8 place-items-center rounded-full text-fg-4 hover:bg-surface-2 hover:text-fg"
+                className="grid h-8 w-8 place-items-center rounded-full text-fg-4 hover:bg-surface-3 hover:text-fg"
               >
                 <MoreHorizontal size={16} strokeWidth={1.5} />
               </button>
@@ -153,7 +152,7 @@ function Card({ p, orgId }: { p: Project; orgId: string }) {
           {p.description || (live ? "No description." : "Draft — finish setup to launch.")}
         </span>
       </Link>
-      <dl className="mt-4 grid grid-cols-4 gap-2 border-t border-line pt-4">
+      <dl className="mt-4 grid grid-cols-4 gap-2 border-t border-line/60 pt-4">
         {facts.map(([k, v]) => (
           <div key={k} className="min-w-0">
             <dt className="text-[11px] uppercase tracking-wide text-fg-4">{k}</dt>
@@ -161,7 +160,7 @@ function Card({ p, orgId }: { p: Project; orgId: string }) {
           </div>
         ))}
       </dl>
-      <div className="mt-4 h-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+      <div className="mt-4 h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden>
         <span
           className={`block h-full rounded-full ${p.status === "backfilling" ? "bg-amber" : on ? "bg-success" : "bg-fg-4"}`}
           style={{ width: `${(live ? p.progress : 0) * 100}%` }}

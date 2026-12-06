@@ -72,7 +72,7 @@ export function SourcesPanel() {
         }
         if (!rows.length)
           return (
-            <p className="border border-dashed border-line-strong px-5 py-6 text-[13px] text-fg-2">
+            <p className="rounded-xl border border-dashed border-line px-5 py-6 text-[13px] text-fg-2">
               Not enough data for this measure in this range: it needs story clusters covered by 3+ publishers that began inside the range
               ({s.clusters} found), with a publisher in 3+ of them. Try a longer range.
             </p>

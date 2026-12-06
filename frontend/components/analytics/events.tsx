@@ -120,7 +120,7 @@ export function EventsPanel() {
                       name={s.label}
                       stackId="e"
                       fill={s.color}
-                      stroke="var(--bg)"
+                      stroke="var(--surface-2)"
                       strokeWidth={1.5}
                       isAnimationActive={false}
                       cursor="pointer"

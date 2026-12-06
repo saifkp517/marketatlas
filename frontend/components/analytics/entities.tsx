@@ -57,14 +57,14 @@ export function EntitiesPanel() {
       chart={chart}
       height={420}
       controls={
-        <div role="group" aria-label="Entity types" className="inline-flex border border-line">
+        <div role="group" aria-label="Entity types" className="inline-flex gap-0.5 rounded-lg border border-line bg-sunk p-0.5">
           {TYPES.map((t) => (
             <button
               key={t.id}
               type="button"
               aria-pressed={types.includes(t.id)}
               onClick={() => toggle(t.id)}
-              className={`flex h-7 items-center gap-2 px-2.5 text-[12px] whitespace-nowrap transition-colors ${types.includes(t.id) ? "bg-surface-4 text-fg" : "text-fg-3 hover:bg-surface-2"}`}
+              className={`flex h-6 items-center gap-2 rounded-md px-2.5 text-[12px] whitespace-nowrap transition-colors ${types.includes(t.id) ? "bg-surface-4 text-fg" : "text-fg-3 hover:bg-surface-3"}`}
             >
               <i className="h-2 w-2 rounded-full" style={{ background: t.color, opacity: types.includes(t.id) ? 1 : 0.4 }} />
               {t.label}
@@ -112,7 +112,7 @@ function Network({ d, onPick }: { d: Entities; onPick: (n: { name: string; key: 
   const color = (t: EntityType) => TYPES.find((x) => x.id === t)!.color;
   return (
     <div ref={box} className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Network of ${g.nodes.length} entities and ${g.links.length} co-occurrence links`} className="h-auto w-full border-y border-line">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Network of ${g.nodes.length} entities and ${g.links.length} co-occurrence links`} className="h-auto w-full rounded-lg bg-sunk">
         <g>
           {g.links.map((l, i) => {
             const on = !hover || l.source.id === hover || l.target.id === hover;
@@ -146,9 +146,9 @@ function Network({ d, onPick }: { d: Entities; onPick: (n: { name: string; key: 
                 onClick={() => onPick({ name: n.name, key: n.id.slice(n.id.indexOf(":") + 1), etype: n.type })}
                 onKeyDown={(e) => e.key === "Enter" && onPick({ name: n.name, key: n.id.slice(n.id.indexOf(":") + 1), etype: n.type })}
               >
-                <circle r={n.r} fill={color(n.type)} fillOpacity={0.9} stroke="var(--bg)" strokeWidth={2} />
+                <circle r={n.r} fill={color(n.type)} fillOpacity={0.9} stroke="var(--surface-2)" strokeWidth={2} />
                 {(labelled.has(n.id) || hover === n.id) && (
-                  <text y={n.r + 11} textAnchor="middle" fontSize="10.5" fill="var(--fg-2)" stroke="var(--bg)" strokeWidth="3" paintOrder="stroke" style={{ pointerEvents: "none" }}>
+                  <text y={n.r + 11} textAnchor="middle" fontSize="10.5" fill="var(--fg-2)" stroke="var(--surface-2)" strokeWidth="3" paintOrder="stroke" style={{ pointerEvents: "none" }}>
                     {n.name.length > 22 ? `${n.name.slice(0, 21)}…` : n.name}
                   </text>
                 )}
@@ -158,7 +158,7 @@ function Network({ d, onPick }: { d: Entities; onPick: (n: { name: string; key: 
         </g>
       </svg>
       {hn && tip && (
-        <div className="pointer-events-none absolute z-10 border border-line-strong bg-surface-4 px-3 py-2 text-[12px] text-fg-2" style={{ left: Math.min(tip.x + 14, tip.w - 210), top: tip.y + 14 }}>
+        <div className="pointer-events-none absolute z-10 rounded-lg border border-line-strong bg-surface-4 px-3 py-2 text-[12px] text-fg-2" style={{ left: Math.min(tip.x + 14, tip.w - 210), top: tip.y + 14 }}>
           <p className="text-fg">{hn.name}</p>
           <p className="font-mono tabular-nums">
             {TYPES.find((t) => t.id === hn.type)!.label.toLowerCase()} · {num(hn.count)} headlines

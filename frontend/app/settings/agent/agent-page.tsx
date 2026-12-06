@@ -6,7 +6,7 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { CodeBlock, CopyButton } from "@/components/copy-button";
 import { api, apiUrl, authClient } from "@/lib/auth-client";
 import { dayLabel } from "@/lib/intel";
-import { input, mono, outlined, solid } from "@/lib/ui";
+import { card, input, mono, outlined, solid } from "@/lib/ui";
 
 type Token = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null };
 
@@ -72,17 +72,17 @@ function Agent() {
         title="Connect your agent"
         description="Your own Claude or Codex sets up projects and watches for this workspace through one MCP endpoint."
       />
-      <div className="grid w-full max-w-[720px] gap-10 [&>*]:min-w-0">
-        <section>
-          <p className={`${mono} mb-2`}>Endpoint</p>
-          <div className="flex items-center gap-2 border border-line bg-surface-3 px-3 py-2">
+      <div className="grid w-full max-w-[720px] gap-4 [&>*]:min-w-0">
+        <section className={`${card} p-5`}>
+          <p className={`${mono} mb-2.5`}>Endpoint</p>
+          <div className="flex items-center gap-2 rounded-lg border border-line bg-sunk px-3 py-2">
             <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-fg-2">{url}</code>
             <CopyButton text={url} label="Copy endpoint" />
           </div>
         </section>
 
-        <section>
-          <p className={`${mono} mb-2`}>Tokens</p>
+        <section className={`${card} p-5`}>
+          <p className={`${mono} mb-2.5`}>Tokens</p>
           <form onSubmit={create} className="flex gap-2">
             <input
               className={`${input} min-w-0 flex-1`}
@@ -98,23 +98,23 @@ function Agent() {
           </form>
           {error && <p className="mt-2 text-[13px] text-danger">{error}</p>}
           {fresh && (
-            <div className="mt-3 border border-line-strong p-3">
+            <div className="mt-3 rounded-lg border border-amber/40 bg-amber-dim/30 p-3">
               <p className="text-[13px] text-fg-2">Copy this token now. It won&apos;t be shown again; the snippets below already include it.</p>
-              <div className="mt-2 flex items-center gap-2 bg-surface-3 px-3 py-2">
+              <div className="mt-2 flex items-center gap-2 rounded-md bg-sunk px-3 py-2">
                 <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-fg">{fresh}</code>
                 <CopyButton text={fresh} label="Copy token" />
               </div>
             </div>
           )}
-          <div className="mt-4 border border-line">
+          <div className="tbl-wrap mt-4 bg-sunk/40">
             {tokens === null ? (
               <p className="p-4 text-[13px] text-fg-4">Loading…</p>
             ) : active.length === 0 ? (
               <p className="p-4 text-[13px] text-fg-3">No tokens yet. Create one, then paste a snippet below into your agent.</p>
             ) : (
-              <table className="w-full text-[13px]">
+              <table className="tbl w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-line text-left">
+                  <tr className="text-left">
                     <th className={`${mono} px-3 py-2 font-normal`}>Name</th>
                     <th className={`${mono} px-3 py-2 font-normal`}>Token</th>
                     <th className={`${mono} hidden px-3 py-2 font-normal sm:table-cell`}>Created</th>
@@ -124,7 +124,7 @@ function Agent() {
                 </thead>
                 <tbody>
                   {active.map((t) => (
-                    <tr key={t.id} className="border-b border-line/60 last:border-0">
+                    <tr key={t.id}>
                       <td className="px-3 py-2 text-fg">{t.name}</td>
                       <td className="px-3 py-2 font-mono text-fg-3">{t.prefix}…</td>
                       <td className="hidden px-3 py-2 text-fg-3 sm:table-cell">{when(t.createdAt)}</td>
@@ -142,7 +142,7 @@ function Agent() {
           </div>
         </section>
 
-        <section className="grid gap-5 [&>*]:min-w-0">
+        <section className={`${card} grid gap-5 p-5 [&>*]:min-w-0`}>
           <p className={mono}>Add it to your agent</p>
           <div>
             <h2 className="mb-2 text-[15px] text-fg">Claude Code</h2>

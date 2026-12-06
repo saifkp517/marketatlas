@@ -20,9 +20,9 @@ export function BucketStrip({ orgId, projectId }: { orgId: string; projectId: st
   return (
     <section aria-label="Topics">
       <p className={`${mono} mb-2`}>Topics · articles last 24h / total</p>
-      <div className="flex flex-wrap gap-px border border-line bg-line">
+      <div className="flex flex-wrap gap-2">
         {buckets.map((b) => (
-          <div key={b.id} title={b.description ?? undefined} className="min-w-[160px] flex-1 bg-bg px-3 py-2.5">
+          <div key={b.id} title={b.description ?? undefined} className="min-w-[160px] flex-1 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
             <p className="truncate text-[13px] text-fg">{b.name}</p>
             <p className="mt-0.5 text-[12px] text-fg-3 tabular-nums">
               <span className="text-fg-2">{b.articles24h.toLocaleString("en")}</span> / {b.articles.toLocaleString("en")}

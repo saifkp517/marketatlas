@@ -87,7 +87,6 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
       } catch {}
       return !r;
     });
-  const left = rail ? "md:left-[56px]" : "md:left-[220px]";
 
   // Close the drawer when the route changes.
   const [lastPath, setLastPath] = useState(pathname);
@@ -108,45 +107,9 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
   }, [drawer]);
 
   return (
-    <div className="h-dvh overflow-hidden">
-      <header className="fixed inset-x-0 top-0 z-30 flex h-12 items-center gap-1 border-b border-line bg-bg px-2 sm:px-3">
-        <button
-          ref={menuButton}
-          type="button"
-          onClick={() => setDrawer(true)}
-          aria-label="Open navigation"
-          aria-expanded={drawer}
-          className="grid h-8 w-8 shrink-0 place-items-center text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg md:hidden"
-        >
-          <Menu size={16} strokeWidth={1.5} />
-        </button>
-        <button
-          type="button"
-          onClick={toggleRail}
-          aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-          title={rail ? "Expand sidebar" : "Collapse sidebar"}
-          className="hidden h-8 w-8 shrink-0 place-items-center text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg md:grid"
-        >
-          <PanelLeft size={16} strokeWidth={1.5} />
-        </button>
-        <Link href="/" aria-label="MarketAtlas, Overview" className="inline-flex shrink-0 items-center gap-2 px-1 text-[16px] leading-none tracking-[-0.02em] text-fg">
-          <Logo size={18} />
-          <span className="hidden sm:inline">MarketAtlas</span>
-        </Link>
-        <span aria-hidden className="shrink-0 px-1 text-fg-4">
-          /
-        </span>
-        <div className="min-w-0">
-          <WorkspaceSwitcher />
-        </div>
-        <div className="ml-auto shrink-0">
-          <InviteBell />
-        </div>
-      </header>
-
-      <aside
-        className={`fixed top-12 bottom-0 left-0 z-20 hidden border-r border-line bg-surface md:flex ${rail ? "w-[56px]" : "w-[220px]"}`}
-      >
+    <div className="flex h-dvh overflow-hidden bg-bg">
+      <aside className={`hidden shrink-0 flex-col md:flex ${rail ? "w-[64px]" : "w-[232px]"}`}>
+        <SidebarTop rail={rail} onToggle={toggleRail} />
         <SidebarBody user={user} rail={rail} />
       </aside>
 
@@ -157,9 +120,13 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="absolute inset-y-0 left-0 flex w-[260px] max-w-[85vw] flex-col border-r border-line bg-surface"
+            className="absolute inset-y-0 left-0 flex w-[260px] max-w-[85vw] flex-col bg-bg"
           >
-            <div className="flex h-12 shrink-0 items-center justify-end border-b border-line px-2">
+            <div className="flex h-14 shrink-0 items-center gap-2 px-4">
+              <Link href="/" aria-label="MarketAtlas, Overview" className="inline-flex items-center gap-2 text-[15px] tracking-[-0.02em] text-fg">
+                <Logo size={18} />
+                MarketAtlas
+              </Link>
               <button
                 type="button"
                 autoFocus
@@ -168,26 +135,110 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
                   menuButton.current?.focus();
                 }}
                 aria-label="Close navigation"
-                className="grid h-8 w-8 place-items-center text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+                className="ml-auto grid h-8 w-8 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
               >
                 <X size={16} strokeWidth={1.5} />
               </button>
+            </div>
+            <div className="px-3 pb-2">
+              <WorkspaceSwitcher />
             </div>
             <SidebarBody user={user} />
           </aside>
         </div>
       )}
 
-      {bleed ? (
-        <main className={`fixed top-12 right-0 bottom-0 left-0 overflow-hidden ${left}`}>{children}</main>
-      ) : (
-        <main className={`fixed top-12 right-0 bottom-0 left-0 overflow-y-auto ${left}`}>
-          <div className="px-4 py-8 sm:px-8 md:px-12 md:py-10">
-            <div className="mx-auto max-w-[1120px]">{children}</div>
+      {/* The page sits in an inset panel on the darker frame: no full-width rules between nav and page. */}
+      <div className="flex min-w-0 flex-1 flex-col p-0 md:py-2 md:pr-2">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-xl md:border md:border-line">
+          <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line/50 px-2 sm:px-4">
+            <button
+              ref={menuButton}
+              type="button"
+              onClick={() => setDrawer(true)}
+              aria-label="Open navigation"
+              aria-expanded={drawer}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg md:hidden"
+            >
+              <Menu size={16} strokeWidth={1.5} />
+            </button>
+            <Crumbs pathname={pathname} />
+            <div className="ml-auto shrink-0">
+              <InviteBell />
+            </div>
           </div>
-        </main>
+          {bleed ? (
+            <main className="relative min-h-0 flex-1 overflow-hidden">{children}</main>
+          ) : (
+            <main className="min-h-0 flex-1 overflow-y-auto">
+              <div className="px-4 py-8 sm:px-8 md:px-10 md:py-9">
+                <div className="mx-auto max-w-[1120px]">{children}</div>
+              </div>
+            </main>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Logo, workspace switcher and the collapse button, at the top of the desktop sidebar.
+function SidebarTop({ rail, onToggle }: { rail: boolean; onToggle: () => void }) {
+  return (
+    <div className={`shrink-0 pt-3 ${rail ? "px-2" : "px-3"}`}>
+      <div className={`flex h-9 items-center ${rail ? "justify-center" : "gap-2 px-2"}`}>
+        {!rail && (
+          <Link href="/" aria-label="MarketAtlas, Overview" className="inline-flex min-w-0 items-center gap-2 text-[15px] tracking-[-0.02em] text-fg">
+            <Logo size={18} />
+            <span className="truncate">MarketAtlas</span>
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+          title={rail ? "Expand sidebar" : "Collapse sidebar"}
+          className={`grid h-8 w-8 shrink-0 place-items-center rounded-md text-fg-4 transition-colors hover:bg-surface-3 hover:text-fg ${rail ? "" : "ml-auto"}`}
+        >
+          <PanelLeft size={16} strokeWidth={1.5} />
+        </button>
+      </div>
+      {!rail && (
+        <div className="mt-2 rounded-lg border border-line bg-surface-2 px-1 py-0.5">
+          <WorkspaceSwitcher />
+        </div>
       )}
     </div>
+  );
+}
+
+// Where you are, in the panel's top bar: section, then the page.
+function Crumbs({ pathname }: { pathname: string }) {
+  const { projects } = useProjects();
+  const pid = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
+  const project = pid ? projects?.find((p) => p.id === pid)?.name : undefined;
+  const trail: string[] = pathname === "/"
+    ? ["Overview"]
+    : pathname.startsWith("/watches")
+      ? ["Watches"]
+      : pathname.startsWith("/chat")
+        ? ["Chat"]
+        : pathname.startsWith("/settings/agent")
+          ? ["Settings", "Connect your agent"]
+          : pathname.startsWith("/settings")
+            ? ["Settings"]
+            : pid
+              ? ["Projects", project ?? "Project"]
+              : [];
+  return (
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 px-1 text-[13px]">
+      {trail.map((t, i) => (
+        <span key={i} className="flex min-w-0 items-center gap-1.5">
+          {i > 0 && <span aria-hidden className="text-fg-4">/</span>}
+          <span className={`truncate ${i === trail.length - 1 ? "text-fg" : "text-fg-4"}`}>{t}</span>
+        </span>
+      ))}
+    </nav>
   );
 }
 
@@ -202,7 +253,7 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
-      <nav aria-label="Main" className={`flex flex-col gap-0.5 overflow-y-auto py-4 ${rail ? "px-2" : "px-3"}`}>
+      <nav aria-label="Main" className={`flex min-h-0 flex-col gap-0.5 overflow-y-auto py-4 ${rail ? "px-2" : "px-3"}`}>
         {/* Future items (Reports, Workers, Sources, Alerts) go here, above Settings. */}
         {NAV.map((item) => (
           <NavLink key={item.href} {...item} rail={rail} active={item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)} />
@@ -210,15 +261,15 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
         <ChatLink pathname={pathname} rail={rail} />
         <SidebarProjects pathname={pathname} rail={rail} />
         {rail ? (
-          <span aria-hidden className="mx-2 my-3 border-t border-line" />
+          <span aria-hidden className="mx-2 my-3 border-t border-line/60" />
         ) : (
-          <p className="px-3 pt-5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Settings</p>
+          <p className="px-2.5 pt-5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">Settings</p>
         )}
         {SETTINGS.map((item) => (
           <NavLink key={item.href} {...item} rail={rail} active={pathname.startsWith(item.href)} />
         ))}
       </nav>
-      <div className={`mt-auto border-t border-line py-3 ${rail ? "px-2" : "pr-3 pl-12"}`}>
+      <div className={`mt-auto pb-3 ${rail ? "px-2" : "px-3"}`}>
         <Popover
           side="top"
           label="Account"
@@ -230,7 +281,7 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
               aria-expanded={open}
               aria-haspopup="menu"
               aria-label="Account menu"
-              className="flex w-full items-center gap-2.5 px-2 py-1.5 text-left transition-colors hover:bg-surface-2"
+              className={`flex w-full items-center gap-2.5 rounded-lg py-1.5 text-left transition-colors hover:bg-surface-3 ${rail ? "justify-center px-0" : "border border-line bg-surface-2 px-2"}`}
             >
               <Avatar name={user.name || user.email} size={28} />
               <span className={`min-w-0 flex-1 ${rail ? "hidden" : ""}`}>
@@ -270,12 +321,12 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
   );
 }
 
-// Page header from docs/UI_UX.md §6: title, one quiet line, action on the right, hairline below.
+// Page header: title, one quiet line, action on the right. Spacing, not a rule, separates it from the page.
 export function PageHeader({
   title,
   description,
   action,
-  divider = true,
+  divider = false,
 }: {
   title: string;
   description?: string;
@@ -284,11 +335,11 @@ export function PageHeader({
 }) {
   return (
     <header
-      className={`mb-8 flex flex-wrap items-end justify-between gap-4 ${divider ? "border-b border-line pb-6" : ""}`}
+      className={`mb-7 flex flex-wrap items-end justify-between gap-4 ${divider ? "border-b border-line pb-6" : ""}`}
     >
       <div className="min-w-0">
-        <h1 className="text-[28px] leading-[1.15] tracking-[-0.025em] text-fg">{title}</h1>
-        {description && <p className="mt-2 text-[14px] text-fg-3">{description}</p>}
+        <h1 className="text-[24px] leading-[1.15] tracking-[-0.02em] text-fg">{title}</h1>
+        {description && <p className="mt-1.5 text-[13.5px] text-fg-3">{description}</p>}
       </div>
       {action}
     </header>
@@ -333,7 +384,7 @@ function ChatLink({ pathname, rail }: { pathname: string; rail: boolean }) {
           onClick={() => go(null)}
           aria-label="New chat"
           title="New chat"
-          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded text-fg-4 transition-colors hover:bg-surface-4 hover:text-fg"
+          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded text-fg-4 transition-colors hover:bg-surface-3 hover:text-fg"
         >
           <Plus size={14} strokeWidth={1.75} aria-hidden />
         </button>
@@ -368,9 +419,9 @@ function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }
   return (
     <>
       {rail ? (
-        <span aria-hidden className="mx-2 my-3 border-t border-line" />
+        <span aria-hidden className="mx-2 my-3 border-t border-line/60" />
       ) : (
-        <p className="px-3 pt-5 pb-1 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Projects</p>
+        <p className="px-2.5 pt-5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">Projects</p>
       )}
       {projects?.map((p) => (
         <NavLink
@@ -390,7 +441,7 @@ function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }
             onClick={() => setOpen(true)}
             aria-label="New project"
             title={rail ? "New project" : undefined}
-            className={`flex h-8 items-center gap-2 text-left text-[14px] text-fg-3 transition-colors hover:text-fg ${rail ? "justify-center" : "px-3"}`}
+            className={`flex h-8 items-center gap-2.5 rounded-md text-left text-[13.5px] text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg ${rail ? "justify-center" : "px-2.5"}`}
           >
             <Plus size={14} strokeWidth={1.5} aria-hidden />
             {!rail && "New project"}
@@ -419,7 +470,7 @@ function NavLink({
   icon?: LucideIcon;
   rail?: boolean;
 }) {
-  const tone = active ? "bg-surface-2 text-fg" : "text-fg-2 hover:text-fg";
+  const tone = active ? "bg-surface-3 text-fg" : "text-fg-3 hover:bg-surface-2 hover:text-fg";
   if (rail)
     return (
       <Link
@@ -427,7 +478,7 @@ function NavLink({
         aria-current={active ? "page" : undefined}
         aria-label={dotLabel ? `${label}, ${dotLabel}` : label}
         title={label}
-        className={`relative grid h-9 w-full place-items-center transition-colors ${tone}`}
+        className={`relative grid h-9 w-full place-items-center rounded-md transition-colors ${tone}`}
       >
         {Icon ? (
           <Icon size={16} strokeWidth={1.5} aria-hidden />
@@ -441,9 +492,12 @@ function NavLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex h-8 items-center justify-between gap-2 px-3 text-[14px] transition-colors ${tone}`}
+      className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-[13.5px] transition-colors ${tone}`}
     >
-      <span className="truncate">{label}</span>
+      <span className="flex min-w-0 items-center gap-2.5">
+        {Icon && <Icon size={15} strokeWidth={1.6} aria-hidden className="shrink-0" />}
+        <span className="truncate">{label}</span>
+      </span>
       <span className="flex shrink-0 items-center">
         {dot && <span title={dotLabel} aria-label={dotLabel} className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
       </span>

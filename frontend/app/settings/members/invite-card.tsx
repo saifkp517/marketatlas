@@ -129,7 +129,7 @@ export function InviteCard({
     <section
       id="invite"
       aria-labelledby="invite-title"
-      className={`border p-4 sm:p-5 ${emphasis ? "border-line-strong" : "border-line"}`}
+      className={`rounded-xl border bg-surface-2 p-4 sm:p-5 ${emphasis ? "border-line-strong" : "border-line"}`}
     >
       <h2 id="invite-title" className="mb-3 text-[15px] text-fg">
         Invite people
@@ -141,7 +141,7 @@ export function InviteCard({
           </label>
           <div
             onClick={() => inputRef.current?.focus()}
-            className="flex min-h-[38px] w-full cursor-text flex-wrap items-center gap-1.5 border border-line bg-surface-3 px-2 py-1.5 focus-within:border-line-strong"
+            className="flex min-h-[34px] w-full cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-3 px-2 py-1.5 focus-within:border-line-strong"
           >
             {chips.map((chip) => (
               <EmailChip
@@ -188,7 +188,7 @@ function EmailChip({ chip, onRemove, onResend }: { chip: Chip; onRemove: () => v
   return (
     <span
       title={reason}
-      className={`inline-flex max-w-full items-center gap-1.5 border px-2 py-0.5 text-[13px] ${
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-[13px] ${
         bad ? "border-danger/50 text-danger" : chip.status === "ready" ? "border-line text-fg" : "border-line text-fg-3"
       }`}
     >

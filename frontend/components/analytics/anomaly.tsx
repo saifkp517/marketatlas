@@ -54,8 +54,8 @@ function Marker(props: DotItemDotProps) {
   if (cx === undefined || cy === undefined || !payload) return <g />;
   return (
     <g>
-      {payload.flag === "spike" && <circle cx={cx} cy={cy} r={4.5} fill={SIGNAL} stroke="var(--bg)" strokeWidth={2} />}
-      {payload.flag === "drop" && <circle cx={cx} cy={cy} r={4} fill="var(--bg)" stroke={NEUTRAL} strokeWidth={1.8} />}
+      {payload.flag === "spike" && <circle cx={cx} cy={cy} r={4.5} fill={SIGNAL} stroke="var(--surface-2)" strokeWidth={2} />}
+      {payload.flag === "drop" && <circle cx={cx} cy={cy} r={4} fill="var(--surface-2)" stroke={NEUTRAL} strokeWidth={1.8} />}
       {payload.alerts > 0 && <path d={`M${cx} ${cy - 15} l4 4 -4 4 -4 -4z`} fill={AMBER} />}
     </g>
   );
@@ -123,7 +123,7 @@ export function AnomalyPanel() {
                   <Tooltip content={<Tip />} cursor={{ stroke: "var(--line-strong)" }} isAnimationActive={false} />
                   <Area dataKey="band" stroke="none" fill={NEUTRAL} fillOpacity={0.22} isAnimationActive={false} activeDot={false} legendType="none" />
                   <Line dataKey="expected" stroke="var(--fg-3)" strokeWidth={1.5} strokeDasharray="5 4" dot={false} activeDot={false} isAnimationActive={false} connectNulls={false} />
-                  <Line dataKey="observed" stroke={INK} strokeWidth={1.6} dot={(p: DotItemDotProps) => <Marker key={p.index} {...p} />} activeDot={{ r: 3.5, fill: INK, stroke: "var(--bg)" }} isAnimationActive={false} />
+                  <Line dataKey="observed" stroke={INK} strokeWidth={1.6} dot={(p: DotItemDotProps) => <Marker key={p.index} {...p} />} activeDot={{ r: 3.5, fill: INK, stroke: "var(--surface-2)" }} isAnimationActive={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -152,13 +152,13 @@ export function AnomalyPanel() {
 
 function EpisodeTable({ episodes, onPick }: { episodes: Episode[]; onPick: (e: Episode) => void; bucket: number }) {
   if (!episodes.length)
-    return <p className="mt-4 border-y border-line py-4 text-center text-[13px] text-fg-3">No hour in this range stood out from its expected volume.</p>;
+    return <p className="mt-4 rounded-lg border border-dashed border-line py-4 text-center text-[13px] text-fg-3">No hour in this range stood out from its expected volume.</p>;
   return (
-    <div className="mt-4 overflow-x-auto">
-      <table className="w-full min-w-[560px] text-left text-[12.5px]">
+    <div className="tbl-wrap mt-4">
+      <table className="tbl w-full min-w-[560px] text-left text-[12.5px]">
         <caption className="sr-only">Largest spike episodes, strongest first</caption>
         <thead>
-          <tr className={`${mono} border-b border-line`}>
+          <tr className={mono}>
             <th className="py-2 pr-3 font-normal">Episode (UTC)</th>
             <th className="px-3 py-2 text-right font-normal">Observed</th>
             <th className="px-3 py-2 text-right font-normal">Expected</th>
@@ -169,7 +169,7 @@ function EpisodeTable({ episodes, onPick }: { episodes: Episode[]; onPick: (e: E
         </thead>
         <tbody>
           {episodes.map((e) => (
-            <tr key={e.start} className="cursor-pointer border-b border-line transition-colors hover:bg-surface-2" onClick={() => onPick(e)}>
+            <tr key={e.start} className="cursor-pointer transition-colors hover:bg-surface-3" onClick={() => onPick(e)}>
               <td className="py-2 pr-3">
                 <button type="button" className="text-left text-fg-2 hover:text-fg" onClick={() => onPick(e)}>
                   {timeLabel(e.start)} · {e.hours}h

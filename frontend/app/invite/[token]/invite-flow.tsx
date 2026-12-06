@@ -5,9 +5,9 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { apiUrl, authClient, needsSetup, roleLabel } from "@/lib/auth-client";
 
-const control = "flex h-[38px] w-full items-center justify-center rounded-none text-[14px] transition-colors duration-150";
+const control = "flex h-[38px] w-full items-center justify-center rounded-lg text-[14px] transition-colors duration-150";
 const solid = `${control} bg-solid font-medium text-solid-fg hover:bg-white disabled:opacity-60 disabled:hover:bg-solid`;
-const outlined = `${control} border border-line bg-transparent text-fg hover:border-line-strong hover:bg-surface-2 hover:text-white disabled:opacity-60`;
+const outlined = `${control} rounded-lg border border-line bg-surface-2 text-fg hover:border-line-strong hover:bg-surface-2 hover:text-white disabled:opacity-60`;
 
 type Invite = {
   state: "pending" | "expired" | "accepted" | "declined" | "revoked" | "member";
@@ -126,7 +126,7 @@ function NewAccount({ heading, token, invite }: { heading: ReactNode; token: str
           readOnly
           value={invite.email}
           aria-describedby="invite-email-note"
-          className="h-[38px] w-full rounded-none border border-line bg-surface-3 px-3 text-[14px] text-fg-3 outline-none"
+          className="h-[38px] w-full rounded-lg border border-line bg-surface-3 px-3 text-[14px] text-fg-3 outline-none"
         />
         <p id="invite-email-note" className="-mt-1 text-left text-[12px] text-fg-4">
           This invite is for this email.

@@ -47,7 +47,7 @@ export function ShareButton({ orgId, projectId, target, what }: { orgId: string;
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          className={`inline-flex h-8 items-center gap-1.5 border px-2.5 text-[12.5px] transition-colors ${open ? "border-line-strong bg-surface-2 text-fg" : "border-line text-fg-2 hover:border-line-strong hover:text-fg"}`}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] transition-colors ${open ? "border-line-strong bg-surface-3 text-fg" : "border-line bg-surface-2 text-fg-2 hover:border-line-strong hover:bg-surface-3 hover:text-fg"}`}
         >
           <Link2 size={14} strokeWidth={1.75} /> Share
         </button>
@@ -113,10 +113,10 @@ function SharePanel({ orgId, projectId, target, what }: { orgId: string; project
         <Globe size={11} className="inline" /> Public: anyone with the link, no sign-in.
       </p>
       <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => void create("private")} className="inline-flex h-8 items-center gap-1.5 border border-line px-2.5 text-[12.5px] text-fg-2 hover:border-line-strong hover:text-fg disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={() => void create("private")} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[12.5px] text-fg-2 hover:border-line-strong hover:text-fg disabled:opacity-50">
           <Lock size={13} /> Create private link
         </button>
-        <button type="button" disabled={busy} onClick={() => void create("public")} className="inline-flex h-8 items-center gap-1.5 border border-line px-2.5 text-[12.5px] text-fg-2 hover:border-line-strong hover:text-fg disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={() => void create("public")} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[12.5px] text-fg-2 hover:border-line-strong hover:text-fg disabled:opacity-50">
           <Globe size={13} /> Create public link
         </button>
       </div>
@@ -131,7 +131,7 @@ function SharePanel({ orgId, projectId, target, what }: { orgId: string; project
       ) : !links.length ? (
         <p className="text-[12px] text-fg-4">None yet.</p>
       ) : (
-        <ul className="max-h-[260px] divide-y divide-line overflow-y-auto border-y border-line">
+        <ul className="max-h-[260px] divide-y divide-line/60 overflow-y-auto border-y border-line/60">
           {links.map((l) => (
             <li key={l.id} className="py-2">
               <div className="flex items-center gap-2">

@@ -12,10 +12,10 @@ import { AuthShell as Shell } from "../auth/auth-shell";
 
 const ROLES = ["Analyst", "Researcher", "Journalist", "Trader", "Engineer", "Other"] as const;
 
-const control = "h-[38px] w-full rounded-none text-[14px] transition-colors duration-150";
+const control = "h-[38px] w-full rounded-lg text-[14px] transition-colors duration-150";
 const solid = `${control} bg-solid font-medium text-solid-fg hover:bg-white disabled:opacity-60 disabled:hover:bg-solid`;
 const input =
-  "h-[38px] w-full rounded-none border border-line bg-surface-3 px-3 text-left text-[14px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong aria-invalid:border-danger";
+  "h-[38px] w-full rounded-lg border border-line bg-surface-3 px-3 text-left text-[14px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong aria-invalid:border-danger";
 const textLink = "text-[13px] text-fg-4 transition-colors hover:text-fg-2";
 
 // Next keeps this page's state alive after you leave it. Keying by user makes a new
@@ -203,15 +203,15 @@ function AboutYou({
         />
         <fieldset className="mt-2">
           <legend className="mb-2 text-left text-[13px] text-fg-3">What do you do?</legend>
-          <div className="grid grid-cols-3 gap-px border border-line bg-line">
+          <div className="grid grid-cols-3 gap-2">
             {ROLES.map((r) => (
               <button
                 key={r}
                 type="button"
                 aria-pressed={role === r}
                 onClick={() => setRole(r)}
-                className={`h-9 text-[13px] transition-colors duration-150 ${
-                  role === r ? "bg-solid text-solid-fg" : "bg-bg text-fg-2 hover:bg-surface-2 hover:text-fg"
+                className={`h-9 rounded-lg border text-[13px] transition-colors duration-150 ${
+                  role === r ? "border-solid bg-solid text-solid-fg" : "border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg"
                 }`}
               >
                 {r}
@@ -347,7 +347,7 @@ function InviteTeam({
                 type="button"
                 aria-label={`Remove teammate email ${index + 1}`}
                 onClick={() => setRows((all) => all.filter((r) => r.id !== row.id))}
-                className="grid h-[38px] w-[38px] shrink-0 place-items-center border border-line text-fg-4 transition-colors hover:border-line-strong hover:text-fg"
+                className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-lg border border-line text-fg-4 transition-colors hover:border-line-strong hover:text-fg"
               >
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2">
                   <path d="M1 1l8 8M9 1L1 9" />

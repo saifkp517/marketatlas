@@ -7,8 +7,8 @@ import { mono } from "@/lib/ui";
 import { CAT, GRID, NEUTRAL_SOFT, Panel, Seg, TICK, TIP, refreshMs, useAx, useDrill } from "./kit";
 
 const TAG: Record<TopicTag, { label: string; cls: string; glyph: string }> = {
-  emerging: { label: "Emerging", cls: "border-line-strong text-fg", glyph: "▲" },
-  accelerating: { label: "Accelerating", cls: "border-line-strong text-fg", glyph: "▲" },
+  emerging: { label: "Emerging", cls: "border-line bg-surface-3 text-fg", glyph: "▲" },
+  accelerating: { label: "Accelerating", cls: "border-line bg-surface-3 text-fg", glyph: "▲" },
   steady: { label: "Steady", cls: "border-line text-fg-3", glyph: "–" },
   fading: { label: "Fading", cls: "border-line text-fg-4", glyph: "▼" },
   ended: { label: "Ended", cls: "border-line text-fg-4", glyph: "■" },
@@ -17,7 +17,7 @@ const TAG: Record<TopicTag, { label: string; cls: string; glyph: string }> = {
 export function TagChip({ tag }: { tag: TopicTag }) {
   const t = TAG[tag];
   return (
-    <span className={`inline-flex h-[22px] items-center gap-1.5 border px-2 text-[12px] whitespace-nowrap ${t.cls}`}>
+    <span className={`inline-flex h-[22px] items-center gap-1.5 rounded-md border px-2 text-[12px] whitespace-nowrap ${t.cls}`}>
       <span aria-hidden className="text-[9px]">
         {t.glyph}
       </span>
@@ -116,24 +116,25 @@ export function TopicsPanel() {
                       );
                     }}
                   />
-                  <Area dataKey="other" stackId="a" stroke="var(--bg)" strokeWidth={1.5} fill={NEUTRAL_SOFT} isAnimationActive={false} />
+                  <Area dataKey="other" stackId="a" stroke="var(--surface-2)" strokeWidth={1.5} fill={NEUTRAL_SOFT} isAnimationActive={false} />
                   {d.topics.map((x, k) => (
-                    <Area key={x.id} dataKey={`s${k}`} stackId="a" stroke="var(--bg)" strokeWidth={1.5} fill={CAT[k]} fillOpacity={0.92} isAnimationActive={false} />
+                    <Area key={x.id} dataKey={`s${k}`} stackId="a" stroke="var(--surface-2)" strokeWidth={1.5} fill={CAT[k]} fillOpacity={0.92} isAnimationActive={false} />
                   ))}
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-            <table className="mt-3 w-full table-fixed text-left text-[12.5px]">
+            <div className="tbl-wrap mt-4">
+            <table className="tbl w-full table-fixed text-left text-[12.5px]">
               <caption className="sr-only">Largest topics in the range with their lifecycle tag</caption>
               <colgroup>
-                <col className="w-5" />
+                <col className="w-8" />
                 <col />
                 <col className="w-[90px]" />
                 <col className="w-[110px]" />
                 <col className="w-[140px]" />
               </colgroup>
               <thead>
-                <tr className={`${mono} border-b border-line`}>
+                <tr className={mono}>
                   <th className="py-2 font-normal" />
                   <th className="py-2 pr-3 font-normal">Topic</th>
                   <th className="px-3 py-2 text-right font-normal">Headlines</th>
@@ -147,7 +148,7 @@ export function TopicsPanel() {
                 {d.topics.map((x, k) => (
                   <tr
                     key={x.id}
-                    className="cursor-pointer border-b border-line transition-colors hover:bg-surface-2"
+                    className="cursor-pointer transition-colors hover:bg-surface-3"
                     onClick={() =>
                       drill.open(
                         { from: d.meta.from, to: d.meta.to, ...(d.kind === "cluster" ? { story: x.id } : { theme: x.id }) },
@@ -174,6 +175,7 @@ export function TopicsPanel() {
                 ))}
               </tbody>
             </table>
+            </div>
           </>
         );
       }}

@@ -289,7 +289,7 @@ function Members({ userId }: { userId: string }) {
             id="role-filter"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="h-[38px] appearance-none rounded-none border border-line bg-surface-3 pr-8 pl-3 text-[14px] text-fg outline-none focus:border-line-strong"
+            className="h-[34px] appearance-none rounded-lg border border-line bg-surface-3 pr-8 pl-3 text-[13.5px] text-fg outline-none focus:border-line-strong"
           >
             <option value="all">All roles</option>
             <option value="owner">Owner</option>
@@ -306,7 +306,7 @@ function Members({ userId }: { userId: string }) {
         </span>
       </div>
 
-      <ul className="border-t border-line">
+      <ul className="overflow-hidden rounded-xl border border-line bg-surface-2">
         {shownMembers.map((m) => {
           const self = m.userId === userId;
           const owner = m.role === "owner";
@@ -327,11 +327,11 @@ function Members({ userId }: { userId: string }) {
             />
           );
         })}
-        {shownMembers.length === 0 && <li className="border-b border-line py-6 text-[14px] text-fg-3">No members match.</li>}
+        {shownMembers.length === 0 && <li className="px-4 py-6 text-[14px] text-fg-3">No members match.</li>}
       </ul>
 
       {manager && invites.length > 0 && (
-        <section className="mt-10">
+        <section className="mt-8">
           <button
             type="button"
             onClick={() => setPendingOpen((o) => !o)}
@@ -343,7 +343,7 @@ function Members({ userId }: { userId: string }) {
             Pending invitations <span className="text-fg-4">· {invites.length}</span>
           </button>
           {pendingOpen && (
-            <ul id="pending-list" className="border-t border-line">
+            <ul id="pending-list" className="overflow-hidden rounded-xl border border-line bg-surface-2">
               {shownInvites.map((inv) => (
                 <PendingRow
                   key={inv.id}
@@ -355,7 +355,7 @@ function Members({ userId }: { userId: string }) {
                   onRevoke={() => revokeInvite(inv)}
                 />
               ))}
-              {shownInvites.length === 0 && <li className="border-b border-line py-6 text-[14px] text-fg-3">No invites match.</li>}
+              {shownInvites.length === 0 && <li className="px-4 py-6 text-[14px] text-fg-3">No invites match.</li>}
             </ul>
           )}
         </section>
@@ -377,11 +377,11 @@ function Members({ userId }: { userId: string }) {
 function Header({ action, children }: { action?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <>
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+      <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="mb-2 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Settings</p>
-          <h1 className="text-[28px] leading-[1.15] tracking-[-0.025em] text-fg">Members</h1>
-          <p className="mt-2 text-[14px] text-fg-3">Invite and manage people who can access this workspace.</p>
+          <h1 className="text-[24px] leading-[1.15] tracking-[-0.02em] text-fg">Members</h1>
+          <p className="mt-1.5 text-[13.5px] text-fg-3">Invite and manage people who can access this workspace.</p>
         </div>
         {action}
       </header>
@@ -395,7 +395,7 @@ function Loading() {
     <>
       <Header />
       <div aria-busy="true" aria-label="Loading members">
-        <div className="mb-8 h-[118px] animate-pulse border border-line bg-surface [animation-duration:1.6s]" />
+        <div className="mb-4 h-[118px] animate-pulse rounded-xl border border-line bg-surface-2 [animation-duration:1.6s]" />
         <SkeletonRows count={4} />
       </div>
     </>
@@ -538,14 +538,14 @@ function Activity({ orgId }: { orgId: string }) {
           {fresh.size ? `${fresh.size} new` : ""}
         </span>
       </summary>
-      <ul className="mt-3 border-t border-line">
+      <ul className="mt-3 overflow-hidden rounded-xl border border-line bg-surface-2">
         {events === null && <li className="py-4 text-[13px] text-fg-4">Loading…</li>}
         {events?.length === 0 && <li className="py-4 text-[13px] text-fg-4">Nothing yet.</li>}
         {events?.map((e) => (
-          <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line py-3">
+          <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line/60 px-4 py-3 last:border-b-0">
             <span className="text-[14px] text-fg-2">
               {fresh.has(e.id) && (
-                <span className="mr-2 border border-amber/50 px-1 font-mono text-[10px] tracking-[0.08em] text-amber uppercase">New</span>
+                <span className="mr-2 rounded-md border border-amber/50 px-1 font-mono text-[10px] tracking-[0.08em] text-amber uppercase">New</span>
               )}
               <span className="text-fg">{e.actor}</span> {(ACTIONS[e.action] ?? (() => e.action))(e)}
             </span>

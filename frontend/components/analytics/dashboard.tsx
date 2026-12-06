@@ -83,7 +83,7 @@ export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; p
       }}
       aria-label={paused ? "Resume collection" : "Pause collection"}
       title={paused ? "Resume collection" : "Pause collection"}
-      className="grid h-6 w-6 place-items-center border border-line text-fg-3 transition-colors hover:border-line-strong hover:text-fg disabled:opacity-50"
+      className="grid h-6 w-6 place-items-center rounded-md border border-line text-fg-3 transition-colors hover:border-line-strong hover:text-fg disabled:opacity-50"
     >
       {paused ? <Play size={11} strokeWidth={2} /> : <Pause size={11} strokeWidth={2} />}
     </button>
@@ -91,11 +91,11 @@ export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; p
 
   return (
     <AxProvider value={ax}>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <BackfillStrip progress={progress} action={toggle} />
         <BucketStrip orgId={orgId} projectId={project.id} />
 
-        <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line bg-bg/95 px-1 py-2.5 backdrop-blur">
+        <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl bg-surface/90 px-1 py-2 backdrop-blur">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-[12px] text-fg-3" id="range-label">
               Time range
@@ -113,14 +113,14 @@ export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; p
         <Kpis chart={summary} />
         <AnomalyPanel />
         <TopicsPanel />
-        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2">
           <EventsPanel />
           <HistoryPanel />
         </div>
         <StructurePanel />
         <GeographyPanel />
         <EntitiesPanel />
-        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2">
           <SourcesPanel />
           <NarrativePanel />
         </div>

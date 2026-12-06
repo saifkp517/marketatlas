@@ -13,22 +13,22 @@ const grid = "sm:grid sm:grid-cols-[minmax(0,1fr)_150px_120px_40px] sm:items-cen
 const pendingGrid = "sm:grid sm:grid-cols-[minmax(0,1fr)_130px_150px_150px] sm:items-center sm:gap-4";
 
 export function RowShell({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <li className={`relative flex flex-col gap-3 border-b border-line py-3 ${className}`}>{children}</li>;
+  return <li className={`relative flex flex-col gap-3 border-b border-line/60 px-4 py-3 last:border-b-0 ${className}`}>{children}</li>;
 }
 
 export function SkeletonRows({ count = 3 }: { count?: number }) {
   return (
-    <ul aria-hidden className="border-t border-line">
+    <ul aria-hidden className="overflow-hidden rounded-xl border border-line bg-surface-2">
       {Array.from({ length: count }, (_, i) => (
-        <li key={i} className={`flex h-[57px] items-center gap-3 border-b border-line ${grid}`}>
+        <li key={i} className={`flex h-[57px] items-center gap-3 border-b border-line/60 px-4 last:border-b-0 ${grid}`}>
           <span className="flex items-center gap-3">
-            <span className="h-8 w-8 animate-pulse bg-surface [animation-duration:1.6s]" />
+            <span className="h-8 w-8 animate-pulse rounded-full bg-surface-3 [animation-duration:1.6s]" />
             <span className="flex flex-col gap-1.5">
-              <span className="h-3 w-32 animate-pulse bg-surface [animation-duration:1.6s]" />
-              <span className="h-2.5 w-44 animate-pulse bg-surface [animation-duration:1.6s]" />
+              <span className="h-3 w-32 animate-pulse rounded bg-surface-3 [animation-duration:1.6s]" />
+              <span className="h-2.5 w-44 animate-pulse rounded bg-surface-3 [animation-duration:1.6s]" />
             </span>
           </span>
-          <span className="hidden h-3 w-16 animate-pulse bg-surface [animation-duration:1.6s] sm:block" />
+          <span className="hidden h-3 w-16 animate-pulse rounded bg-surface-3 [animation-duration:1.6s] sm:block" />
         </li>
       ))}
     </ul>
@@ -48,7 +48,7 @@ function RowMenu({ label, children }: { label: string; children: (close: () => v
           aria-label={label}
           aria-haspopup="menu"
           aria-expanded={open}
-          className="inline-grid h-8 w-8 place-items-center text-fg-4 transition-colors hover:bg-surface-3 hover:text-fg"
+          className="inline-grid h-8 w-8 place-items-center rounded-lg text-fg-4 transition-colors hover:bg-surface-3 hover:text-fg"
         >
           <MoreHorizontal size={16} strokeWidth={1.5} />
         </button>
@@ -102,7 +102,7 @@ export function MemberRow({
           <div className="min-w-0">
             <p className="flex items-center gap-2 truncate text-[14px] text-fg">
               <span className="truncate">{label}</span>
-              {self && <span className="shrink-0 border border-line px-1.5 font-mono text-[10px] tracking-[0.08em] text-fg-3 uppercase">You</span>}
+              {self && <span className="shrink-0 rounded-md border border-line px-1.5 font-mono text-[10px] tracking-[0.08em] text-fg-3 uppercase">You</span>}
             </p>
             <p className="truncate text-[12px] text-fg-4">{m.email}</p>
             {/* Narrow screens: role and activity under the name. */}
@@ -277,7 +277,7 @@ export function PendingRow({
                 type="button"
                 onClick={() => void doResend()}
                 disabled={resend.kind !== "idle"}
-                className={`inline-flex h-8 items-center gap-1 px-2.5 text-[13px] transition-colors hover:bg-surface-3 disabled:hover:bg-transparent ${
+                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-surface-3 disabled:hover:bg-transparent ${
                   resend.kind === "sent" ? "text-success" : resend.kind === "cooldown" ? "text-fg-4 tabular-nums" : "text-fg-2 hover:text-fg"
                 }`}
               >
@@ -347,8 +347,8 @@ export function PendingRow({
 function ExpiryPill({ tone, text }: { tone: "danger" | "amber" | "muted"; text: string }) {
   const color = tone === "danger" ? "border-danger/50 text-danger" : tone === "amber" ? "border-amber/50 text-amber" : "border-line text-fg-3";
   return (
-    <span className={`inline-flex items-center gap-1.5 border px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap tabular-nums ${color}`}>
-      <span aria-hidden className={`h-1.5 w-1.5 ${tone === "danger" ? "bg-danger" : tone === "amber" ? "bg-amber" : "bg-fg-4"}`} />
+    <span className={`inline-flex items-center gap-1.5 rounded-md border bg-surface-3 px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap tabular-nums ${color}`}>
+      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${tone === "danger" ? "bg-danger" : tone === "amber" ? "bg-amber" : "bg-fg-4"}`} />
       {text}
     </span>
   );
@@ -368,7 +368,7 @@ function RevokeConfirm({ expired, email, onConfirm }: { expired: boolean; email:
           onClick={toggle}
           aria-haspopup="menu"
           aria-expanded={open}
-          className="inline-flex h-8 items-center px-2.5 text-[13px] text-danger transition-colors hover:bg-surface-3"
+          className="inline-flex h-8 items-center rounded-lg px-2.5 text-[13px] text-danger transition-colors hover:bg-surface-3"
         >
           {verb}
         </button>
@@ -380,7 +380,7 @@ function RevokeConfirm({ expired, email, onConfirm }: { expired: boolean; email:
             {expired ? "Remove this expired invite?" : "Their link stops working right away."}
           </p>
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" onClick={close} className="h-8 border border-line px-3 text-[13px] text-fg hover:border-line-strong">
+            <button type="button" onClick={close} className="h-8 rounded-lg border border-line px-3 text-[13px] text-fg hover:border-line-strong">
               Cancel
             </button>
             <button
@@ -389,7 +389,7 @@ function RevokeConfirm({ expired, email, onConfirm }: { expired: boolean; email:
                 close();
                 onConfirm();
               }}
-              className="h-8 border border-danger/50 px-3 text-[13px] text-danger hover:bg-danger-dim"
+              className="h-8 rounded-lg border border-danger/50 px-3 text-[13px] text-danger hover:bg-danger-dim"
             >
               {verb}
             </button>

@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   description: "Watch the world's news, by place and theme.",
 };
 
-export const viewport = { themeColor: "#0b0d10" };
+export const viewport = { themeColor: "#08090b" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

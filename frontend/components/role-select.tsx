@@ -31,8 +31,8 @@ export function RoleSelect({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`${label}: ${current?.label ?? value}`}
-          className={`inline-flex items-center justify-between gap-2 border border-line bg-surface-3 text-fg transition-colors hover:border-line-strong disabled:opacity-60 ${
-            size === "sm" ? "h-8 min-w-[104px] px-2.5 text-[13px]" : "h-[38px] min-w-[132px] px-3 text-[14px]"
+          className={`inline-flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-3 text-fg transition-colors hover:border-line-strong disabled:opacity-60 ${
+            size === "sm" ? "h-8 min-w-[104px] px-2.5 text-[13px]" : "h-[34px] min-w-[132px] px-3 text-[13.5px]"
           }`}
         >
           {current?.label ?? value}
@@ -51,7 +51,7 @@ export function RoleSelect({
               close();
               if (r.value !== value) onChange(r.value);
             }}
-            className="flex w-full items-start gap-2 px-3 py-2 text-left outline-none hover:bg-surface-2 focus-visible:bg-surface-2"
+            className="flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left outline-none hover:bg-surface-3 focus-visible:bg-surface-3"
           >
             <span className="mt-0.5 w-3.5 shrink-0">{r.value === value && <Check size={14} strokeWidth={1.5} />}</span>
             <span>

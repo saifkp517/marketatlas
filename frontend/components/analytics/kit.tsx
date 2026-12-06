@@ -29,7 +29,7 @@ export const NEUTRAL = "#5a5d64";
 export const NEUTRAL_SOFT = "#2f333a";
 export const TICK = { fill: "var(--fg-3)", fontSize: 10.5, fontFamily: "var(--font-mono)" };
 export const GRID = "var(--line)";
-export const TIP = "border border-line-strong bg-surface-4 px-3 py-2 text-[12px] text-fg-2 shadow-none";
+export const TIP = "rounded-lg border border-line bg-surface-4 px-3 py-2 text-[12px] text-fg-2 shadow-none";
 /** Ink for the observed series and the surfaces drawn over charts. */
 export const INK = "var(--fg)";
 export const SIGNAL = "#eb6263";
@@ -86,7 +86,7 @@ export function Seg<T extends string>({
   label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex border border-line">
+    <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-lg border border-line bg-sunk p-0.5">
       {options.map((o) => (
         <button
           key={o.id}
@@ -95,8 +95,8 @@ export function Seg<T extends string>({
           title={o.title}
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`h-7 px-2.5 text-[12px] whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-            value === o.id ? "bg-surface-4 text-fg" : "text-fg-3 hover:bg-surface-2 hover:text-fg"
+          className={`h-6 rounded-md px-2.5 text-[12px] whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            value === o.id ? "bg-surface-4 text-fg" : "text-fg-3 hover:bg-surface-3 hover:text-fg"
           }`}
         >
           {o.label}
@@ -125,7 +125,7 @@ export function Legend({ items }: { items: { label: string; color: string; hint?
 
 // ---------- states ----------
 
-const bone = "animate-pulse bg-surface-2 motion-reduce:animate-none";
+const bone = "animate-pulse rounded-lg bg-surface-3 motion-reduce:animate-none";
 
 export function Skeleton({ h = 240 }: { h?: number }) {
   return <div aria-busy="true" aria-label="Loading" className={bone} style={{ height: h }} />;
@@ -135,8 +135,8 @@ function Notice({ title, children, tone = "plain" }: { title: string; children: 
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className={`flex min-h-[120px] flex-col items-start justify-center gap-1.5 border border-dashed px-5 py-6 ${
-        tone === "danger" ? "border-danger/50" : "border-line-strong"
+      className={`flex min-h-[120px] flex-col items-start justify-center gap-1.5 rounded-xl border border-dashed px-5 py-6 ${
+        tone === "danger" ? "border-danger/50" : "border-line"
       }`}
     >
       <p className={`${mono} ${tone === "danger" ? "text-danger" : ""}`}>{title}</p>
@@ -181,10 +181,10 @@ export function Panel<T>({
 }) {
   const { data, error, loading, ref } = chart;
   return (
-    <section ref={ref} id={id} aria-label={title} className={`min-w-0 border-t border-line pt-4 ${className}`}>
+    <section ref={ref} id={id} aria-label={title} className={`min-w-0 rounded-xl border border-line bg-surface-2 p-5 ${className}`}>
       <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h2 className="text-[15px] leading-tight font-medium text-fg">{title}</h2>
+          <h2 className="text-[14px] leading-tight font-medium text-fg-2">{title}</h2>
           <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
             {basis.map((b) => (
               <BasisTag key={b} kind={b} />
@@ -242,8 +242,8 @@ export function DrillPanel({ filter, title, onClose }: { filter: DrillFilter | n
   const ready = state.key === key;
   const d = ready ? state.data : undefined;
   return (
-    <div className="mt-3 border border-line-strong bg-surface" role="region" aria-label={`Headlines behind ${title}`}>
-      <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-2.5">
+    <div className="mt-3 overflow-hidden rounded-lg border border-line bg-sunk" role="region" aria-label={`Headlines behind ${title}`}>
+      <div className="flex items-start justify-between gap-3 border-b border-line/60 px-4 py-2.5">
         <p className="min-w-0 text-[13px] text-fg">
           <span className={mono}>Behind the data</span>
           <span className="ml-2 text-fg-2">{title}</span>
@@ -267,7 +267,7 @@ export function DrillPanel({ filter, title, onClose }: { filter: DrillFilter | n
       ) : !d?.rows.length ? (
         <p className="px-4 py-4 text-[12px] text-fg-4">No headlines match.</p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-line/60">
           {d.rows.map((r, i) => (
             <li key={i} className="px-4 py-2.5">
               <a href={r.url} target="_blank" rel="noreferrer" className="block text-[13px] leading-snug text-fg-2 hover:text-fg hover:underline">

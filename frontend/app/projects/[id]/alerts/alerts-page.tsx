@@ -31,14 +31,14 @@ function Alerts({ orgId, project, base }: ProjectContext) {
     <section>
       <SectionLabel
         action={
-          <div role="group" aria-label="Show" className="flex gap-4">
+          <div role="group" aria-label="Show" className="flex gap-1">
             {SHOWS.map((s) => (
               <button
                 key={s.id}
                 type="button"
                 aria-pressed={show === s.id}
                 onClick={() => setShow(s.id)}
-                className={`text-[13px] transition-colors ${show === s.id ? "text-fg" : "text-fg-4 hover:text-fg-2"}`}
+                className={`rounded-md px-2.5 py-1 text-[12.5px] transition-colors ${show === s.id ? "bg-surface-3 text-fg" : "text-fg-4 hover:bg-surface-2 hover:text-fg-2"}`}
               >
                 {s.label}
               </button>
@@ -59,12 +59,12 @@ function Alerts({ orgId, project, base }: ProjectContext) {
         <Empty>No alert days saved yet. One row is written each night.</Empty>
       ) : (
         <>
-          <div className="mb-8 grid grid-cols-3 gap-px border border-line bg-line">
+          <div className="mb-6 grid grid-cols-3 gap-3">
             <Readout label="Fired" value={fired} hint="alerts sent" />
             <Readout label="Suppressed" value={suppressed} hint="dropped by a gate" />
             <Readout label="Days" value={days.length} hint={`${dayLabel(days[days.length - 1].day, false)} – ${dayLabel(days[0].day)}`} />
           </div>
-          <div className="border-t border-line">
+          <div className="overflow-hidden rounded-xl border border-line bg-surface-2">
             {days.map((d) => (
               <Day key={d.day} day={d} show={show} base={base} />
             ))}
@@ -81,14 +81,14 @@ function Day({ day: d, show, base }: { day: AlertDay; show: Show; base: string }
   const shown = all ? entries : entries.slice(0, SHOWN);
   if (show !== "all" && !entries.length) return null;
   return (
-    <div className="grid gap-x-6 border-b border-line py-4 md:grid-cols-[96px_minmax(0,1fr)]">
+    <div className="grid gap-x-6 border-b border-line/60 px-4 py-4 last:border-b-0 md:grid-cols-[96px_minmax(0,1fr)]">
       <p className={`${mono} pt-0.5 md:pl-1`}>{dayLabel(d.day, false)}</p>
       <div className="min-w-0">
         <p className="font-mono text-[12px] text-fg-3 tabular-nums">
           <span className={d.fired ? "text-amber" : ""}>{d.fired} fired</span> · {d.suppressed} suppressed
         </p>
         {entries.length ? (
-          <ul className="mt-1 divide-y divide-line">
+          <ul className="mt-1 divide-y divide-line/60">
             {shown.map((a, i) => (
               <AlertEntry
                 key={`${a.sliceTs}-${a.storyId}-${i}`}

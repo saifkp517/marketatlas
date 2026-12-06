@@ -97,9 +97,9 @@ export function NewProjectDialog({
                 setMode(id);
                 setError(null);
               }}
-              className={`border px-2.5 py-1 text-[13px] transition-colors ${
+              className={`rounded-lg border px-2.5 py-1 text-[13px] transition-colors ${
                 mode === id
-                  ? "border-line-strong bg-surface-2 text-fg"
+                  ? "border-line-strong bg-surface-3 text-fg"
                   : "border-line text-fg-3 hover:text-fg"
               }`}
             >
@@ -164,9 +164,9 @@ export function NewProjectDialog({
                     key={t.id}
                     type="button"
                     onClick={() => setTemplate(t.id)}
-                    className={`border px-2.5 py-1 text-[13px] transition-colors ${
+                    className={`rounded-lg border px-2.5 py-1 text-[13px] transition-colors ${
                       template === t.id
-                        ? "border-line-strong bg-surface-2 text-fg"
+                        ? "border-line-strong bg-surface-3 text-fg"
                         : "border-line text-fg-3 hover:text-fg"
                     }`}
                   >

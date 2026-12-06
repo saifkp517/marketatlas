@@ -128,7 +128,7 @@ export function NetworkPanel({ m, f, focus, onOpen }: { m: Model; f: Frame; focu
         <EmptyNote>No active story with 2+ headlines at this moment.</EmptyNote>
       ) : (
         <div className="relative">
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${g.nodes.length} active stories and ${g.links.length} similarity links`} className="h-auto w-full border-y border-line">
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${g.nodes.length} active stories and ${g.links.length} similarity links`} className="h-auto w-full rounded-lg bg-sunk">
             <AnimatePresence initial={false}>
               {g.links.map((l) => {
                 const on = hover === null || l.source.i === hover || l.target.i === hover;
@@ -169,9 +169,9 @@ export function NetworkPanel({ m, f, focus, onOpen }: { m: Model; f: Frame; focu
                     onKeyDown={(e) => e.key === "Enter" && onOpen(n.i)}
                   >
                     {f.byIdx.get(n.i)?.phase === "emerging" && <circle r={n.r + 5} fill="none" stroke={c} strokeOpacity={0.5} strokeWidth={1} className="animate-ping motion-reduce:animate-none" style={{ transformBox: "fill-box", transformOrigin: "center" }} />}
-                    <circle r={n.r} fill={c} fillOpacity={0.9} stroke="var(--bg)" strokeWidth={2} />
+                    <circle r={n.r} fill={c} fillOpacity={0.9} stroke="var(--surface-2)" strokeWidth={2} />
                     {(labelled.has(n.i) || hover === n.i) && (
-                      <text y={n.r + 11} textAnchor="middle" fontSize="10.5" fill="var(--fg-2)" stroke="var(--bg)" strokeWidth="3" paintOrder="stroke" style={{ pointerEvents: "none" }}>
+                      <text y={n.r + 11} textAnchor="middle" fontSize="10.5" fill="var(--fg-2)" stroke="var(--surface-2)" strokeWidth="3" paintOrder="stroke" style={{ pointerEvents: "none" }}>
                         {short(m.d.stories[n.i].title, LABEL)}
                       </text>
                     )}
@@ -181,7 +181,7 @@ export function NetworkPanel({ m, f, focus, onOpen }: { m: Model; f: Frame; focu
             </AnimatePresence>
           </svg>
           {hn && (
-            <div className="pointer-events-none absolute top-2 left-2 z-10 max-w-[340px] border border-line-strong bg-surface-4 px-3 py-2 text-[12px] text-fg-2">
+            <div className="pointer-events-none absolute top-2 left-2 z-10 max-w-[340px] rounded-lg border border-line bg-surface-4 px-3 py-2 text-[12px] text-fg-2">
               <p className="text-fg">{short(m.d.stories[hn.i].title, 110)}</p>
               <p className="font-mono tabular-nums">
                 {hn.n} headlines · {hn.recent} in the last {m.d.config.inactiveHours}h

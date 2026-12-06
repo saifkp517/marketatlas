@@ -44,10 +44,10 @@ export function Frame({
   className?: string;
 }) {
   return (
-    <section id={id} aria-label={title} className={`min-w-0 border-t border-line pt-4 ${className}`}>
+    <section id={id} aria-label={title} className={`min-w-0 rounded-xl border border-line bg-surface-2 p-5 ${className}`}>
       <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h2 className="text-[15px] leading-tight font-medium text-fg">{title}</h2>
+          <h2 className="text-[14px] leading-tight font-medium text-fg-2">{title}</h2>
           <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
             {basis.map((b) => (
               <BasisTag key={b} kind={b} />
@@ -64,7 +64,7 @@ export function Frame({
 
 export function EmptyNote({ title = "Nothing at this moment", children }: { title?: string; children: ReactNode }) {
   return (
-    <div role="status" className="flex min-h-[120px] flex-col items-start justify-center gap-1.5 border border-dashed border-line-strong px-5 py-6">
+    <div role="status" className="flex min-h-[120px] flex-col items-start justify-center gap-1.5 rounded-xl border border-dashed border-line px-5 py-6">
       <p className={mono}>{title}</p>
       <p className="max-w-[62ch] text-[13px] leading-relaxed text-fg-2">{children}</p>
     </div>
@@ -73,9 +73,9 @@ export function EmptyNote({ title = "Nothing at this moment", children }: { titl
 export { Insufficient };
 
 const PHASE_TONE: Record<Phase, string> = {
-  emerging: "border-line-strong text-fg",
-  growing: "border-line-strong text-fg",
-  peaking: "border-line-strong text-fg",
+  emerging: "border-line bg-surface-3 text-fg",
+  growing: "border-line bg-surface-3 text-fg",
+  peaking: "border-line bg-surface-3 text-fg",
   declining: "border-line text-fg-3",
   inactive: "border-line text-fg-4",
   unobserved: "border-danger/40 text-fg-3",
@@ -85,7 +85,7 @@ const PHASE_GLYPH: Record<Phase, string> = { emerging: "◆", growing: "▲", pe
 
 export function PhaseChip({ phase }: { phase: Phase }) {
   return (
-    <span title={PHASE_HINT[phase]} className={`inline-flex h-[22px] items-center gap-1.5 border px-2 text-[12px] whitespace-nowrap ${PHASE_TONE[phase]}`}>
+    <span title={PHASE_HINT[phase]} className={`inline-flex h-[22px] items-center gap-1.5 rounded-md border px-2 text-[12px] whitespace-nowrap ${PHASE_TONE[phase]}`}>
       <span aria-hidden className="text-[9px]">
         {PHASE_GLYPH[phase]}
       </span>
@@ -136,8 +136,8 @@ export function HeadlineList({
   onClose: () => void;
 }) {
   return (
-    <div className="mt-3 border border-line-strong bg-surface" role="region" aria-label={`Headlines behind ${title}`}>
-      <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-2.5">
+    <div className="mt-3 overflow-hidden rounded-lg border border-line bg-sunk" role="region" aria-label={`Headlines behind ${title}`}>
+      <div className="flex items-start justify-between gap-3 border-b border-line/60 px-4 py-2.5">
         <p className="min-w-0 text-[13px] text-fg">
           <span className={mono}>Evidence</span>
           <span className="ml-2 text-fg-2">{title}</span>
@@ -162,7 +162,7 @@ export function HeadlineList({
       ) : !data?.rows.length ? (
         <p className="px-4 py-4 text-[12px] text-fg-4">No headlines in this span.</p>
       ) : (
-        <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
+        <ul className="max-h-[420px] divide-y divide-line/60 overflow-y-auto">
           {data.rows.map((r, i) => (
             <li key={i} className="px-4 py-2.5">
               <a href={r.url} target="_blank" rel="noreferrer" className={`block text-[13px] leading-snug hover:text-fg hover:underline ${r.copy ? "text-fg-3" : "text-fg-2"}`}>
@@ -184,12 +184,12 @@ export function HeadlineList({
 /** A compact basis-tagged number. */
 export function Stat({ label, value, hint, basis }: { label: string; value: ReactNode; hint?: ReactNode; basis: Basis }) {
   return (
-    <div className="min-w-0 bg-bg px-4 py-3.5">
+    <div className="min-w-0 rounded-xl border border-line bg-surface-2 px-4 py-3.5">
       <p className="flex items-center justify-between gap-2 text-[12.5px] text-fg-3">
         <span className="truncate">{label}</span>
         <BasisTag kind={basis}>{""}</BasisTag>
       </p>
-      <p className="mt-2 font-mono text-[22px] leading-none text-fg tabular-nums">{value}</p>
+      <p className="mt-3 font-mono text-[24px] leading-none text-fg tabular-nums">{value}</p>
       {hint && <p className="mt-2 text-[12px] leading-snug text-fg-3">{hint}</p>}
     </div>
   );

@@ -96,11 +96,11 @@ export function InviteBell() {
           aria-expanded={open}
           aria-haspopup="menu"
           aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
-          className="relative grid h-8 w-8 place-items-center text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+          className="relative grid h-8 w-8 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
         >
           <Bell size={16} strokeWidth={1.5} />
           {count > 0 && (
-            <span className="absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center bg-amber px-1 font-mono text-[10px] leading-none text-bg tabular-nums">
+            <span className="absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber px-1 font-mono text-[10px] leading-none text-bg tabular-nums">
               {count > 9 ? "9+" : count}
             </span>
           )}
@@ -113,7 +113,7 @@ export function InviteBell() {
             <>
               <p className="pb-2 font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Invitations</p>
               {invites.map((invite) => (
-                <div key={invite.id} className="border-t border-line py-3 first-of-type:border-t-0 first-of-type:pt-1">
+                <div key={invite.id} className="border-t border-line/60 py-3 first-of-type:border-t-0 first-of-type:pt-1">
                   <p className="text-[13px] text-fg">
                     Join <span className="font-medium">{invite.organizationName}</span>
                   </p>
@@ -123,7 +123,7 @@ export function InviteBell() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => respond(invite, true)}
-                      className="h-8 flex-1 bg-solid text-[13px] font-medium text-solid-fg transition-colors hover:bg-white disabled:opacity-60"
+                      className="h-8 flex-1 rounded-lg bg-solid text-[13px] font-medium text-solid-fg transition-colors hover:bg-white disabled:opacity-60"
                     >
                       {busy === invite.id ? "…" : "Accept"}
                     </button>
@@ -131,7 +131,7 @@ export function InviteBell() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => respond(invite, false)}
-                      className="h-8 flex-1 border border-line text-[13px] text-fg transition-colors hover:border-line-strong hover:bg-surface-2 disabled:opacity-60"
+                      className="h-8 flex-1 rounded-lg border border-line text-[13px] text-fg transition-colors hover:border-line-strong hover:bg-surface-3 disabled:opacity-60"
                     >
                       Decline
                     </button>
@@ -146,7 +146,7 @@ export function InviteBell() {
             </>
           )}
 
-          <div className={`flex items-center justify-between pb-2 ${invites.length ? "mt-2 border-t border-line pt-3" : ""}`}>
+          <div className={`flex items-center justify-between pb-2 ${invites.length ? "mt-2 border-t border-line/60 pt-3" : ""}`}>
             <p className="font-mono text-[10.5px] tracking-[0.08em] text-fg-4 uppercase">Notifications</p>
             {unread > 0 && (
               <button type="button" onClick={markRead} className="text-[12px] text-fg-3 transition-colors hover:text-fg">
@@ -157,9 +157,9 @@ export function InviteBell() {
           {notices.length === 0 && invites.length === 0 && <p className="pb-1 text-[13px] text-fg-3">You&apos;re all caught up</p>}
           {notices.length === 0 && invites.length > 0 && <p className="pb-1 text-[13px] text-fg-3">No notifications.</p>}
           {notices.map((n) => (
-            <div key={n.id} className="border-t border-line py-2.5 first-of-type:border-t-0 first-of-type:pt-0">
+            <div key={n.id} className="border-t border-line/60 py-2.5 first-of-type:border-t-0 first-of-type:pt-0">
               <p className="flex items-center gap-2 text-[13px] text-fg">
-                {!n.readAt && <span aria-label="Unread" className="h-1.5 w-1.5 shrink-0 bg-amber" />}
+                {!n.readAt && <span aria-label="Unread" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber" />}
                 {n.title}
               </p>
               {n.body && <p className="mt-0.5 text-[12px] leading-relaxed text-fg-3">{n.body}</p>}

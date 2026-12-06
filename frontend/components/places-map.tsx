@@ -92,7 +92,7 @@ export function PlacesMap({
     <div
       ref={box}
       style={{ height }}
-      className="zone-map w-full border border-line bg-bg"
+      className="zone-map w-full overflow-hidden rounded-xl border border-line bg-sunk"
       role="img"
       aria-label={`Map of ${places.length} places named in the headlines`}
     />

@@ -21,7 +21,7 @@ function inline(text: string, cite?: Cite): ReactNode[] {
   let k = 0;
   for (const m of text.matchAll(INLINE)) {
     if (m.index! > last) out.push(text.slice(last, m.index));
-    if (m[1] !== undefined) out.push(<code key={k++} className="border border-line bg-surface-2 px-1 font-mono text-[12.5px] text-fg">{m[1]}</code>);
+    if (m[1] !== undefined) out.push(<code key={k++} className="rounded-md border border-line bg-surface-2 px-1 font-mono text-[12.5px] text-fg">{m[1]}</code>);
     else if (m[2] !== undefined || m[3] !== undefined) out.push(<strong key={k++} className="font-medium text-fg">{inline(m[2] ?? m[3], cite)}</strong>);
     else if (m[4] !== undefined) out.push(<del key={k++}>{inline(m[4], cite)}</del>);
     else if (m[5] !== undefined || m[6] !== undefined) out.push(<em key={k++}>{inline(m[5] ?? m[6], cite)}</em>);
@@ -137,8 +137,8 @@ function blocksOf(src: string[], cite: Cite | undefined, depth = 0): ReactNode[]
       while (i < src.length && !new RegExp(`^\\s*${fence[1]}\\s*$`).test(src[i])) body.push(src[i++]);
       i++;
       blocks.push(
-        <div key={k++} className="border border-line bg-surface">
-          {fence[2] && <p className={`${mono} border-b border-line px-3 py-1.5`}>{fence[2]}</p>}
+        <div key={k++} className="overflow-hidden rounded-lg border border-line bg-sunk">
+          {fence[2] && <p className={`${mono} border-b border-line/60 px-3 py-1.5`}>{fence[2]}</p>}
           <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12.5px] leading-[1.55] text-fg-2">
             <code>{body.join("\n")}</code>
           </pre>
@@ -201,7 +201,7 @@ function blocksOf(src: string[], cite: Cite | undefined, depth = 0): ReactNode[]
           <table className="w-full border-collapse text-[13px]">
             {hasDivider && (
               <thead>
-                <tr className="border-b border-line-strong">
+                <tr className="border-b border-line">
                   {head.map((c, n) => (
                     <th key={n} style={{ textAlign: align[n] }} className="py-1.5 pr-4 font-medium text-fg">
                       {inline(c, cite)}
@@ -212,7 +212,7 @@ function blocksOf(src: string[], cite: Cite | undefined, depth = 0): ReactNode[]
             )}
             <tbody>
               {(hasDivider ? body : [head, ...body]).map((r, j) => (
-                <tr key={j} className="border-b border-line">
+                <tr key={j} className="border-b border-line/60">
                   {r.map((c, n) => (
                     <td key={n} style={{ textAlign: align[n] }} className="py-1.5 pr-4 align-top tabular-nums">
                       {inline(c, cite)}
@@ -262,7 +262,7 @@ export function ChatLog({
       {messages.map((m, i) => (
         <Fragment key={i}>
           {m.role === "user" ? (
-            <div className="ml-auto max-w-[80%] border border-line bg-surface-2 px-4 py-2.5 text-[14px] text-fg">{m.text}</div>
+            <div className="ml-auto max-w-[80%] rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-[14px] text-fg">{m.text}</div>
           ) : (
             <div className="max-w-[92%]">
               {render ? render(m, i) : <Markdown text={m.text} />}
@@ -299,7 +299,7 @@ export function ChatInput({
     if (!busy && value.trim()) onSend();
   }
   return (
-    <form onSubmit={submit} className="sticky bottom-0 mt-8 flex gap-2 border-t border-line bg-bg py-4">
+    <form onSubmit={submit} className="sticky bottom-0 mt-8 flex gap-2 border-t border-line/60 bg-surface py-4">
       <input
         className={input}
         value={value}
@@ -323,7 +323,7 @@ export function Suggestions({ items, onPick }: { items: string[]; onPick: (s: st
           key={s}
           type="button"
           onClick={() => onPick(s)}
-          className="border border-line px-2.5 py-1 text-left text-[13px] text-fg-3 transition-colors hover:border-line-strong hover:text-fg"
+          className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-left text-[13px] text-fg-3 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-fg"
         >
           {s}
         </button>

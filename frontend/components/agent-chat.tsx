@@ -257,7 +257,7 @@ function Bench({ orgId, startProject, projects }: { orgId: string; startProject:
     <div className="relative flex h-full min-h-0">
       {panel && <button type="button" aria-label="Close background research" onClick={() => setPanel(false)} className="fixed inset-0 z-30 bg-black/50 md:hidden" />}
       {panel && (
-        <aside aria-label="Background research" className="absolute inset-y-0 left-0 z-40 flex w-[300px] max-w-[85vw] shrink-0 flex-col border-r border-line/60 bg-bg md:static md:z-auto">
+        <aside aria-label="Background research" className="absolute inset-y-0 left-0 z-40 flex w-[300px] max-w-[85vw] shrink-0 flex-col border-r border-line/60 bg-surface md:static md:z-auto">
           <JobsPanel jobs={jobs} loadReport={null} report={null} setReport={setReport} onCancel={cancel} />
         </aside>
       )}
@@ -269,7 +269,7 @@ function Bench({ orgId, startProject, projects }: { orgId: string; startProject:
             aria-pressed={panel}
             aria-label={panel ? "Hide background research" : `Show background research${running ? " (running)" : ""}`}
             title="Background research"
-            className={`relative grid size-8 shrink-0 place-items-center rounded-md transition-colors ${panel ? "bg-surface-2 text-fg" : "text-fg-3 hover:bg-surface-2 hover:text-fg"}`}
+            className={`relative grid size-8 shrink-0 place-items-center rounded-md transition-colors ${panel ? "bg-surface-3 text-fg" : "text-fg-3 hover:bg-surface-3 hover:text-fg"}`}
           >
             <FlaskConical size={15} strokeWidth={1.75} />
             {running && <span aria-hidden className="absolute top-1.5 right-1.5 size-1.5 animate-pulse rounded-full bg-amber" />}
@@ -338,10 +338,10 @@ function Sheet({ label, wide, onClose, children }: { label: string; wide?: boole
       <aside
         role="dialog"
         aria-label={label}
-        className={`fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-bg shadow-2xl ${wide ? "sm:w-[min(720px,92vw)]" : "sm:w-[400px]"}`}
+        className={`fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-surface-2 shadow-2xl ${wide ? "sm:w-[min(720px,92vw)]" : "sm:w-[400px]"}`}
       >
         {!wide && (
-          <button type="button" onClick={onClose} aria-label={`Close ${label.toLowerCase()}`} className="absolute top-3 right-3 grid size-7 place-items-center rounded-md text-fg-4 hover:bg-surface-2 hover:text-fg">
+          <button type="button" onClick={onClose} aria-label={`Close ${label.toLowerCase()}`} className="absolute top-3 right-3 grid size-7 place-items-center rounded-md text-fg-4 hover:bg-surface-3 hover:text-fg">
             <X size={15} />
           </button>
         )}
@@ -374,7 +374,7 @@ function ProjectPill({
         value={value ?? ""}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value || null)}
-        className="h-8 max-w-[220px] min-w-0 cursor-pointer appearance-none truncate rounded-full border border-line bg-surface-2 pr-7 pl-7 text-[12.5px] text-fg-2 outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:border-amber/60"
+        className="h-8 max-w-[220px] min-w-0 cursor-pointer appearance-none truncate rounded-full border border-line bg-surface-3 pr-7 pl-7 text-[12.5px] text-fg-2 outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:border-amber/60"
       >
         <option value="" className="bg-surface text-fg">
           Whole workspace
@@ -616,7 +616,7 @@ function Composer({ busy, onSend, picker, autoFocus, hint }: { busy: boolean; hi
   return (
     <div
       onClick={() => ref.current?.focus()}
-      className="cursor-text rounded-2xl border border-line bg-surface-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_16px_40px_-16px_rgb(0_0_0/0.8)] transition-[border-color,box-shadow] duration-200 focus-within:border-amber/45 focus-within:shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_0_0_3px_rgb(224_160_48/0.06),0_16px_40px_-16px_rgb(0_0_0/0.8)]"
+      className="cursor-text rounded-2xl border border-line bg-surface-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_16px_40px_-16px_rgb(0_0_0/0.8)] transition-[border-color,box-shadow] duration-200 focus-within:border-amber/45 focus-within:shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_0_0_3px_rgb(224_160_48/0.06),0_16px_40px_-16px_rgb(0_0_0/0.8)]"
     >
       <textarea
         ref={ref}
@@ -742,7 +742,7 @@ function JobsPanel({
   const list = [...jobs].reverse();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-line py-3 pr-12 pl-4">
+      <div className="border-b border-line/60 py-3 pr-12 pl-4">
         <p className="text-[13.5px] text-fg">Background research</p>
         <p className="mt-0.5 text-[12px] text-fg-4">Jobs the agent started in this conversation.{onCancel ? " They run while you keep chatting." : ""}</p>
       </div>
@@ -750,9 +750,9 @@ function JobsPanel({
         {!list.length ? (
           <p className="px-4 py-4 text-[12.5px] text-fg-4">None yet. Ask for something that needs digging and the agent hands it off here.</p>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-line/60">
             {list.map((j) => (
-              <li key={j.id} className={`px-4 py-3 ${report === j.id ? "bg-surface-2" : ""}`}>
+              <li key={j.id} className={`px-4 py-3 ${report === j.id ? "bg-surface-3" : ""}`}>
                 <p className="flex items-center justify-between gap-2">
                   <span className={`${mono} ${STATUS_TONE[j.status]}`}>
                     {j.kind === "project" ? "project draft" : "research"} · {j.status}
@@ -768,7 +768,7 @@ function JobsPanel({
                 </p>
                 <p className="mt-2 flex gap-2">
                   {isRunning(j) && onCancel && (
-                    <button type="button" onClick={() => onCancel(j.id)} className="inline-flex h-7 items-center gap-1 border border-line px-2 text-[12px] text-fg-2 hover:border-line-strong hover:text-fg">
+                    <button type="button" onClick={() => onCancel(j.id)} className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-[12px] text-fg-2 hover:border-line-strong hover:text-fg">
                       <X size={12} /> Cancel
                     </button>
                   )}
@@ -776,7 +776,7 @@ function JobsPanel({
                     <button
                       type="button"
                       onClick={() => setReport(report === j.id ? null : j.id)}
-                      className="inline-flex h-7 items-center gap-1 border border-line px-2 text-[12px] text-fg-2 hover:border-line-strong hover:text-fg"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-[12px] text-fg-2 hover:border-line-strong hover:text-fg"
                     >
                       <FileText size={12} /> {report === j.id ? "Hide report" : "Open report"}
                     </button>
@@ -811,8 +811,8 @@ function Report({ load, jobId, share, onClose }: { load: LoadReport; jobId: stri
     <Markdown text={r.data.text} cite={(n) => r.data?.sources?.find((s) => s.n === n)?.url} />
   );
   return (
-    <div className="flex min-h-[40%] flex-1 flex-col border-t border-line-strong first:border-t-0">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+    <div className="flex min-h-[40%] flex-1 flex-col border-t border-line first:border-t-0">
+      <div className="flex items-center gap-2 border-b border-line/60 px-4 py-2.5">
         <span className={mono}>Report</span>
         {r?.data && <span className="truncate font-mono text-[11.5px] text-fg-4">{r.data.model}</span>}
         <span className="ml-auto flex items-center gap-1">
@@ -853,7 +853,7 @@ export function SharedChat({ token }: { token: string }) {
         </div>
       </div>
       {state.data.jobs.length > 0 && (
-        <aside aria-label="Background research" className="flex max-h-[80vh] flex-col border border-line">
+        <aside aria-label="Background research" className="flex max-h-[80vh] flex-col rounded-xl border border-line bg-surface-2">
           <JobsPanel jobs={state.data.jobs} loadReport={loadReport} report={report} setReport={setReport} />
         </aside>
       )}

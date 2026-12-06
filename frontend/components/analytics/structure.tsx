@@ -62,7 +62,7 @@ export function StructurePanel() {
               </span>
             </p>
             {"status" in cur2 ? (
-              <p className="border border-dashed border-line-strong px-5 py-6 text-[13px] text-fg-2">
+              <p className="rounded-xl border border-dashed border-line px-5 py-6 text-[13px] text-fg-2">
                 <span className={mono}>Not enough data</span>
                 <br />
                 Needs {cur2.need}.
@@ -125,7 +125,7 @@ function Comparison({ d, r, onPick }: { d: StructDim; r: Structure; onPick: (f: 
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <aside className="self-start border border-line p-4 text-[12.5px]">
+        <aside className="self-start rounded-lg border border-line bg-sunk p-4 text-[12.5px]">
           <p className="flex items-center justify-between gap-2">
             <span className="text-[14px] text-fg">{v.head}</span>
             <BasisTag kind="inferred" />

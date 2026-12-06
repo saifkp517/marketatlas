@@ -8,14 +8,18 @@
 
 /* ---------- MarketAtlas tokens (docs/UI_UX.md §2) ---------- */
 :root {
-  --bg: #0b0d10;
+  /* Layers, back to front: frame (--bg, darkest) > panel (--surface) > cards (--surface-2) >
+     raised controls / active rows (--surface-3) > menus and tooltips (--surface-4).
+     --sunk is a table header row: a step darker than the card it sits in. */
+  --bg: #08090b;
   --surface: #0f1114;
-  --surface-2: #111316;
-  --surface-3: #121417;
-  --surface-4: #15181c;
+  --surface-2: #14171b;
+  --surface-3: #1a1d22;
+  --surface-4: #1f2227;
+  --sunk: #0d0f12;
 
-  --line: #2a2d33;
-  --line-strong: #5a5d64;
+  --line: #25282e;
+  --line-strong: #50535a;
 
   --fg: #e8e5de;
   --fg-2: #a7a49e;
@@ -38,17 +42,17 @@
   /* ---------- shadcn variables mapped onto our tokens ---------- */
   --background: var(--bg);
   --foreground: var(--fg);
-  --card: var(--bg);
+  --card: var(--surface-2);
   --card-foreground: var(--fg);
   --popover: var(--surface-4);
   --popover-foreground: var(--fg);
   --primary: var(--solid);
   --primary-foreground: var(--solid-fg);
-  --secondary: var(--surface-2);
+  --secondary: var(--surface-3);
   --secondary-foreground: var(--fg);
   --muted: var(--surface);
   --muted-foreground: var(--fg-4);
-  --accent: var(--surface-2);
+  --accent: var(--surface-3);
   --accent-foreground: var(--fg);
   --destructive: var(--danger);
   --border: var(--line);
@@ -60,11 +64,11 @@
   --chart-3: var(--fg-4);
   --chart-4: var(--line);
   --chart-5: var(--amber);
-  --sidebar: var(--surface);
+  --sidebar: var(--bg);
   --sidebar-foreground: var(--fg-2);
   --sidebar-primary: var(--solid);
   --sidebar-primary-foreground: var(--solid-fg);
-  --sidebar-accent: var(--surface-2);
+  --sidebar-accent: var(--surface-3);
   --sidebar-accent-foreground: var(--fg);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--line-strong);
@@ -112,6 +116,7 @@
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
   --color-surface-4: var(--surface-4);
+  --color-sunk: var(--sunk);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
@@ -126,11 +131,11 @@
   --color-danger-dim: var(--danger-dim);
   --color-success: var(--success);
 
-  --radius-sm: 8px;
-  --radius-md: 10px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 14px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
 }
 
 @layer base {
@@ -157,8 +162,35 @@
   /* Chrome autofill paints inputs light blue; keep them transparent. */
   input:-webkit-autofill {
     -webkit-text-fill-color: var(--fg);
-    -webkit-box-shadow: 0 0 0 1000px var(--bg) inset;
+    -webkit-box-shadow: 0 0 0 1000px var(--surface-3) inset;
     transition: background-color 9999s;
+  }
+}
+
+/* ---------- Tables: a header row a step darker than its card, soft row dividers ---------- */
+@layer components {
+  .tbl-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .tbl thead tr {
+    background: var(--sunk);
+    border-bottom: 1px solid var(--line);
+  }
+  .tbl th:first-child,
+  .tbl td:first-child {
+    padding-left: 14px;
+  }
+  .tbl th:last-child,
+  .tbl td:last-child {
+    padding-right: 14px;
+  }
+  .tbl tbody tr {
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  }
+  .tbl tbody tr:last-child {
+    border-bottom: 0;
   }
 }
 
@@ -174,10 +206,10 @@
 }
 
 /* ---------- Zone map (Leaflet) ---------- */
-.zone-map .leaflet-control-attribution { background: rgb(11 13 16 / 0.7); color: var(--fg-4); font-size: 10px; }
+.zone-map .leaflet-control-attribution { background: rgb(8 9 11 / 0.7); color: var(--fg-4); font-size: 10px; }
 .zone-map .leaflet-control-attribution a { color: var(--fg-3); }
-.zone-map .leaflet-control-zoom a { background: var(--surface-4); color: var(--fg); border-color: var(--line); border-radius: 0 !important; }
-.zone-label { background: rgb(11 13 16 / 0.8); border: 1px solid var(--line); color: var(--fg); border-radius: 0; box-shadow: none; font-size: 12px; padding: 2px 6px; }
+.zone-map .leaflet-control-zoom a { background: var(--surface-4); color: var(--fg); border-color: var(--line); border-radius: 6px !important; }
+.zone-label { background: rgb(8 9 11 / 0.8); border: 1px solid var(--line); color: var(--fg); border-radius: 6px; box-shadow: none; font-size: 12px; padding: 2px 6px; }
 .zone-label::before { display: none; }
 .zone-handle { background: var(--fg); border: 2px solid var(--bg); border-radius: 9999px; }
 .zone-handle-edge { cursor: ew-resize; background: var(--bg); border-color: var(--fg); }
@@ -201,6 +233,7 @@
 }
 ::-webkit-scrollbar-thumb {
   background: var(--line);
+  border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
@@ -216,7 +249,7 @@
 }
 
 /* ---------- Places map tooltip ---------- */
-.places-tip { background: var(--surface-4); border: 1px solid var(--line); border-radius: 0; box-shadow: none; color: var(--fg); padding: 6px 8px; font-size: 13px; }
+.places-tip { background: var(--surface-4); border: 1px solid var(--line); border-radius: 8px; box-shadow: none; color: var(--fg); padding: 6px 8px; font-size: 13px; }
 .places-tip::before { display: none; }
 .places-tip-name { display: block; }
 .places-tip-meta { display: block; color: var(--fg-3); font-size: 12px; max-width: 260px; white-space: normal; }

@@ -17,8 +17,8 @@ type Zones = { zones?: Record<string, { names?: string[]; circle?: { radius_km: 
 type Markets = { buckets?: Record<string, { themes?: string[]; keywords?: string[]; orgs?: string[] }> };
 
 const field =
-  "w-full rounded-none border border-line bg-surface-3 px-3 py-2 text-[13px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong";
-const small = "inline-flex h-8 items-center justify-center px-3 border border-line text-[12.5px] text-fg hover:border-line-strong hover:bg-surface-2 disabled:opacity-50";
+  "w-full rounded-lg border border-line bg-surface-3 px-3 py-2 text-[13px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong";
+const small = "inline-flex h-8 items-center justify-center px-3 rounded-lg border border-line text-[12.5px] text-fg hover:border-line-strong hover:bg-surface-3 disabled:opacity-50";
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -50,13 +50,13 @@ export function ConfigDrawer({
   const nBuckets = Object.keys(markets.buckets ?? {}).length;
 
   return (
-    <div className="border-y border-line">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface-2">
       <button
         type="button"
         aria-expanded={open}
         aria-controls="project-config"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-4 py-2.5 text-left transition-colors hover:bg-surface-2"
+        className="flex w-full items-center justify-between gap-4 px-5 py-3 text-left transition-colors hover:bg-surface-3"
       >
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="text-[13px] text-fg">Project configuration</span>
@@ -68,7 +68,7 @@ export function ConfigDrawer({
         <ChevronDown size={15} strokeWidth={1.5} className={`shrink-0 text-fg-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div id="project-config" className="grid gap-x-10 gap-y-6 border-t border-line py-5 lg:grid-cols-3">
+        <div id="project-config" className="grid gap-x-10 gap-y-6 border-t border-line/60 px-5 py-5 lg:grid-cols-3">
           <Block title="Collection">
             <Collection orgId={orgId} project={project} paused={paused} onChange={reloadProgress} />
           </Block>
@@ -252,9 +252,9 @@ function Coverage({
   const bs = Object.entries(markets.buckets ?? {});
   return (
     <div className="space-y-3 text-[13px]">
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="divide-y divide-line/60 overflow-hidden rounded-lg border border-line bg-sunk">
         {zs.map(([k, z]) => (
-          <li key={k} className="py-2">
+          <li key={k} className="px-3 py-2">
             <p className="text-fg-2">
               {k.replace(/_/g, " ")}
               {z.circle && <span className="text-fg-4"> · {z.circle.radius_km} km radius</span>}
@@ -263,7 +263,7 @@ function Coverage({
           </li>
         ))}
         {bs.map(([k, b]) => (
-          <li key={k} className="py-2">
+          <li key={k} className="px-3 py-2">
             <p className="text-fg-2">
               {k.replace(/_/g, " ")} <span className="text-fg-4">· keyword bucket</span>
             </p>
@@ -272,14 +272,14 @@ function Coverage({
             </p>
           </li>
         ))}
-        {!zs.length && !bs.length && <li className="py-2 text-fg-4">Empty config.</li>}
+        {!zs.length && !bs.length && <li className="px-3 py-2 text-fg-4">Empty config.</li>}
       </ul>
       {!!zones.prefilter_country_codes?.length && <p className="text-[12px] text-fg-4">Country prefilter: {zones.prefilter_country_codes.join(", ")}</p>}
       <p className="text-[12px] text-fg-4">Config version {config.version}.</p>
       {edit ? (
         <JsonEditor orgId={orgId} project={project} config={config} onDone={() => { setEdit(false); onSaved(); }} onCancel={() => setEdit(false)} />
       ) : (
-        <button type="button" className={outlined.replace("h-[38px]", "h-8") + " !text-[12.5px]"} onClick={() => setEdit(true)}>
+        <button type="button" className={outlined.replace("h-[34px]", "h-8") + " !text-[12.5px]"} onClick={() => setEdit(true)}>
           Edit as JSON
         </button>
       )}

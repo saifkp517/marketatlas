@@ -23,7 +23,7 @@ function Account({ user }: { user: { name: string; email: string } }) {
   return (
     <>
       <PageHeader title="Account" description="Your name and sign-in email." />
-      <dl className="grid max-w-[480px] gap-4 border border-line p-4 text-[14px] sm:p-5">
+      <dl className="grid max-w-[480px] gap-4 rounded-xl border border-line bg-surface-2 p-4 text-[14px] sm:p-5">
         <div className="flex justify-between gap-4">
           <dt className="text-fg-3">Name</dt>
           <dd className="truncate text-fg">{user.name || "—"}</dd>
@@ -34,7 +34,7 @@ function Account({ user }: { user: { name: string; email: string } }) {
         </div>
       </dl>
       {process.env.NODE_ENV !== "production" && (
-        <section className="mt-10 max-w-[480px] border border-line p-4 sm:p-5">
+        <section className="mt-6 max-w-[480px] rounded-xl border border-line bg-surface-2 p-4 sm:p-5">
           <h2 className="text-[15px] text-fg">Delete account (dev)</h2>
           <p className="mt-1 text-[13px] text-fg-3">Removes this account and the workspaces it owns. Only shown outside production.</p>
           <button type="button" onClick={() => void deleteAccount()} className={`${danger} mt-4`}>

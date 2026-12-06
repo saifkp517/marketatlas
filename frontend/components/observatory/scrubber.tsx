@@ -41,7 +41,7 @@ export function Scrubber({
     setK(Math.min(K - 1, Math.floor((x / r.width) * K)));
   };
   const latest = k === K - 1;
-  const btn = "grid h-7 w-7 place-items-center border border-line text-fg-3 transition-colors hover:border-line-strong hover:text-fg disabled:opacity-40";
+  const btn = "grid h-7 w-7 place-items-center rounded-md border border-line text-fg-3 transition-colors hover:border-line-strong hover:text-fg disabled:opacity-40";
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center gap-2">
@@ -66,14 +66,14 @@ export function Scrubber({
         <button type="button" className={btn} onClick={() => setK(K - 1)} disabled={latest} aria-label="Jump to latest" title="Latest (End)">
           <SkipForward size={13} strokeWidth={1.75} />
         </button>
-        <div role="group" aria-label="Replay speed" className="ml-1 inline-flex border border-line">
+        <div role="group" aria-label="Replay speed" className="ml-1 inline-flex gap-0.5 rounded-lg border border-line bg-sunk p-0.5">
           {SPEEDS.map((s) => (
             <button
               key={s}
               type="button"
               aria-pressed={speed === s}
               onClick={() => setSpeed(s)}
-              className={`h-7 px-2 font-mono text-[11px] transition-colors ${speed === s ? "bg-surface-4 text-fg" : "text-fg-3 hover:bg-surface-2"}`}
+              className={`h-6 rounded-md px-2 font-mono text-[11px] transition-colors ${speed === s ? "bg-surface-4 text-fg" : "text-fg-3 hover:bg-surface-3"}`}
             >
               {s}×
             </button>
