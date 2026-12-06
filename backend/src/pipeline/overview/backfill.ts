@@ -1,7 +1,7 @@
 /**
  * How far a project's backfill has got, per day, read from ingest_log (nothing is estimated
  * from a timer). The window is the one the fetch worker works through (fetch.service.ts
- * nextFile): the last `backfill_days` days of 15-minute files, ending now (incoming news is
+ * nextFiles): the last `backfill_days` days of 15-minute files, ending now (incoming news is
  * always collected; pause/play is the only switch). A file is done once ingest_log has it as ok
  * or missing, or as an error that used up its attempts.
  */

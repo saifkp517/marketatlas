@@ -6,8 +6,10 @@
  *     minus the ones its ingest_log already has
  *     -> process the NEWEST missing file, then go round again
  *
- * Projects take turns one file at a time, so a new project sees today's news
- * within seconds and older days fill in behind. One download at a time overall.
+ * Up to WORKERS (8) files are processed at once. Each round hands out files round-robin
+ * (every project's newest missing file first, then its next one...), so one backfilling
+ * project gets all 8 workers and many projects each get at least one file per round.
+ * A new project sees today's news within seconds and older days fill in behind.
  * Each file's articles are saved as soon as it is done, so readers see them right away.
  * Files are streamed line by line (fetch/stream.ts), never held whole: the VPS has 512 MB.
  * After a slice's GKG file is saved, its GDELT Mentions and Events are linked to the kept
@@ -76,6 +78,8 @@ const TICK_MS = 15 * 60 * 1000;
 const LATEST_REFRESH_MS = 60 * 1000;
 const MAX_ATTEMPTS = 3;
 const CHUNK = 500;
+/** Files processed at once across all projects (FETCH_WORKERS overrides). */
+const WORKERS = Math.max(1, Number(process.env.FETCH_WORKERS) || 8);
 
 export { MAX_BACKFILL_DAYS } from './limits';
 export const filesFor = (days: number) => days * 96;
@@ -147,24 +151,36 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         while (worked) {
           worked = false;
           const latest = await this.latestStamp();
+          const queues: { p: ActiveProject; stamps: string[] }[] = [];
           for (const p of await this.activeProjects()) {
-            const stamp = await this.nextFile(p, latest);
-            if (!stamp) {
-              // Caught up: embed and attach what is still unattached, oldest first.
-              // (During backfill files arrive newest first, so attaching waits for the end.)
-              // Then the burst detectors run over the slices that are new since last time.
-              // If attaching failed (embedder down) they wait: story counts would be short.
-              // Kept (filtered) headlines are first deduped (near copies linked to their
-              // original), then the originals labeled incident / commentary (a capped batch per
-              // pass).
-              // Labeling waits for dedup: if dedup failed (embedder down), nothing is labeled.
-              if (await this.stories.dedupPending(p.id))
-                await this.incidents.label(p.id);
-              if (await this.stories.attachPending(p.id))
-                await this.bursts.afterAttach(p.id);
+            const stamps = await this.nextFiles(p, latest, WORKERS);
+            if (stamps.length) {
+              queues.push({ p, stamps });
               continue;
             }
-            await this.processFile(p, stamp);
+            // Caught up: embed and attach what is still unattached, oldest first.
+            // (During backfill files arrive newest first, so attaching waits for the end.)
+            // Then the burst detectors run over the slices that are new since last time.
+            // If attaching failed (embedder down) they wait: story counts would be short.
+            // Kept (filtered) headlines are first deduped (near copies linked to their
+            // original), then the originals labeled incident / commentary (a capped batch per
+            // pass).
+            // Labeling waits for dedup: if dedup failed (embedder down), nothing is labeled.
+            if (await this.stories.dedupPending(p.id))
+              await this.incidents.label(p.id);
+            if (await this.stories.attachPending(p.id))
+              await this.bursts.afterAttach(p.id);
+          }
+          // Round-robin: each project's 1st file, then each one's 2nd, ... up to WORKERS.
+          const jobs: [ActiveProject, string][] = [];
+          for (let i = 0; jobs.length < WORKERS; i++) {
+            const row = queues.filter((q) => i < q.stamps.length);
+            if (!row.length) break;
+            for (const q of row)
+              if (jobs.length < WORKERS) jobs.push([q.p, q.stamps[i]]);
+          }
+          if (jobs.length) {
+            await Promise.all(jobs.map(([p, s]) => this.processFile(p, s)));
             worked = true;
           }
         }
@@ -249,15 +265,15 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     return out;
   }
 
-  /** Newest file in the window this project hasn't finished yet. */
-  private async nextFile(p: ActiveProject, latest: string) {
+  /** Up to `n` newest files in the window this project hasn't finished yet. */
+  private async nextFiles(p: ActiveProject, latest: string, n: number) {
     const atLaunch = dateToStamp(
       new Date(Math.floor(p.launchedAt.getTime() / 900_000) * 900_000),
     );
     const end = this.enabled || atLaunch > latest ? latest : atLaunch;
     const wanted = recentStamps(end, p.backfillDays * 24);
     const done = await this.doneStamps(p.id, wanted);
-    return wanted.find((s) => !done.has(s)) ?? null;
+    return wanted.filter((s) => !done.has(s)).slice(0, n);
   }
 
   private async doneStamps(projectId: string, stamps: string[]) {
