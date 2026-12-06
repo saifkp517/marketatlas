@@ -1,6 +1,6 @@
 /**
  * Normal-LLM calls go through the `claude` CLI (print mode), not an API key.
- * One call = one `claude -p` process; the prompt goes on stdin, no tools, one turn.
+ * One call = one `claude -p` process; the prompt goes on stdin, no tools unless asked for.
  * CLAUDE_BIN overrides the binary path.
  */
 import { spawn } from 'node:child_process';
@@ -10,6 +10,8 @@ export interface ClaudeCall {
   system: string;
   prompt: string;
   timeoutMs?: number;
+  /** Built-in CLI tools this call may use without asking, e.g. ['WebSearch']. None by default. */
+  tools?: string[];
 }
 
 export interface ClaudeReply {
@@ -22,10 +24,17 @@ export interface ClaudeReply {
 export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
   const args = [
     '-p',
-    '--output-format', 'json',
-    '--model', c.model,
-    '--system-prompt', c.system,
-    '--tools', '',
+    '--output-format',
+    'json',
+    '--model',
+    c.model,
+    '--system-prompt',
+    c.system,
+    '--tools',
+    (c.tools ?? []).join(','),
+    ...(c.tools?.length
+      ? ['--allowedTools', c.tools.join(','), '--permission-mode', 'dontAsk']
+      : []),
   ];
   return new Promise((resolve, reject) => {
     const p = spawn(process.env.CLAUDE_BIN || 'claude', args, {
@@ -49,7 +58,11 @@ export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
           usage?: Record<string, number>;
         };
         if (code !== 0 || j.is_error || typeof j.result !== 'string')
-          return reject(new Error(`claude exited ${code}: ${(j.result ?? err).slice(0, 300)}`));
+          return reject(
+            new Error(
+              `claude exited ${code}: ${(j.result ?? err).slice(0, 300)}`,
+            ),
+          );
         const u = j.usage ?? {};
         resolve({
           text: j.result,
@@ -62,7 +75,9 @@ export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
           },
         });
       } catch {
-        reject(new Error(`claude exited ${code}: ${(err || out).slice(0, 300)}`));
+        reject(
+          new Error(`claude exited ${code}: ${(err || out).slice(0, 300)}`),
+        );
       }
     });
     p.stdin.end(c.prompt);

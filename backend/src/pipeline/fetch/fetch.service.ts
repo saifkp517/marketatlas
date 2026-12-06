@@ -22,6 +22,10 @@
  * Users control each project (backfill days, pause). Backfill always runs: a launched project
  * gets its `backfillDays` before launch. FETCH_ENABLED=1 in .env only switches on incoming
  * news (files newer than the launch); without it each project's window ends at its launch.
+ *
+ * Semantic projects (projects with buckets, see ../semantic/) skip the zone/theme rules: every
+ * English headline of the file is embedded in one batch and kept if it lands in a bucket.
+ * Everything after the save (dedup, stories, bursts, events) is the same for both kinds.
  */
 import {
   Injectable,
@@ -59,6 +63,15 @@ import {
   stampToDate,
 } from './gdelt';
 import { downloadedBytes, openLines } from './stream';
+import { defaultEmbedder } from '../stories/embedder';
+import type { Embedder } from '../stories/embedder';
+import type { PreparedBucket } from '../semantic/match';
+import {
+  bucketRows,
+  loadBuckets,
+  matchFile,
+  SemanticCollector,
+} from '../semantic/ingest';
 
 const TICK_MS = 15 * 60 * 1000;
 const LATEST_REFRESH_MS = 60 * 1000;
@@ -74,7 +87,10 @@ interface ActiveProject {
   backfillDays: number;
   launchedAt: Date;
   version: number;
-  rules: Rules;
+  /** Zones/markets projects only. */
+  rules: Rules | null;
+  /** Semantic projects only. */
+  buckets: PreparedBucket[] | null;
 }
 
 @Injectable()
@@ -85,6 +101,9 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
   private again = false;
   private latest: { stamp: string; at: number } | null = null;
   private rulesCache = new Map<string, { version: number; rules: Rules }>();
+  /** Buckets never change after creation, so a semantic project's are loaded once. */
+  private bucketCache = new Map<string, PreparedBucket[]>();
+  private embedder: Embedder = defaultEmbedder();
 
   constructor(
     private readonly stories: StoriesService,
@@ -196,11 +215,22 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
       )
       .orderBy(schema.project.createdAt, desc(schema.projectConfig.version));
 
+    const unknown = [...new Set(rows.map((r) => r.id))].filter(
+      (id) => !this.bucketCache.has(id),
+    );
+    for (const [id, bs] of await loadBuckets(unknown))
+      this.bucketCache.set(id, bs);
+
     const out: ActiveProject[] = [];
     const seen = new Set<string>();
     for (const r of rows) {
       if (seen.has(r.id)) continue; // first row per project = latest version
       seen.add(r.id);
+      const buckets = this.bucketCache.get(r.id);
+      if (buckets) {
+        out.push({ ...r, launchedAt: r.launchedAt!, rules: null, buckets });
+        continue;
+      }
       const cached = this.rulesCache.get(r.id);
       let rules = cached?.version === r.version ? cached.rules : null;
       if (!rules) {
@@ -215,7 +245,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
       }
-      out.push({ ...r, launchedAt: r.launchedAt!, rules });
+      out.push({ ...r, launchedAt: r.launchedAt!, rules, buckets: null });
     }
     return out;
   }
@@ -258,8 +288,10 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         await this.mark(p.id, stamp, 'missing');
         return;
       }
+      if (p.buckets)
+        return await this.processSemantic(p, stamp, p.buckets, lines);
       // streamed line by line: only this slice's kept articles are held in memory
-      const ex = new Extractor(p.id, stamp, p.rules);
+      const ex = new Extractor(p.id, stamp, p.rules!);
       for await (const line of lines) ex.push(line);
       await db.transaction(async (tx) => {
         for (let i = 0; i < ex.articles.length; i += CHUNK)
@@ -297,6 +329,39 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         `project ${projectId} ${stamp}: bytes not saved: ${(e as Error).message}`,
       );
     }
+  }
+
+  /**
+   * Semantic project: hold the file's English headlines (not the raw lines), embed them in one
+   * go, keep the matches with their buckets. Errors go to processFile's catch (slice retried).
+   */
+  private async processSemantic(
+    p: ActiveProject,
+    stamp: string,
+    buckets: PreparedBucket[],
+    lines: AsyncIterable<string>,
+  ) {
+    const col = new SemanticCollector(p.id, stamp);
+    for await (const line of lines) col.push(line);
+    const kept = await matchFile(col.rows, buckets, this.embedder);
+    const links = bucketRows(p.id, kept);
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < kept.articles.length; i += CHUNK)
+        await tx
+          .insert(schema.article)
+          .values(kept.articles.slice(i, i + CHUNK))
+          .onConflictDoNothing();
+      for (let i = 0; i < links.length; i += CHUNK)
+        await tx
+          .insert(schema.articleBucket)
+          .values(links.slice(i, i + CHUNK))
+          .onConflictDoNothing();
+    });
+    await this.mark(p.id, stamp, 'ok', kept.articles.length);
+    this.log.log(
+      `project ${p.id} ${stamp}: ${col.lines} lines, ${col.rows.length} English headlines, ${kept.articles.length} kept (semantic)`,
+    );
+    await this.linkEvents(p.id, stamp);
   }
 
   /** Samples of what filter stages 2-4 dropped (see dropped_article). */

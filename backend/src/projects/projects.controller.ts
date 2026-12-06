@@ -20,7 +20,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { and, count, desc, eq, gte, inArray, isNull, max } from 'drizzle-orm';
 import type { Request } from 'express';
 import { auth } from '../auth/auth';
-import { db, schema } from '../db/client';
+import { db, pool, schema } from '../db/client';
 import { FetchService, filesFor } from '../pipeline/fetch/fetch.service';
 import { StoriesService } from '../pipeline/stories/stories.service';
 import {
@@ -230,6 +230,24 @@ export class ProjectsController {
     return out;
   }
 
+  /** One plain-English intent -> a launched semantic project (buckets built by the server). */
+  @Post('from-intent')
+  async createFromIntent(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Body() body: { intent?: string; backfillDays?: number },
+  ) {
+    const me = await this.requireEditor(req, orgId);
+    if (!body?.intent?.trim())
+      throw new BadRequestException({ message: 'intent is required.' });
+    return this.projects.createFromIntent(
+      orgId,
+      me.userId,
+      body.intent,
+      body.backfillDays,
+    );
+  }
+
   @Post()
   async create(
     @Req() req: Request,
@@ -362,6 +380,48 @@ export class ProjectsController {
   }
 
   /** Newest kept articles first. */
+  /** Buckets of a semantic project with article counts; [] for theme (zones/markets) projects. */
+  @Get(':projectId/buckets')
+  async buckets(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const { rows } = await pool.query<{
+      id: string;
+      name: string;
+      description: string | null;
+      keywords: string[];
+      threshold: number;
+      examples: number;
+      articles: number;
+      articles_24h: number;
+    }>(
+      `SELECT b.id, b.name, b.description, b.keywords, b.threshold,
+              (SELECT count(*)::int FROM bucket_example e WHERE e.bucket_id = b.id AND e.kind = 'example') AS examples,
+              count(a.gkg_record_id)::int AS articles,
+              count(a.gkg_record_id) FILTER (WHERE a.ts > now() - interval '24 hours')::int AS articles_24h
+       FROM project_bucket b
+       LEFT JOIN article_bucket ab ON ab.bucket_id = b.id AND ab.is_primary
+       LEFT JOIN article a ON a.project_id = ab.project_id AND a.gkg_record_id = ab.gkg_record_id
+       WHERE b.project_id = $1
+       GROUP BY b.id ORDER BY b.created_at`,
+      [projectId],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      keywords: r.keywords,
+      threshold: r.threshold,
+      examples: r.examples,
+      articles: r.articles,
+      articles24h: r.articles_24h,
+    }));
+  }
+
   @Get(':projectId/articles')
   async articles(
     @Req() req: Request,

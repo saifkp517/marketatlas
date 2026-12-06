@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { BackfillStrip, useBackfill } from "@/components/overview";
+import { BucketStrip } from "@/components/bucket-strip";
 import { RANGES, useChart, type RangeId, type Summary } from "@/lib/analytics";
 import { dayLabel } from "@/lib/intel";
 import { setCollecting, type Project } from "@/lib/projects";
@@ -92,6 +93,7 @@ export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; p
     <AxProvider value={ax}>
       <div className="space-y-6">
         <BackfillStrip progress={progress} action={toggle} />
+        <BucketStrip orgId={orgId} projectId={project.id} />
 
         <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line bg-bg/95 px-1 py-2.5 backdrop-blur">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

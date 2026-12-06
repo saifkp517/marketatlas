@@ -4,14 +4,15 @@ import { AnalyticsController } from './analytics.controller';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { ChatController, WorkspaceChatController } from './chat.controller';
 import { IntelController } from './intel.controller';
-import { McpController } from './mcp.controller';
+import { McpController, WorkspaceMcpController } from './mcp.controller';
+import { WatchModule } from '../watch/watch.module';
 import { ObservatoryController } from './observatory.controller';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 import { ProjectSharesController, SharesController } from './shares.controller';
 
 @Module({
-  imports: [PipelineModule],
+  imports: [PipelineModule, WatchModule],
   controllers: [
     ProjectsController,
     IntelController,
@@ -20,6 +21,7 @@ import { ProjectSharesController, SharesController } from './shares.controller';
     ChatController,
     WorkspaceChatController,
     McpController,
+    WorkspaceMcpController,
     ProjectSharesController,
     SharesController,
   ],

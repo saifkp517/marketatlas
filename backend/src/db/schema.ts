@@ -1168,14 +1168,14 @@ export const researchJob = pgTable(
 // Personal access tokens for external MCP clients (Claude Desktop, Claude Code, Cursor...): one
 // user's read-only door into one project's data tools (agent/mcp-access.ts). Only the SHA-256 of
 // the token is stored; the plaintext is shown once, when it is created. token_prefix is the first
-// characters, so the owner can tell their tokens apart.
+// characters, so the owner can tell their tokens apart. A token opens either one project (project_id)
+// or the whole workspace (organization_id: the workspace MCP gateway, which can also write).
 export const mcpToken = pgTable(
   'mcp_token',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id')
-      .notNull()
-      .references(() => project.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'cascade' }),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -1189,6 +1189,8 @@ export const mcpToken = pgTable(
   (t) => [
     uniqueIndex('mcp_token_hash_idx').on(t.tokenHash),
     index('mcp_token_project_user_idx').on(t.projectId, t.userId, t.createdAt),
+    index('mcp_token_org_user_idx').on(t.organizationId, t.userId, t.createdAt),
+    check('mcp_token_scope_chk', sql`(${t.projectId} IS NULL) <> (${t.organizationId} IS NULL)`),
   ],
 );
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plus, Users, X, type LucideIcon } from "lucide-react";
+import { Eye, LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plug, Plus, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { InviteBell } from "@/components/invite-bell";
@@ -16,8 +16,14 @@ import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
 import { store, workspaceChatApi, type Session } from "@/lib/chat";
 import { CHAT_CHANGED, CHAT_OPEN, type ChatChanged } from "@/components/agent-chat";
 
-const NAV: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/", label: "Overview", icon: LayoutGrid }];
-const SETTINGS: { href: string; label: string; icon: LucideIcon }[] = [{ href: "/settings/members", label: "Members", icon: Users }];
+const NAV: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: "/", label: "Overview", icon: LayoutGrid },
+  { href: "/watches", label: "Watches", icon: Eye },
+];
+const SETTINGS: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: "/settings/members", label: "Members", icon: Users },
+  { href: "/settings/agent", label: "Connect your agent", icon: Plug },
+];
 
 // Desktop sidebar: full (220px) or a 56px icon rail. Remembered per browser.
 const RAIL_KEY = "ma.sidebar.rail";
@@ -199,7 +205,7 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
       <nav aria-label="Main" className={`flex flex-col gap-0.5 overflow-y-auto py-4 ${rail ? "px-2" : "px-3"}`}>
         {/* Future items (Reports, Workers, Sources, Alerts) go here, above Settings. */}
         {NAV.map((item) => (
-          <NavLink key={item.href} {...item} rail={rail} active={pathname === item.href} />
+          <NavLink key={item.href} {...item} rail={rail} active={item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)} />
         ))}
         <ChatLink pathname={pathname} rail={rail} />
         <SidebarProjects pathname={pathname} rail={rail} />

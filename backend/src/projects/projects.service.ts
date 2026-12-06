@@ -7,6 +7,7 @@ import {
   FetchService,
   MAX_BACKFILL_DAYS,
 } from '../pipeline/fetch/fetch.service';
+import { createProjectFromSpec, intentToProject } from './semantic-create';
 
 export function checkDays(d: unknown): number | undefined {
   if (d === undefined || d === null) return undefined;
@@ -90,6 +91,32 @@ export class ProjectsService {
     this.fetcher.kick();
     draftDomainLater(project.id);
     return project;
+  }
+
+  /** Starts the fetch loop now (a new project's backfill) instead of on its next tick. */
+  kick() {
+    this.fetcher.kick();
+  }
+
+  /** A semantic project from a spec an outside agent wrote (see ./semantic-create.ts). */
+  createFromSpec(orgId: string, userId: string | null, spec: unknown) {
+    return createProjectFromSpec(orgId, userId, spec, {
+      source: 'user',
+      onCreated: () => this.kick(),
+    });
+  }
+
+  /** A semantic project from one plain-English intent (see ./semantic-create.ts). */
+  createFromIntent(
+    orgId: string,
+    userId: string | null,
+    intent: string,
+    backfillDays?: unknown,
+  ) {
+    return intentToProject(orgId, userId, intent, {
+      backfillDays: checkDays(backfillDays),
+      onCreated: () => this.fetcher.kick(),
+    });
   }
 }
 
