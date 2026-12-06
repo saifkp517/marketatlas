@@ -14,9 +14,13 @@ const STEP_MS = 900_000;
 const MAX_ATTEMPTS = 3;
 /** The newest file is "missing" for a moment, so a window this close to done counts as done. */
 const SLACK_FILES = 2;
-/** Look back this far at finished files to get the pace. */
-const PACE_MINUTES = 10;
+/** Pace = the last PACE_FILES finished files over the time they took. Measuring between
+ *  finished files (not over a fixed clock window) means a restart or downtime doesn't
+ *  count as slowness once a few new files are in. */
+const PACE_FILES = 16;
 const MIN_PACE_FILES = 3;
+/** No file finished for this long: the worker is stalled or down, so give no ETA. */
+const STALE_MS = 5 * 60_000;
 
 export type CellState = 'done' | 'active' | 'pending';
 
@@ -132,13 +136,18 @@ export async function backfillProgress(
   const filesDone = done.size;
   const remaining = stamps.length - filesDone;
 
-  const since = now.getTime() - PACE_MINUTES * 60_000;
-  const recent = logged.rows.filter(
-    (r) => r.updated_at.getTime() >= since,
-  ).length;
+  const times = logged.rows
+    .map((r) => r.updated_at.getTime())
+    .sort((a, b) => b - a)
+    .slice(0, PACE_FILES);
+  const span = times.length ? times[0] - times[times.length - 1] : 0;
+  const fresh = times.length > 0 && now.getTime() - times[0] < STALE_MS;
   const etaSeconds =
-    remaining > SLACK_FILES && recent >= MIN_PACE_FILES
-      ? Math.round((remaining / recent) * PACE_MINUTES * 60)
+    remaining > SLACK_FILES &&
+    fresh &&
+    times.length >= MIN_PACE_FILES &&
+    span > 0
+      ? Math.round((remaining * span) / (times.length - 1) / 1000)
       : null;
 
   return {
