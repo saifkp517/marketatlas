@@ -26,18 +26,18 @@ export function ProjectShareButton({ orgId, project }: { orgId: string; project:
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 shrink-0 items-center gap-2 bg-solid px-4 text-[13.5px] text-solid-fg transition-colors hover:bg-white"
+        className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-solid px-4 text-[13.5px] text-solid-fg transition-colors hover:bg-white"
       >
         <Link2 size={15} strokeWidth={1.75} /> Share
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={`Share “${project.name}”`}>
-        <SharePanel orgId={orgId} projectId={project.id} onDone={() => setOpen(false)} />
+        <SharePanel orgId={orgId} projectId={project.id} />
       </Dialog>
     </>
   );
 }
 
-function SharePanel({ orgId, projectId, onDone }: { orgId: string; projectId: string; onDone: () => void }) {
+function SharePanel({ orgId, projectId }: { orgId: string; projectId: string }) {
   const path = `/api/workspaces/${orgId}/projects/${projectId}/shares`;
   const [link, setLink] = useState<ShareLink | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -124,17 +124,14 @@ function SharePanel({ orgId, projectId, onDone }: { orgId: string; projectId: st
         </p>
       )}
 
-      <div className="mt-6 flex items-center justify-between gap-3">
+      <div className="mt-6 flex justify-end">
         <button
           type="button"
           disabled={busy || link === undefined}
           onClick={() => void copy()}
-          className="inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+          className="inline-flex h-9 items-center gap-2 rounded-full bg-solid px-5 text-[13px] text-solid-fg transition-colors hover:bg-white disabled:opacity-50"
         >
           {copied ? <Check size={15} /> : <Link2 size={15} strokeWidth={1.75} />} {copied ? "Link copied" : "Copy link"}
-        </button>
-        <button type="button" onClick={onDone} className="h-9 rounded-full bg-solid px-5 text-[13px] text-solid-fg transition-colors hover:bg-white">
-          Done
         </button>
       </div>
     </div>
