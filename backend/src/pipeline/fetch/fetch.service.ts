@@ -156,18 +156,20 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
             const stamps = await this.nextFiles(p, latest, WORKERS);
             if (stamps.length) {
               queues.push({ p, stamps });
+              // Dedup + labeling don't depend on order, so they run beside the backfill.
+              this.labelInBackground(p.id);
               continue;
             }
             // Caught up: embed and attach what is still unattached, oldest first.
-            // (During backfill files arrive newest first, so attaching waits for the end.)
+            // (During backfill files arrive newest first, so attaching waits for the end;
+            // dedup + labeling already ran beside it, see labelInBackground.)
             // Then the burst detectors run over the slices that are new since last time.
             // If attaching failed (embedder down) they wait: story counts would be short.
             // Kept (filtered) headlines are first deduped (near copies linked to their
             // original), then the originals labeled incident / commentary (a capped batch per
             // pass).
             // Labeling waits for dedup: if dedup failed (embedder down), nothing is labeled.
-            if (await this.stories.dedupPending(p.id))
-              await this.incidents.label(p.id);
+            await this.dedupAndLabel(p.id);
             if (await this.stories.attachPending(p.id))
               await this.bursts.afterAttach(p.id);
           }
@@ -190,6 +192,26 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.running = false;
     }
+  }
+
+  /** Projects whose dedup + labeling pass is running; one pass per project at a time. */
+  private readonly labeling = new Map<string, Promise<void>>();
+
+  /** Dedup then label (a capped batch). Joins a pass already running for the project. */
+  private dedupAndLabel(projectId: string): Promise<void> {
+    const running = this.labeling.get(projectId);
+    if (running) return running;
+    const run = (async () => {
+      if (await this.stories.dedupPending(projectId))
+        await this.incidents.label(projectId);
+    })().finally(() => this.labeling.delete(projectId));
+    this.labeling.set(projectId, run);
+    return run;
+  }
+
+  /** Start a dedup + labeling pass without waiting, unless one is running. */
+  private labelInBackground(projectId: string): void {
+    if (!this.labeling.has(projectId)) void this.dedupAndLabel(projectId);
   }
 
   /** Newest GDELT file stamp, re-checked at most once a minute. */
