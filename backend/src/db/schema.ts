@@ -305,6 +305,8 @@ export const ingestLog = pgTable(
     status: ingestStatus('status').notNull(),
     attempts: integer('attempts').default(1).notNull(),
     rowCount: integer('row_count'),
+    // Compressed bytes downloaded from GDELT for this slice (GKG + Mentions + Events).
+    bytes: bigint('bytes', { mode: 'number' }),
     error: text('error'),
     updatedAt: updatedAt(),
   },
@@ -728,7 +730,9 @@ export const storyRankDay = pgTable(
     velocity: doublePrecision('velocity').notNull(),
     incident: boolean('incident').notNull(),
     terms: jsonb('terms')
-      .$type<Record<'sources' | 'size' | 'velocity' | 'coherence', SnapshotTerm>>()
+      .$type<
+        Record<'sources' | 'size' | 'velocity' | 'coherence', SnapshotTerm>
+      >()
       .notNull(),
     score: doublePrecision('score').notNull(),
     rank: integer('rank').notNull(),
@@ -1019,8 +1023,12 @@ export const agentLog = pgTable(
     // 'research' | 'setup'
     agent: text('agent').notNull(),
     userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
-    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'cascade' }),
-    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
+    projectId: uuid('project_id').references(() => project.id, {
+      onDelete: 'set null',
+    }),
     // The user's message and the agent's reply.
     input: text('input').notNull(),
     output: text('output'),
@@ -1057,16 +1065,25 @@ export const chatSession = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     // The project the chat is looking at (switchProject moves it); null: none picked yet.
-    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => project.id, {
+      onDelete: 'set null',
+    }),
     title: text('title'),
-    registry: jsonb('registry').$type<Record<string, unknown>>().notNull().default({}),
+    registry: jsonb('registry')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
     createdBy: byUser('created_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
   },
   (t) => [
-    index('chat_session_org_idx').on(t.organizationId, t.createdBy, t.updatedAt),
+    index('chat_session_org_idx').on(
+      t.organizationId,
+      t.createdBy,
+      t.updatedAt,
+    ),
     index('chat_session_project_idx').on(t.projectId, t.createdBy, t.updatedAt),
   ],
 );
@@ -1114,7 +1131,9 @@ export const researchJob = pgTable(
       .notNull()
       .references(() => chatSession.id, { onDelete: 'cascade' }),
     // The project a research job reads (null for project jobs, which are workspace-wide).
-    projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => project.id, {
+      onDelete: 'set null',
+    }),
     // research: a report on `question`. project: a draft project config from `spec`
     // (name, region, topics, backfill days); `result` holds the draft's project id.
     kind: text('kind').notNull().default('research'),

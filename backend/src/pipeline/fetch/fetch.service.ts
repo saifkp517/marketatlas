@@ -58,7 +58,7 @@ import {
   recentStamps,
   stampToDate,
 } from './gdelt';
-import { openLines } from './stream';
+import { downloadedBytes, openLines } from './stream';
 
 const TICK_MS = 15 * 60 * 1000;
 const LATEST_REFRESH_MS = 60 * 1000;
@@ -140,7 +140,8 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
               // original), then the originals labeled incident / commentary (a capped batch per
               // pass).
               // Labeling waits for dedup: if dedup failed (embedder down), nothing is labeled.
-              if (await this.stories.dedupPending(p.id)) await this.incidents.label(p.id);
+              if (await this.stories.dedupPending(p.id))
+                await this.incidents.label(p.id);
               if (await this.stories.attachPending(p.id))
                 await this.bursts.afterAttach(p.id);
               continue;
@@ -250,6 +251,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async processFile(p: ActiveProject, stamp: string) {
+    const startBytes = downloadedBytes();
     try {
       const lines = await openLines(gkgUrl(stamp));
       if (!lines) {
@@ -277,6 +279,23 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
       const msg = (e as Error).message;
       this.log.warn(`project ${p.id} ${stamp}: ${msg}`);
       await this.mark(p.id, stamp, 'error', null, msg);
+    } finally {
+      await this.saveBytes(p.id, stamp, downloadedBytes() - startBytes);
+    }
+  }
+
+  /** Bandwidth this slice used (all three GDELT files); feeds the admin dashboard. */
+  private async saveBytes(projectId: string, stamp: string, bytes: number) {
+    const l = schema.ingestLog;
+    try {
+      await db
+        .update(l)
+        .set({ bytes: sql`coalesce(${l.bytes}, 0) + ${bytes}` })
+        .where(and(eq(l.projectId, projectId), eq(l.fileStamp, stamp)));
+    } catch (e) {
+      this.log.warn(
+        `project ${projectId} ${stamp}: bytes not saved: ${(e as Error).message}`,
+      );
     }
   }
 

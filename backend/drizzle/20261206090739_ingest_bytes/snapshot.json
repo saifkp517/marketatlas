@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5d156d64-f657-4d06-814a-2c9087d5c35d",
+  "prevIds": [
+    "b072e889-f2da-4724-998e-2ea558a0f51e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ingest_log",
+        "bytes"
+      ],
+      "writes": [
+        "s|col|public.ingest_log.bytes",
+        "n|col|public.ingest_log.bytes",
+        "e|col|public.ingest_log.bytes"
+      ],
+      "reads": [
+        "n|tbl|public.ingest_log",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ingest_log",
+        "name": "bytes",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

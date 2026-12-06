@@ -1,0 +1,1 @@
+ALTER TABLE "ingest_log" ADD COLUMN "bytes" bigint;

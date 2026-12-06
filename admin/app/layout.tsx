@@ -7,8 +7,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"], wei
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], weight: ["400"] });
 
 export const metadata: Metadata = {
-  title: "Benchmarks · MarketAtlas admin",
-  description: "How MarketAtlas performs and what it costs.",
+  title: "MarketAtlas admin",
+  description: "Live ingestion, storage and bandwidth.",
   robots: { index: false, follow: false },
 };
 

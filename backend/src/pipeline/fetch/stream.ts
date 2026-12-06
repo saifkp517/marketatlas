@@ -94,5 +94,16 @@ export const openLines: OpenLines = async (url) => {
     await res.body?.cancel();
     throw new Error(`HTTP ${res.status}`);
   }
-  return zipLines(Readable.fromWeb(res.body as never));
+  return zipLines(counted(Readable.fromWeb(res.body as never)));
 };
+
+/** Compressed bytes read from GDELT by this process; callers diff it around a slice. */
+let downloaded = 0;
+export const downloadedBytes = () => downloaded;
+
+async function* counted(src: AsyncIterable<Uint8Array>) {
+  for await (const chunk of src) {
+    downloaded += chunk.byteLength;
+    yield chunk;
+  }
+}
