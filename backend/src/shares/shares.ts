@@ -5,17 +5,24 @@
  *   story        one story (targetId) as of params.asOf
  *   chat         one conversation (targetId) up to message params.uptoSeq, jobs created by params.at
  *   report       one finished research job (targetId) of conversation params.sessionId
+ *   project      the whole project, live and read-only (Overview, Stories, Alerts): see share-read.ts
  *
  * Private shares open for members of the project's workspace (the app has no per-project
  * membership: a workspace member can open every project in it). Public shares open for anyone.
- * Everything a share serves is cut at its frozen moment, so a link never shows later data.
+ * Every share but `project` is cut at its frozen moment, so the link never shows later data.
  */
 import { randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 
 type Q = Pick<Pool, 'query'>;
 
-export const TARGETS = ['observatory', 'story', 'chat', 'report'] as const;
+export const TARGETS = [
+  'observatory',
+  'story',
+  'chat',
+  'report',
+  'project',
+] as const;
 export type Target = (typeof TARGETS)[number];
 export const VISIBILITIES = ['private', 'public'] as const;
 export type Visibility = (typeof VISIBILITIES)[number];

@@ -138,7 +138,8 @@ export class ProjectSharesController {
     const me = await this.guard(r, o, p, true);
     if (!isTarget(b?.targetType))
       throw new BadRequestException({
-        message: 'targetType must be observatory, story, chat or report.',
+        message:
+          'targetType must be observatory, story, chat, report or project.',
       });
     const visibility = b.visibility ?? 'private';
     if (!isVisibility(visibility))
@@ -154,7 +155,10 @@ export class ProjectSharesController {
     const params = b.params ?? {};
     let targetId: string | null = null;
     let frozen: Record<string, unknown>;
-    if (b.targetType === 'observatory') {
+    if (b.targetType === 'project') {
+      // live: nothing to freeze
+      frozen = {};
+    } else if (b.targetType === 'observatory') {
       const range = parseRange(params.range ?? 'all');
       if (!range)
         throw new BadRequestException({

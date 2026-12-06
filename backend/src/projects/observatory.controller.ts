@@ -14,6 +14,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq } from 'drizzle-orm';
 import type { Request } from 'express';
+import { sharedReader } from '../shares/share-read';
 import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
 import { cached } from '../pipeline/analytics/cache';
@@ -95,6 +96,7 @@ export class ObservatoryController {
   }
 
   private async guard(req: Request, orgId: string, projectId: string) {
+    if (sharedReader(req, orgId)) return;
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });

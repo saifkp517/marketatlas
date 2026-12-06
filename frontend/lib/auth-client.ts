@@ -38,10 +38,17 @@ export const INVITE_ROLES = [
 export type InviteRole = (typeof INVITE_ROLES)[number]["value"];
 export const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
 
+// On a shared-project page (/share/:token) the project's workspace routes are read through the
+// link instead: /api/workspaces/:org/projects/:id/... becomes /api/shares/:token/project/...
+let rewrite: ((path: string) => string) | null = null;
+export function setApiRewrite(f: ((path: string) => string) | null) {
+  rewrite = f;
+}
+
 // JSON calls to our own Nest routes (not Better Auth). Errors come back as { message }.
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }) {
   try {
-    const res = await fetch(`${apiUrl}${path}`, {
+    const res = await fetch(`${apiUrl}${rewrite ? rewrite(path) : path}`, {
       method: init?.method ?? "GET",
       credentials: "include",
       headers: init?.body ? { "content-type": "application/json" } : undefined,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { axisTime, bucketLabel, num, useChart, type Topics, type TopicTag } from "@/lib/analytics";
@@ -33,6 +34,7 @@ export function TopicsPanel() {
   const [kind, setKind] = useState<"cluster" | "theme">("cluster");
   const chart = useChart<Topics>(ax.orgId, ax.projectId, "topics", ax.range, { kind }, refreshMs(ax));
   const drill = useDrill();
+  const router = useRouter();
   return (
     <Panel
       id="topics"
@@ -150,10 +152,9 @@ export function TopicsPanel() {
                     key={x.id}
                     className="cursor-pointer transition-colors hover:bg-surface-3"
                     onClick={() =>
-                      drill.open(
-                        { from: d.meta.from, to: d.meta.to, ...(d.kind === "cluster" ? { story: x.id } : { theme: x.id }) },
-                        short(x.name, 60),
-                      )
+                      d.kind === "cluster"
+                        ? router.push(`${ax.base}/stories/${x.id}`)
+                        : drill.open({ from: d.meta.from, to: d.meta.to, theme: x.id }, short(x.name, 60))
                     }
                   >
                     <td className="py-2">

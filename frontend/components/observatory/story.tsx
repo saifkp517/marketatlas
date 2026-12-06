@@ -24,7 +24,6 @@ import { CAT, GRID, Legend, NEUTRAL, NEUTRAL_SOFT, Seg, Skeleton, TICK, TIP } fr
 import { axisTime, num, pct } from "@/lib/analytics";
 import { countIn, HOUR, hoursLabel, phaseAt, useShared, useStoryProfile, utcLabel, type Evidence, type Novelty, type StoryProfile } from "@/lib/observatory";
 import { mono, textLink } from "@/lib/ui";
-import { ShareButton } from "@/components/share-button";
 import { EmptyNote, Frame as Panel, HeadlineList, PhaseChip, Stat, short, MaybeLink } from "./parts";
 
 // One story as an investigation workspace: what it measured at a moment (default: the project's
@@ -152,11 +151,6 @@ function Workspace({ p, base, share }: { p: StoryProfile; base: string; share: {
         </p>
       )}
       <header>
-        {share && (
-          <div className="float-right ml-4">
-            <ShareButton orgId={share.orgId} projectId={share.projectId} what="this story" target={{ type: "story", id: p.id, params: { asOf: replay ? p.asOf : null } }} />
-          </div>
-        )}
         <h2 className="max-w-[40em] text-[22px] leading-[1.25] tracking-[-0.015em] text-fg">
           <a href={p.url} target="_blank" rel="noreferrer" className="hover:underline">
             {p.title}

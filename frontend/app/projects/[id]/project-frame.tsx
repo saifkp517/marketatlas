@@ -9,7 +9,9 @@ import { Loading } from "@/components/intel";
 import { MenuItem, Popover } from "@/components/popover";
 import { api, authClient } from "@/lib/auth-client";
 import { spanLabel, useIntel, type ProjectSummary } from "@/lib/intel";
+import { useProjectShare } from "@/lib/project-share";
 import { deleteProject, projectsPath, type Project } from "@/lib/projects";
+import { ProjectShareButton } from "./share-dialog";
 
 const TABS = [
   { href: "", label: "Overview" },
@@ -17,22 +19,28 @@ const TABS = [
   { href: "/alerts", label: "Alerts" },
 ] as const;
 
-export type ProjectContext = { orgId: string; project: Project; base: string; refreshSummary: () => void };
+export type ProjectContext = { orgId: string; project: Project; base: string; readOnly: boolean; refreshSummary: () => void };
 
-// Every page inside a project: the same header (name, one-line summary, actions menu) and tabs,
-// so moving between Overview, Stories and Alerts only changes what is under the tabs.
+/** Stands in for the workspace id on a shared page: the link, not the workspace, says what may be read. */
+const SHARED_ORG = "shared";
+
+// Every page inside a project: the same header (name, one-line summary, Share) and tabs, so moving
+// between Overview, Stories and Alerts only changes what is under the tabs. On a shared link
+// (/share/:token) the same pages render read-only, without the app shell.
 export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => ReactNode }) {
-  const { id } = useParams<{ id: string }>();
-  return <AppShell>{() => <Inner id={id}>{children}</Inner>}</AppShell>;
+  const { id } = useParams<{ id?: string }>();
+  const token = useProjectShare();
+  if (token) return <Inner id={SHARED_ORG} token={token}>{children}</Inner>;
+  return <AppShell>{() => <Inner id={id!} token={null}>{children}</Inner>}</AppShell>;
 }
 
-function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) => ReactNode }) {
-  const router = useRouter();
+function Inner({ id, token, children }: { id: string; token: string | null; children: (ctx: ProjectContext) => ReactNode }) {
   const pathname = usePathname();
   const launchedNote = useSearchParams().get("setup") === "launched";
   const { data: org } = authClient.useActiveOrganization();
-  const orgId = org?.id;
+  const orgId = token ? SHARED_ORG : org?.id;
   const [project, setProject] = useState<{ orgId: string; p: Project } | null>(null);
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const { data: summary, reload: refreshSummary } = useIntel<ProjectSummary>(
@@ -43,15 +51,17 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
   useEffect(() => {
     if (!orgId) return;
     let live = true;
-    void api<Project>(`${projectsPath(orgId)}/${id}`).then(({ data, error }) => {
+    void api<Project>(token ? `/api/shares/${encodeURIComponent(token)}/project` : `${projectsPath(orgId)}/${id}`).then(({ data, error }) => {
       if (!live) return;
-      if (data) setProject({ orgId, p: data });
-      else setError(error?.message ?? "Project not found.");
+      if (data) {
+        setProject({ orgId, p: data });
+        setError(null);
+      } else setError(error?.message ?? "Project not found.");
     });
     return () => {
       live = false;
     };
-  }, [orgId, id]);
+  }, [orgId, id, token]);
 
   async function remove() {
     if (!orgId || !project) return;
@@ -64,7 +74,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
     } else router.push("/");
   }
 
-  if (error && !project)
+  if (error && (!project || project.orgId !== orgId))
     return (
       <p role="alert" className="pt-10 text-[14px] text-danger">
         {error}
@@ -72,7 +82,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
     );
   if (!project || project.orgId !== orgId) return <Loading what="Loading project" />;
 
-  const base = `/projects/${id}`;
+  const base = token ? `/share/${encodeURIComponent(token)}` : `/projects/${id}`;
   // "13 – 29 Nov 2026 · 533 stories · 753 outlets"; the description until the project has news.
   const subtitle = summary?.firstDay
     ? [
@@ -91,45 +101,50 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
             <h1 className="text-[24px] leading-[1.15] tracking-[-0.02em] text-fg">{project.p.name}</h1>
             {subtitle && <p className="mt-1.5 text-[13.5px] text-fg-3">{subtitle}</p>}
           </div>
-          <Popover
-            align="right"
-            label="Project actions"
-            trigger={({ toggle, open }) => (
-              <button
-                type="button"
-                onClick={toggle}
-                aria-expanded={open}
-                aria-haspopup="menu"
-                aria-label="Project actions"
-                className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface-2 text-fg-3 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-fg"
-              >
-                <MoreHorizontal size={16} strokeWidth={1.5} />
-              </button>
-            )}
-          >
-            {(close) => (
-              <>
-                <MenuItem
-                  onClick={() => {
-                    close();
-                    router.push(`${base}/setup`);
-                  }}
+          {!token && (
+            <div className="flex items-center gap-2">
+              <ProjectShareButton orgId={project.orgId} project={project.p} />
+            <Popover
+              align="right"
+              label="Project actions"
+              trigger={({ toggle, open }) => (
+                <button
+                  type="button"
+                  onClick={toggle}
+                  aria-expanded={open}
+                  aria-haspopup="menu"
+                  aria-label="Project actions"
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface-2 text-fg-3 transition-colors hover:border-line-strong hover:bg-surface-3 hover:text-fg"
                 >
-                  Edit setup
-                </MenuItem>
-                <MenuItem
-                  tone="danger"
-                  disabled={deleting}
-                  onClick={() => {
-                    close();
-                    void remove();
-                  }}
-                >
-                  {deleting ? "Deleting…" : "Delete"}
-                </MenuItem>
-              </>
-            )}
-          </Popover>
+                  <MoreHorizontal size={16} strokeWidth={1.5} />
+                </button>
+              )}
+            >
+              {(close) => (
+                <>
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      router.push(`${base}/setup`);
+                    }}
+                  >
+                    Edit setup
+                  </MenuItem>
+                  <MenuItem
+                    tone="danger"
+                    disabled={deleting}
+                    onClick={() => {
+                      close();
+                      void remove();
+                    }}
+                  >
+                    {deleting ? "Deleting…" : "Delete"}
+                  </MenuItem>
+                </>
+              )}
+            </Popover>
+            </div>
+          )}
         </div>
         <nav aria-label="Project" className="flex gap-1">
           {TABS.map((t) => (
@@ -146,7 +161,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
           ))}
         </nav>
       </header>
-      {launchedNote && (
+      {launchedNote && !token && (
         <p role="status" className="mb-6 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px] text-fg-2">
           This project is already running, so its setup is locked. Areas and signals are fixed once news is being fetched.
         </p>
@@ -156,7 +171,7 @@ function Inner({ id, children }: { id: string; children: (ctx: ProjectContext) =
           {error}
         </p>
       )}
-      {children({ orgId: project.orgId, project: project.p, base, refreshSummary })}
+      {children({ orgId: project.orgId, project: project.p, base, readOnly: !!token, refreshSummary })}
     </>
   );
 }

@@ -8,6 +8,7 @@ import { toNodeHandler } from 'better-auth/node';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { auth } from './auth/auth';
+import { shareReadMiddleware } from './shares/share-read';
 
 async function bootstrap() {
   // Body parser off: Better Auth reads the raw request itself.
@@ -19,6 +20,7 @@ async function bootstrap() {
   });
   app.use('/api/auth', toNodeHandler(auth));
   app.use(json(), urlencoded({ extended: true }));
+  app.use(shareReadMiddleware);
 
   const config = new DocumentBuilder()
     .setTitle('marketatlas source')

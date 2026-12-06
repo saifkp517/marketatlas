@@ -19,6 +19,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, count, desc, eq, gte, inArray, isNull, max } from 'drizzle-orm';
 import type { Request } from 'express';
+import { sharedReader } from '../shares/share-read';
 import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
 import { FetchService, filesFor } from '../pipeline/fetch/fetch.service';
@@ -539,6 +540,8 @@ export class ProjectsController {
   }
 
   private async requireMember(req: Request, orgId: string) {
+    const shared = sharedReader(req, orgId);
+    if (shared) return shared;
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });

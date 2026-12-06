@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, Plus, Settings } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Dialog } from "@/components/dialog";
 import { Popover } from "@/components/popover";
@@ -16,6 +17,7 @@ export function WorkspaceSwitcher() {
   const isPersonal = (slug: string) => slug === `personal-${session?.user.id}`.toLowerCase();
   const { data: active, isPending } = authClient.useActiveOrganization();
   const [creating, setCreating] = useState(false);
+  const router = useRouter();
 
   // No active workspace (new session, or removed from the last one): pick one.
   const first = orgs?.find((o) => isPersonal(o.slug)) ?? orgs?.[0];
@@ -57,7 +59,7 @@ export function WorkspaceSwitcher() {
                 title={org.name}
                 onClick={() => {
                   close();
-                  if (org.id !== active?.id) void authClient.organization.setActive({ organizationId: org.id });
+                  if (org.id !== active?.id) void authClient.organization.setActive({ organizationId: org.id }).then(() => router.push("/"));
                 }}
                 className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3"
               >
@@ -98,6 +100,7 @@ export function WorkspaceSwitcher() {
 }
 
 function CreateWorkspace({ onDone }: { onDone: () => void }) {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,6 +120,7 @@ function CreateWorkspace({ onDone }: { onDone: () => void }) {
     }
     await authClient.organization.setActive({ organizationId: data.id });
     onDone();
+    router.push("/");
   }
 
   return (

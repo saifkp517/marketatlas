@@ -56,11 +56,23 @@ const utc = (iso: string) => `${dayLabel(iso, false)}, ${iso.slice(11, 16)} UTC`
  * analytical panels in order of importance. Every panel loads its own aggregate from
  * GET analytics/* (never raw headlines) and says what it is measuring, estimating or inferring.
  */
-export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; project: Project; refreshSummary: () => void }) {
+export function Dashboard({
+  orgId,
+  project,
+  base,
+  readOnly,
+  refreshSummary,
+}: {
+  orgId: string;
+  project: Project;
+  base: string;
+  readOnly: boolean;
+  refreshSummary: () => void;
+}) {
   const [range, setRange] = useRange();
   const [progress, reloadProgress] = useBackfill(orgId, project.id, refreshSummary);
   const live = !!progress && progress.state !== "paused" && progress.state !== "draft";
-  const ax: Ax = { orgId, projectId: project.id, range, live, base: `/projects/${project.id}` };
+  const ax: Ax = { orgId, projectId: project.id, range, live, base };
   const summary = useChart<Summary>(orgId, project.id, "summary", range, {}, refreshMs(ax));
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -71,7 +83,7 @@ export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; p
 
   const paused = progress?.state === "paused";
   const s = summary.data?.status === "ready" ? summary.data : null;
-  const toggle = progress && progress.state !== "draft" && (
+  const toggle = !readOnly && progress && progress.state !== "draft" && (
     <button
       type="button"
       disabled={busy}
@@ -108,7 +120,7 @@ export function Dashboard({ orgId, project, refreshSummary }: { orgId: string; p
           </p>
         </div>
 
-        <ConfigDrawer orgId={orgId} project={project} progress={progress} reloadProgress={reloadProgress} />
+        {!readOnly && <ConfigDrawer orgId={orgId} project={project} progress={progress} reloadProgress={reloadProgress} />}
 
         <Kpis chart={summary} />
         <AnomalyPanel />

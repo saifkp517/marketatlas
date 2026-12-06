@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Globe, Lock } from "lucide-react";
 import { SharedChat, SharedReport } from "@/components/agent-chat";
 import { Logo } from "@/components/logo";
@@ -10,15 +10,18 @@ import { StoriesObservatory } from "@/components/observatory/observatory";
 import { StoryWorkspace } from "@/components/observatory/story";
 import { apiUrl } from "@/lib/auth-client";
 import { ObsSource } from "@/lib/observatory";
+import { ProjectShareRoot } from "@/lib/project-share";
+import { ProjectPage } from "@/app/projects/[id]/project-page";
 import { mono } from "@/lib/ui";
 
-// A read-only link (backend src/projects/shares.controller.ts). No app chrome, no navigation into
-// the project and nothing that writes: the page serves the one view the link was made for, as it
-// stood when the link was made. Private links need a signed-in member of the project's workspace.
+// A read-only link (backend src/projects/shares.controller.ts). No app chrome and nothing that
+// writes. A view link serves the one view it was made for, as it stood when made; a project link
+// serves the project's Overview, Stories and Alerts live, with the same pages as the app (`page`
+// is the one for this route). Private links need a signed-in member of the project's workspace.
 
 type Meta = {
   id: string;
-  targetType: "observatory" | "story" | "chat" | "report";
+  targetType: "observatory" | "story" | "chat" | "report" | "project";
   targetId: string | null;
   params: Record<string, unknown>;
   visibility: "private" | "public";
@@ -31,9 +34,10 @@ const WHAT: Record<Meta["targetType"], string> = {
   story: "Story",
   chat: "Agent conversation",
   report: "Research report",
+  project: "Project",
 };
 
-export function SharedView() {
+export function SharedView({ page }: { page?: ReactNode }) {
   const { token } = useParams<{ token: string }>();
   const [state, setState] = useState<{ meta?: Meta; status?: number; message?: string } | null>(null);
   useEffect(() => {
@@ -70,7 +74,7 @@ export function SharedView() {
           ) : !meta ? (
             <Blocked status={state.status ?? 0} message={state.message} token={token} />
           ) : (
-            <Body meta={meta} token={token} />
+            <Body meta={meta} token={token} page={page} />
           )}
         </div>
       </main>
@@ -78,7 +82,8 @@ export function SharedView() {
   );
 }
 
-function Body({ meta, token }: { meta: Meta; token: string }) {
+function Body({ meta, token, page }: { meta: Meta; token: string; page?: ReactNode }) {
+  if (meta.targetType === "project") return <ProjectShareRoot token={token}>{page ?? <ProjectPage />}</ProjectShareRoot>;
   const root = `/api/shares/${encodeURIComponent(token)}/observatory`;
   if (meta.targetType === "observatory" || meta.targetType === "story")
     return (

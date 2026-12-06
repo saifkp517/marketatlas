@@ -7,7 +7,6 @@ import { Check, X } from "lucide-react";
 import { Seg, Skeleton } from "@/components/analytics/kit";
 import { RANGES, num, pct } from "@/lib/analytics";
 import { buildModel, frameAt, HOUR, isActive, useObservatory, useShared, utcLabel, type Frame, type Model, type Observatory } from "@/lib/observatory";
-import { ShareButton } from "@/components/share-button";
 import { mono } from "@/lib/ui";
 import { BrowsePanel } from "./browse";
 import { DisplacementPanel, StreamPanel, streamData } from "./flows";
@@ -197,16 +196,6 @@ function Replay({
             <Link href="#browse" className="ml-3 text-fg-3 hover:text-fg">
               Browse ↓
             </Link>
-            {!shared && (
-              <span className="ml-3">
-                <ShareButton
-                  orgId={orgId}
-                  projectId={projectId}
-                  what="this dashboard"
-                  target={{ type: "observatory", params: { range, at: latest ? null : new Date(f.t).toISOString() } }}
-                />
-              </span>
-            )}
           </p>
         </div>
         <Scrubber m={m} k={k} setK={setK} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} />
