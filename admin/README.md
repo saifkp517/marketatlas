@@ -17,8 +17,6 @@ npm run dev                     # http://localhost:3002
   `default_transaction_read_only=on`, so the app cannot write.
 - `ADMIN_PASSWORD`: HTTP basic auth for the whole app (`proxy.ts`). Any user name works. If it is
   not set, the app answers 503 to every request.
-- `FETCH_ENABLED`: match the backend (`1` when it fetches incoming news); only changes where a
-  project's backfill window ends.
 
 `npm run build && npm start` serves it in production on port 3002. `.env*` is gitignored.
 

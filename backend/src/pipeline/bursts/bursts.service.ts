@@ -46,12 +46,8 @@ export class BurstsService implements OnModuleInit, OnModuleDestroy {
     },
   };
 
-  get enabled() {
-    return process.env.FETCH_ENABLED === '1';
-  }
-
   onModuleInit() {
-    if (this.enabled) this.scheduleNightly();
+    if (process.env.NODE_ENV !== 'test') this.scheduleNightly();
   }
 
   onModuleDestroy() {

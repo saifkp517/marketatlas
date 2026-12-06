@@ -19,9 +19,8 @@
  * Right after that the burst detectors run (../bursts/detect.ts): the first pass replays the
  * backfill to warm baselines and scores without alerting; later passes check each new slice.
  *
- * Users control each project (backfill days, pause). Backfill always runs: a launched project
- * gets its `backfillDays` before launch. FETCH_ENABLED=1 in .env only switches on incoming
- * news (files newer than the launch); without it each project's window ends at its launch.
+ * Users control each project (backfill days, pause/play). An unpaused project fills its
+ * `backfillDays` before launch, then collects every new file; pausing is the only off switch.
  *
  * Semantic projects (projects with buckets, see ../semantic/) skip the zone/theme rules: every
  * English headline of the file is embedded in one batch and kept if it lands in a bucket.
@@ -252,7 +251,6 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
 
   /** Newest file in the window this project hasn't finished yet. */
   private async nextFile(p: ActiveProject, latest: string) {
-    // Without incoming news the window ends at the launch: backfill only.
     const atLaunch = dateToStamp(
       new Date(Math.floor(p.launchedAt.getTime() / 900_000) * 900_000),
     );

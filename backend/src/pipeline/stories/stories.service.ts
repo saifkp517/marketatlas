@@ -23,12 +23,8 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private readonly incidents: IncidentsService) {}
 
-  get enabled() {
-    return process.env.FETCH_ENABLED === '1';
-  }
-
   onModuleInit() {
-    if (this.enabled) this.scheduleNightly();
+    if (process.env.NODE_ENV !== 'test') this.scheduleNightly();
   }
 
   onModuleDestroy() {
