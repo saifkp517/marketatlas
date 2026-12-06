@@ -170,7 +170,7 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
           {bleed ? (
             <main className="relative min-h-0 flex-1 overflow-hidden">{children}</main>
           ) : (
-            <main className="min-h-0 flex-1 overflow-y-auto">
+            <main className="relative min-h-0 flex-1 overflow-y-auto">
               <div className="px-4 py-8 sm:px-8 md:px-10 md:py-9">
                 <div className="mx-auto max-w-[1120px]">{children}</div>
               </div>
