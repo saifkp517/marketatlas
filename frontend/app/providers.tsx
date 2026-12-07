@@ -4,6 +4,7 @@ import { AuthUIProvider } from "@daveyplate/better-auth-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { ChatDock } from "@/components/chat-dock";
 import { Toaster } from "@/components/ui/sonner";
 import { authClient } from "@/lib/auth-client";
 
@@ -23,6 +24,7 @@ export function Providers({ children }: { children: ReactNode }) {
       social={{ providers: ["google"] }}
     >
       {children}
+      <ChatDock />
       <Toaster theme="dark" position="bottom-right" />
     </AuthUIProvider>
   );

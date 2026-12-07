@@ -1,8 +1,10 @@
 "use client";
 
+import { setDock } from "@/components/chat-dock";
+
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, ArrowUpRight, Check as CheckIcon, ChevronDown, Copy, FileText, FlaskConical, Globe, Loader2, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check as CheckIcon, ChevronDown, Copy, FileText, FlaskConical, Globe, Loader2, SquarePen, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { authClient } from "@/lib/auth-client";
 import { Markdown } from "@/components/chat";
@@ -53,8 +55,6 @@ const WORKSPACE_SUGGESTIONS = ["What projects do I have?", "Set up a new project
 /** The sidebar's conversation list (in AppShell) and this page talk through window events. */
 export const CHAT_OPEN = "ma-chat:open";
 export const CHAT_CHANGED = "ma-chat:changed";
-/** Open (true), close (false) or toggle (null) the chat docked on the right. */
-export const CHAT_DOCK = "ma-chat:dock";
 export type ChatChanged = { sessions: Session[]; current: string | null };
 
 /** Project names by id, for labelling jobs (empty on shared pages). */
@@ -157,12 +157,13 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
   );
 
   // A ?project= link starts a fresh conversation there; otherwise the last one reopens.
+  // The docked panel always reopens the last one: it remounts on every page change.
   useEffect(() => {
     queueMicrotask(() => {
-      void open(startProject ? null : load(wsKey(orgId)));
+      void open(startProject && !docked ? null : load(wsKey(orgId)));
       void listSessions();
     });
-  }, [orgId, startProject, open, listSessions]);
+  }, [orgId, startProject, docked, open, listSessions]);
 
   /** Picking a project in the pill starts a new conversation on it. */
   const pickProject = (id: string | null) => {
@@ -281,10 +282,22 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
             {session && projectId && msgs.some((m) => m.role === "assistant") && (
               <ShareButton orgId={orgId} projectId={projectId} what="this conversation" target={{ type: "chat", id: session }} />
             )}
+            {docked && session && (
+              <button
+                type="button"
+                onClick={() => void open(null)}
+                disabled={!!busy}
+                aria-label="New chat"
+                title="New chat"
+                className="grid size-8 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg disabled:opacity-40"
+              >
+                <SquarePen size={15} strokeWidth={1.75} />
+              </button>
+            )}
             {docked && (
               <button
                 type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent<boolean | null>(CHAT_DOCK, { detail: false }))}
+                onClick={() => setDock(false)}
                 aria-label="Close chat panel"
                 title="Close chat"
                 className="grid size-8 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
