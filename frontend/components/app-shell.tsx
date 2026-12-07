@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Eye, LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plug, Plus, Users, X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { InviteBell } from "@/components/invite-bell";
 import { Logo } from "@/components/logo";
@@ -14,7 +14,7 @@ import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
 import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
 import { store, workspaceChatApi, type Session } from "@/lib/chat";
-import { CHAT_CHANGED, CHAT_OPEN, type ChatChanged } from "@/components/agent-chat";
+import { CHAT_CHANGED, CHAT_DOCK, CHAT_OPEN, ChatPage, type ChatChanged } from "@/components/agent-chat";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/", label: "Overview", icon: LayoutGrid },
@@ -34,6 +34,17 @@ function readRail() {
     return false;
   }
 }
+
+// The chat docked as a right-hand panel on desktop. Remembered per browser.
+const DOCK_KEY = "ma.chat.dock";
+function readDock() {
+  try {
+    return localStorage.getItem(DOCK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+const isDesktop = () => window.matchMedia("(min-width: 768px)").matches;
 
 type User = { id: string; name: string; email: string };
 
@@ -80,6 +91,23 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
   const [drawer, setDrawer] = useState(false);
   const [rail, setRail] = useState(readRail);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const [dock, setDock] = useState(readDock);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const v = (e as CustomEvent<boolean | null>).detail;
+      setDock((d) => {
+        const next = v ?? !d;
+        try {
+          localStorage.setItem(DOCK_KEY, next ? "1" : "0");
+        } catch {}
+        return next;
+      });
+    };
+    window.addEventListener(CHAT_DOCK, on);
+    return () => window.removeEventListener(CHAT_DOCK, on);
+  }, []);
+  const docked = dock && !pathname.startsWith("/chat");
+  const dockProject = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1] ?? null;
   const toggleRail = () =>
     setRail((r) => {
       try {
@@ -178,6 +206,14 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
           )}
         </div>
       </div>
+
+      {docked && (
+        <aside aria-label="Chat" className="hidden w-[400px] shrink-0 flex-col py-2 pr-2 md:flex">
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface">
+            <ChatPage projectParam={dockProject} docked />
+          </div>
+        </aside>
+      )}
     </div>
   );
 }
@@ -370,14 +406,22 @@ function ChatLink({ pathname, rail }: { pathname: string; rail: boolean }) {
   const go = (id: string | null) => {
     if (!orgId) return;
     store(`ma-chat:ws:${orgId}`, id);
-    if (onChat) window.dispatchEvent(new CustomEvent<string | null>(CHAT_OPEN, { detail: id }));
-    else router.push("/chat");
+    if (onChat || isDesktop()) {
+      window.dispatchEvent(new CustomEvent<boolean | null>(CHAT_DOCK, { detail: true }));
+      window.dispatchEvent(new CustomEvent<string | null>(CHAT_OPEN, { detail: id }));
+    } else router.push("/chat");
+  };
+  // On desktop the Chat link toggles the right-hand panel instead of leaving the page.
+  const toggleDock = (e: MouseEvent) => {
+    if (onChat || !isDesktop()) return;
+    e.preventDefault();
+    window.dispatchEvent(new CustomEvent<boolean | null>(CHAT_DOCK, { detail: null }));
   };
   const link = <NavLink href={project ? `/chat?project=${project}` : "/chat"} label="Chat" icon={MessageSquare} rail={rail} active={onChat} />;
-  if (rail) return link;
+  if (rail) return <div onClickCapture={toggleDock}>{link}</div>;
   return (
     <>
-      <div className="group/chat relative">
+      <div className="group/chat relative" onClickCapture={(e) => (e.target as HTMLElement).closest("a") && toggleDock(e)}>
         {link}
         <button
           type="button"

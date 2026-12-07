@@ -53,6 +53,8 @@ const WORKSPACE_SUGGESTIONS = ["What projects do I have?", "Set up a new project
 /** The sidebar's conversation list (in AppShell) and this page talk through window events. */
 export const CHAT_OPEN = "ma-chat:open";
 export const CHAT_CHANGED = "ma-chat:changed";
+/** Open (true), close (false) or toggle (null) the chat docked on the right. */
+export const CHAT_DOCK = "ma-chat:dock";
 export type ChatChanged = { sessions: Session[]; current: string | null };
 
 /** Project names by id, for labelling jobs (empty on shared pages). */
@@ -75,7 +77,7 @@ const toMsg =(m: StoredMessage, meta: Record<number, TurnMeta>): Msg => ({
 
 /** The workspace's chat. ?project= starts a new conversation on that project; without it the
  * last conversation reopens. Works with no projects at all: the agent can set one up. */
-export function ChatPage({ projectParam }: { projectParam: string | null }) {
+export function ChatPage({ projectParam, docked }: { projectParam: string | null; docked?: boolean }) {
   const { orgId, projects } = useProjects();
   if (!orgId || projects === null)
     return (
@@ -88,12 +90,12 @@ export function ChatPage({ projectParam }: { projectParam: string | null }) {
   const start = live.some((p) => p.id === projectParam) ? projectParam : null;
   return (
     <ProjectNames.Provider value={names}>
-      <Bench key={orgId} orgId={orgId} startProject={start} projects={live} />
+      <Bench key={orgId} orgId={orgId} startProject={start} projects={live} docked={docked} />
     </ProjectNames.Provider>
   );
 }
 
-function Bench({ orgId, startProject, projects }: { orgId: string; startProject: string | null; projects: { id: string; name: string }[] }) {
+function Bench({ orgId, startProject, projects, docked }: { orgId: string; startProject: string | null; projects: { id: string; name: string }[]; docked?: boolean }) {
   const chat = useMemo(() => workspaceChatApi(orgId), [orgId]);
   const names = useContext(ProjectNames);
   /** The conversation's project (null: the whole workspace). */
@@ -255,9 +257,9 @@ function Bench({ orgId, startProject, projects }: { orgId: string; startProject:
 
   return (
     <div className="relative flex h-full min-h-0">
-      {panel && <button type="button" aria-label="Close background research" onClick={() => setPanel(false)} className="fixed inset-0 z-30 bg-black/50 md:hidden" />}
+      {panel && <button type="button" aria-label="Close background research" onClick={() => setPanel(false)} className={docked ? "absolute inset-0 z-30 bg-black/50" : "fixed inset-0 z-30 bg-black/50 md:hidden"} />}
       {panel && (
-        <aside aria-label="Background research" className="absolute inset-y-0 left-0 z-40 flex w-[300px] max-w-[85vw] shrink-0 flex-col border-r border-line/60 bg-surface md:static md:z-auto">
+        <aside aria-label="Background research" className={`absolute inset-y-0 left-0 z-40 flex w-[300px] max-w-[85%] shrink-0 flex-col border-r border-line/60 bg-surface ${docked ? "" : "md:static md:z-auto"}`}>
           <JobsPanel jobs={jobs} loadReport={null} report={null} setReport={setReport} onCancel={cancel} />
         </aside>
       )}
@@ -278,6 +280,17 @@ function Bench({ orgId, startProject, projects }: { orgId: string; startProject:
           <div className="ml-auto flex items-center gap-1.5">
             {session && projectId && msgs.some((m) => m.role === "assistant") && (
               <ShareButton orgId={orgId} projectId={projectId} what="this conversation" target={{ type: "chat", id: session }} />
+            )}
+            {docked && (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent<boolean | null>(CHAT_DOCK, { detail: false }))}
+                aria-label="Close chat panel"
+                title="Close chat"
+                className="grid size-8 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+              >
+                <X size={15} strokeWidth={1.75} />
+              </button>
             )}
           </div>
         </header>
