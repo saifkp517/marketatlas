@@ -3,6 +3,7 @@
  * A topic is a story cluster (headlines grouped by embedding, merged stories followed to their
  * root) or a GDELT theme code. Counts are measured; the lifecycle tag is a rule over the counts.
  */
+import { backfillNote, readiness } from './readiness';
 import type { Pool } from 'pg';
 import { storyHeads } from '../stories/heads';
 import { STORY_ROOTS } from '../stories/roots';
@@ -165,10 +166,13 @@ export async function topics(
       });
     }
   }
+  const ready = kind === 'cluster' && !picked.length ? await readiness(projectId) : null;
   if (!picked.length)
     return insufficient(
       kind === 'cluster'
-        ? `a story cluster with ${TOPIC.minHeadlines}+ headlines in this range`
+        ? ready && !ready.backfillDone
+          ? `story clusters: stories are built after the backfill finishes${backfillNote(ready)}`
+          : `a story cluster with ${TOPIC.minHeadlines}+ headlines in this range`
         : `a theme (on under ${TOPIC.ubiquitousShare * 100}% of headlines) with ${TOPIC.minHeadlines}+ headlines in this range`,
     );
 

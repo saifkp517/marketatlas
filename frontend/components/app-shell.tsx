@@ -374,7 +374,7 @@ function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }
       {projects?.map((p) => (
         <NavLink
           key={p.id}
-          href={p.launchedAt ? `/projects/${p.id}` : `/projects/${p.id}/setup`}
+          href={`/projects/${p.id}`}
           label={p.name}
           active={pathname.startsWith(`/projects/${p.id}`)}
           dot={STATUS_DOT[p.status]}

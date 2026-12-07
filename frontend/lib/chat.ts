@@ -37,7 +37,7 @@ export type Job = {
   startedAt: string | null;
   finishedAt: string | null;
   deliveredAt: string | null;
-  /** A done project job: the draft's id (its editor is /projects/<id>/setup). */
+  /** A done project job: the draft's id (opens at /projects/<id>). */
   result?: { projectId?: string } | null;
 };
 export type JobReport = Job & { text: string | null; rendered: string | null; sources: Source[] | null; check: Check | null };

@@ -10,17 +10,7 @@
  */
 import type { Pool } from 'pg';
 import { AgentCancelled, AgentRunner } from '../llm/claude-agent';
-import type { Llm } from '../pipeline/agent/validate';
-import { draftDomainIfMissing } from '../pipeline/labels/domain';
-import {
-  checkSpec,
-  draftConfig,
-  launchDraft,
-  ProjectSpec,
-  saveDraftProject,
-  summarize,
-  templateConfig,
-} from './project-draft';
+import { checkSpec, cookDraft, launchDraft, ProjectSpec } from './project-draft';
 import type { CallTrace, KitchenHandle } from './capabilities';
 import { chefSystem } from './prompt';
 import {
@@ -52,12 +42,8 @@ export interface KitchenOptions {
   datasetInfo?: string;
   onFinished?: (job: JobRow) => void;
   onCall?: (jobId: string, c: CallTrace) => void;
-  /** The model call that drafts project configs (tests). */
-  llm?: Llm;
   /** After a project is launched (the app kicks its fetch loop here). */
   onLaunched?: (projectId: string) => void;
-  /** Drafts a launched project's domain definition (labeling waits for one); default Haiku via the CLI. */
-  draftDomain?: (projectId: string) => Promise<unknown>;
 }
 
 const secs = (from: string | null, to?: string | null) =>
@@ -93,7 +79,7 @@ export class Kitchen {
   propose(sessionId: string, spec: ProjectSpec): Promise<JobRow> {
     return this.enqueue(sessionId, {
       kind: 'project',
-      question: `New project "${spec.name}": ${spec.region}; ${spec.topics}; ${spec.backfillDays} days of history`,
+      question: `New project "${spec.name}": ${spec.topics}${spec.region ? `; ${spec.region}` : ''}; ${spec.backfillDays} days of history`,
       spec: spec as unknown as Record<string, unknown>,
     });
   }
@@ -111,12 +97,7 @@ export class Kitchen {
     if (!job.deliveredAt)
       throw new Error('show the user the draft summary first, and launch only after they confirm in a later message');
     const s = await getSession(this.db, sessionId);
-    await launchDraft(this.db, projectId, s?.createdBy ?? null);
-    void (this.o.draftDomain ?? ((id) => draftDomainIfMissing(this.db, id)))(projectId).catch((e: Error) =>
-      console.warn(`project ${projectId}: domain draft failed: ${e.message}`),
-    );
-    this.o.onLaunched?.(projectId);
-    return `project ${projectId} launched: fetching ${(job.spec as any)?.backfillDays ?? '?'} days of history has started`;
+    return launchDraft(this.orgId, projectId, s?.createdBy ?? null, (id) => this.o.onLaunched?.(id));
   }
 
   start(sessionId: string, projectId: string | null, question: string): Promise<JobRow> {
@@ -172,17 +153,11 @@ export class Kitchen {
     const spec = job.spec as unknown as ProjectSpec;
     let wrote: boolean;
     try {
-      const example = templateConfig();
-      const { config, usage } = await draftConfig(spec, example, { llm: this.o.llm, model: job.model, signal });
-      if (signal.aborted) return;
       const s = await getSession(this.db, job.sessionId);
-      const projectId = await saveDraftProject(this.db, {
-        organizationId: this.orgId,
-        createdBy: s?.createdBy ?? null,
-        spec,
-        config,
-      });
-      wrote = await finishProjectJob(this.db, job.id, { summary: summarize(projectId, spec, config), result: { projectId }, usage });
+      if (signal.aborted) return;
+      const { projectId, summary } = await cookDraft(this.orgId, s?.createdBy ?? null, spec);
+      if (signal.aborted) return;
+      wrote = await finishProjectJob(this.db, job.id, { summary, result: { projectId }, usage: {} });
     } catch (e) {
       if (signal.aborted) return;
       wrote = await finishJob(this.db, job.id, { error: (e as Error).message });

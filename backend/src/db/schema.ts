@@ -83,6 +83,8 @@ export const project = pgTable(
     // Null = draft: the editor autosaves to `draft`, nothing is fetched until launch.
     launchedAt: timestamp('launched_at', { withTimezone: true }),
     draft: jsonb('draft'),
+    // Creation steps after save (projects/project-domain-step.ts): { domain: { state, error, ... } }.
+    setup: jsonb('setup'),
     createdBy: byUser('created_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

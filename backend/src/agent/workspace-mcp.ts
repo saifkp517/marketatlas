@@ -21,6 +21,7 @@ import {
   intentToProject,
   SPEC_LIMITS,
 } from '../projects/semantic-create';
+import { previewSpec } from '../projects/spec-preview';
 import { WATCH_CONFIG } from '../watch/config';
 import type {
   WatchPatch,
@@ -311,12 +312,17 @@ const TOOLS: Tool[] = [
         description: { type: 'string', description: 'One sentence.' },
         backfillDays: {
           type: 'integer',
-          description: 'Days of history to fetch, default 7.',
+          description: `Days of history to fetch, default ${SPEC_LIMITS.defaultBackfillDays} (14 days are needed for weekday baselines).`,
         },
         buckets: {
           type: 'array',
           items: BUCKET,
           description: `1-${SPEC_LIMITS.bucketsMax} buckets; each needs >= 3 examples or >= 1 keyword.`,
+        },
+        allowSimilar: {
+          type: 'boolean',
+          description:
+            'Only after the user confirmed they want a new project although a similar one exists.',
         },
       },
       ['name', 'buckets'],
@@ -325,7 +331,24 @@ const TOOLS: Tool[] = [
       createProjectFromSpec(c.orgId, c.userId, a, {
         source: 'user',
         onCreated: c.kick,
+        allowSimilar: a.allowSimilar === true,
       }).then(projectSummary),
+  },
+  {
+    name: 'preview_project',
+    description:
+      'Dry run of a create_project spec against the last 24h of GDELT, nothing saved. Returns estimated headlines/day per bucket, sample hits, near misses, and existing projects on the same topic. ' +
+      'Call it before create_project; show the user the numbers; if a similar project exists, offer to edit it instead.',
+    inputSchema: obj(
+      {
+        name: { type: 'string' },
+        description: { type: 'string' },
+        backfillDays: { type: 'integer' },
+        buckets: { type: 'array', items: BUCKET },
+      },
+      ['name', 'buckets'],
+    ),
+    run: (c, a) => previewSpec(c.orgId, a),
   },
   {
     name: 'create_project_from_intent',
@@ -340,6 +363,7 @@ const TOOLS: Tool[] = [
             "What to monitor, in the user's words plus any context you know.",
         },
         backfillDays: { type: 'integer' },
+        allowSimilar: { type: 'boolean' },
       },
       ['intent'],
     ),
@@ -347,6 +371,7 @@ const TOOLS: Tool[] = [
       intentToProject(c.orgId, c.userId, str(a.intent, 'intent', 2000), {
         backfillDays: int(a.backfillDays, 'backfillDays', 1, 365),
         onCreated: c.kick,
+        allowSimilar: a.allowSimilar === true,
       }).then(projectSummary),
   },
   {

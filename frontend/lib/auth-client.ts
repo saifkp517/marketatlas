@@ -57,8 +57,15 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     const body = await res.json().catch(() => null);
     return res.ok
       ? { data: body as T, error: null }
-      : { data: null, error: { message: (body as { message?: string } | null)?.message ?? "That didn't work. Try again." } };
+      : {
+          data: null,
+          error: {
+            message: (body as { message?: string } | null)?.message ?? "That didn't work. Try again.",
+            status: res.status,
+            body: body as Record<string, unknown> | null,
+          },
+        };
   } catch {
-    return { data: null, error: { message: "Can't reach the server. Try again." } };
+    return { data: null, error: { message: "Can't reach the server. Try again.", status: 0, body: null } };
   }
 }

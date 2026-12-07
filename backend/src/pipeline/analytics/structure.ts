@@ -16,6 +16,7 @@ import type { Pool } from 'pg';
 import { outletKey } from '../stories/sampler';
 import { countryName, humanize, humanizeTheme } from './reference';
 import { chi2Homogeneity, shares, tvd } from './stats';
+import { backfillNote, readiness } from './readiness';
 import { insufficient, meta, type Insufficient, type Meta, type Window } from './window';
 
 type Q = Pick<Pool, 'query'>;
@@ -194,9 +195,16 @@ export async function structure(
     [...range],
   );
   const { c: nC, p: nP } = n.rows[0];
-  if (w.prev.covered < STRUCTURE.minPrevCover || nP < STRUCTURE.minHeadlines || nC < STRUCTURE.minHeadlines)
+  // Coverage first: an earlier window the project never fetched is the blocker, not the count.
+  if (w.prev.covered < STRUCTURE.minPrevCover) {
+    const r = await readiness(projectId);
     return insufficient(
-      `${STRUCTURE.minHeadlines}+ headlines in each of two equal windows (now ${nC}, before ${nP}, previous window ${Math.round(w.prev.covered * 100)}% covered by data)`,
+      `data for the earlier window (${w.prev.from.toISOString().slice(0, 10)} to ${w.prev.to.toISOString().slice(0, 10)}): only ${Math.round(w.prev.covered * 100)}% of it is covered${backfillNote(r)}. Pick a shorter range, or extend the project's history`,
+    );
+  }
+  if (nP < STRUCTURE.minHeadlines || nC < STRUCTURE.minHeadlines)
+    return insufficient(
+      `${STRUCTURE.minHeadlines}+ headlines in each of two equal windows (now ${nC}, before ${nP}). The topic is thin here: broaden a bucket or pick a longer range`,
     );
 
   // Publisher strata: the busiest publishers across both windows, everything else together.

@@ -1,13 +1,19 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { db, pool, schema } from '../db/client';
-import { draftDomainIfMissing } from '../pipeline/labels/domain';
 import { buildRules } from '../pipeline/classify/classify';
 import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
 import {
   FetchService,
   MAX_BACKFILL_DAYS,
 } from '../pipeline/fetch/fetch.service';
-import { createProjectFromSpec, intentToProject } from './semantic-create';
+import { ensureDomain, ensureMissingDomains } from './project-domain-step';
+import {
+  createProjectFromSpec,
+  draftSpec,
+  getProjectSpec,
+  intentToProject,
+} from './semantic-create';
+import { previewSpec } from './spec-preview';
 
 export function checkDays(d: unknown): number | undefined {
   if (d === undefined || d === null) return undefined;
@@ -53,8 +59,13 @@ export interface NewProject {
 
 /** What POST /api/workspaces/:orgId/projects does. The seed script calls the same method. */
 @Injectable()
-export class ProjectsService {
+export class ProjectsService implements OnModuleInit {
   constructor(private readonly fetcher: FetchService) {}
+
+  /** Launched projects left without a domain (an older silent failure) get one now. */
+  onModuleInit() {
+    void ensureMissingDomains(pool);
+  }
 
   /** Validate, save the project with config v1 already launched, and start the fetch loop. */
   async createAndLaunch(
@@ -98,10 +109,23 @@ export class ProjectsService {
     this.fetcher.kick();
   }
 
-  /** A semantic project from a spec an outside agent wrote (see ./semantic-create.ts). */
-  createFromSpec(orgId: string, userId: string | null, spec: unknown) {
+  /** A semantic project from a spec (the manual dialog or an outside agent). See ./semantic-create.ts. */
+  createFromSpec(
+    orgId: string,
+    userId: string | null,
+    spec: unknown,
+    o: {
+      allowSimilar?: boolean;
+      projectId?: string;
+      refetch?: boolean;
+      source?: 'user' | 'web';
+    } = {},
+  ) {
     return createProjectFromSpec(orgId, userId, spec, {
-      source: 'user',
+      source: o.source ?? 'user',
+      allowSimilar: o.allowSimilar,
+      projectId: o.projectId,
+      refetch: o.refetch,
       onCreated: () => this.kick(),
     });
   }
@@ -118,24 +142,21 @@ export class ProjectsService {
       onCreated: () => this.fetcher.kick(),
     });
   }
+
+  draftSpec(intent: string, backfillDays?: unknown) {
+    return draftSpec(intent, checkDays(backfillDays));
+  }
+
+  preview(orgId: string, spec: unknown, projectId?: string) {
+    return previewSpec(orgId, spec, { skipProjectId: projectId });
+  }
+
+  getSpec(orgId: string, projectId: string) {
+    return getProjectSpec(orgId, projectId);
+  }
 }
 
-const domainLog = new Logger('ProjectDomain');
-/**
- * After launch, Haiku drafts the project's domain definition (labeling waits for one). Runs in
- * the background; if the claude CLI is missing or fails, it is logged and the definition can be
- * written with PUT .../domain.
- */
+/** After launch: the tracked domain step (project-domain-step.ts); never throws. */
 export function draftDomainLater(projectId: string) {
-  void draftDomainIfMissing(pool, projectId)
-    .then(
-      (d) =>
-        d &&
-        domainLog.log(
-          `project ${projectId}: drafted domain "${d.domain}" v${d.version}`,
-        ),
-    )
-    .catch((e: Error) =>
-      domainLog.warn(`project ${projectId}: domain draft failed: ${e.message}`),
-    );
+  void ensureDomain(pool, projectId);
 }

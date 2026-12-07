@@ -11,7 +11,9 @@ import { api, authClient } from "@/lib/auth-client";
 import { spanLabel, useIntel, type ProjectSummary } from "@/lib/intel";
 import { useProjectShare } from "@/lib/project-share";
 import { deleteProject, projectsPath, type Project } from "@/lib/projects";
+import { ProjectDialog } from "@/components/new-project-dialog";
 import { ProjectShareButton } from "./share-dialog";
+import { SetupStatus } from "./setup-status";
 
 const TABS = [
   { href: "", label: "Overview" },
@@ -36,13 +38,16 @@ export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => 
 
 function Inner({ id, token, children }: { id: string; token: string | null; children: (ctx: ProjectContext) => ReactNode }) {
   const pathname = usePathname();
-  const launchedNote = useSearchParams().get("setup") === "launched";
   const { data: org } = authClient.useActiveOrganization();
   const orgId = token ? SHARED_ORG : org?.id;
   const [project, setProject] = useState<{ orgId: string; p: Project } | null>(null);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const editParam = useSearchParams().get("edit") === "1";
+  const [editingState, setEditing] = useState(false);
+  const editing = editingState || editParam;
+  const [reloadKey, setReloadKey] = useState(0);
   const { data: summary, reload: refreshSummary } = useIntel<ProjectSummary>(
     project ? orgId : undefined,
     project ? `/projects/${id}/overview/summary` : null,
@@ -61,7 +66,7 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
     return () => {
       live = false;
     };
-  }, [orgId, id, token]);
+  }, [orgId, id, token, reloadKey]);
 
   async function remove() {
     if (!orgId || !project) return;
@@ -125,10 +130,10 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
                   <MenuItem
                     onClick={() => {
                       close();
-                      router.push(`${base}/setup`);
+                      setEditing(true);
                     }}
                   >
-                    Edit setup
+                    {project.p.launchedAt ? "Edit project" : "Review draft"}
                   </MenuItem>
                   <MenuItem
                     tone="danger"
@@ -161,10 +166,23 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
           ))}
         </nav>
       </header>
-      {launchedNote && !token && (
-        <p role="status" className="mb-6 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px] text-fg-2">
-          This project is already running, so its setup is locked. Areas and signals are fixed once news is being fetched.
-        </p>
+      {!token && (
+        <SetupStatus orgId={project.orgId} project={project.p} onReview={() => setEditing(true)} onChanged={() => setReloadKey((k) => k + 1)} />
+      )}
+      {!token && (
+        <ProjectDialog
+          orgId={project.orgId}
+          projectId={id}
+          open={editing}
+          onClose={() => {
+            setEditing(false);
+            if (editParam) router.replace(`/projects/${id}`);
+          }}
+          onSaved={() => {
+            setReloadKey((k) => k + 1);
+            refreshSummary();
+          }}
+        />
       )}
       {error && (
         <p role="alert" className="mb-4 text-[13px] text-danger">

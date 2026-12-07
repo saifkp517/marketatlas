@@ -9,8 +9,7 @@ import { Loading } from "@/components/intel";
 import { MenuItem, Popover } from "@/components/popover";
 import { authClient } from "@/lib/auth-client";
 import { deleteProject, setCollecting, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
-import { TEMPLATES } from "@/lib/templates";
-import { mono, solid } from "@/lib/ui";
+import { solid } from "@/lib/ui";
 
 // Projects home: a call to action with templates when empty, a list otherwise.
 export default function Home() {
@@ -20,12 +19,12 @@ export default function Home() {
 function Overview({ name }: { name: string }) {
   const { data: org } = authClient.useActiveOrganization();
   const { orgId, projects } = useProjects();
-  const [dialog, setDialog] = useState<{ template: string } | null>(null);
+  const [dialog, setDialog] = useState(false);
 
   if (!orgId || !projects) return <Loading what="Loading projects" />;
 
   const modal = (
-    <NewProjectDialog orgId={orgId} open={!!dialog} template={dialog?.template ?? ""} onClose={() => setDialog(null)} />
+    <NewProjectDialog orgId={orgId} open={dialog} onClose={() => setDialog(false)} />
   );
 
   if (!projects.length)
@@ -36,24 +35,10 @@ function Overview({ name }: { name: string }) {
           <br />
           <span className="text-fg-3">{org?.name ?? "Your workspace"} is ready.</span>
         </h1>
-        <button type="button" className={`${solid} mt-8 gap-2`} onClick={() => setDialog({ template: "" })}>
+        <button type="button" className={`${solid} mt-8 gap-2`} onClick={() => setDialog(true)}>
           <Plus size={16} strokeWidth={1.75} aria-hidden />
           Create your first project
         </button>
-        <p className={`${mono} mt-12 mb-3`}>Or start from a template</p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {TEMPLATES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setDialog({ template: t.id })}
-              className="rounded-xl border border-line bg-surface-2 p-5 text-left transition-colors hover:border-line-strong hover:bg-surface-3"
-            >
-              <span className="block text-[15px] text-fg">{t.name}</span>
-              <span className="mt-1 block text-[13px] text-fg-3">{t.blurb}</span>
-            </button>
-          ))}
-        </div>
         {modal}
       </section>
     );
@@ -64,7 +49,7 @@ function Overview({ name }: { name: string }) {
         title="Projects"
         description={`${projects.length} in ${org?.name ?? "this workspace"}`}
         action={
-          <button type="button" className={`${solid} gap-2`} onClick={() => setDialog({ template: "" })}>
+          <button type="button" className={`${solid} gap-2`} onClick={() => setDialog(true)}>
             <Plus size={16} strokeWidth={1.75} aria-hidden />
             New project
           </button>
@@ -84,7 +69,7 @@ function Card({ p, orgId }: { p: Project; orgId: string }) {
   const [busy, setBusy] = useState(false);
   const zones = Object.keys((p.draft?.zones as { zones?: object } | undefined)?.zones ?? {}).length;
   const markets = Object.keys((p.draft?.markets as { markets?: object } | undefined)?.markets ?? {}).length;
-  const href = p.launchedAt ? `/projects/${p.id}` : `/projects/${p.id}/setup`;
+  const href = `/projects/${p.id}`;
   const live = !!p.launchedAt;
   const on = live && !p.fetchPaused;
   const toggle = async () => {

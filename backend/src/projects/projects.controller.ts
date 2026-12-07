@@ -249,6 +249,85 @@ export class ProjectsController {
     );
   }
 
+  /** Sonnet with web search drafts a spec from one intent. Nothing is saved. */
+  @Post('draft-spec')
+  @HttpCode(200)
+  async draftSpec(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Body() body: { intent?: string; backfillDays?: number },
+  ) {
+    await this.requireEditor(req, orgId);
+    return this.projects.draftSpec(body?.intent ?? '', body?.backfillDays);
+  }
+
+  /** Dry run of a spec on the last day of GDELT + similar projects. Nothing is saved. */
+  @Post('preview')
+  @HttpCode(200)
+  async preview(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Body() body: { spec?: unknown; projectId?: string },
+  ) {
+    await this.requireEditor(req, orgId);
+    return this.projects.preview(orgId, body?.spec, body?.projectId);
+  }
+
+  /** Create a launched semantic project from a spec written by hand (409 if one this close exists). */
+  @Post('from-spec')
+  async createFromSpecRoute(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Body() body: { spec?: unknown; allowSimilar?: boolean },
+  ) {
+    const me = await this.requireEditor(req, orgId);
+    return this.projects.createFromSpec(orgId, me.userId, body?.spec, {
+      allowSimilar: !!body?.allowSimilar,
+    });
+  }
+
+  /** The project's spec for the edit dialog. */
+  @Get(':projectId/spec')
+  async getSpec(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    return this.projects.getSpec(orgId, projectId);
+  }
+
+  /** Save a spec into this project: launches a draft, or edits a running project's buckets. */
+  @Put(':projectId/spec')
+  async putSpec(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Body() body: { spec?: unknown; allowSimilar?: boolean; refetch?: boolean },
+  ) {
+    const me = await this.requireEditor(req, orgId);
+    await this.requireProject(orgId, projectId);
+    return this.projects.createFromSpec(orgId, me.userId, body?.spec, {
+      projectId,
+      allowSimilar: !!body?.allowSimilar,
+      refetch: !!body?.refetch,
+    });
+  }
+
+  /** Run the classifier-domain step again (it also falls back on its own). */
+  @Post(':projectId/setup/domain')
+  @HttpCode(202)
+  async retryDomain(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireEditor(req, orgId);
+    await this.requireProject(orgId, projectId);
+    draftDomainLater(projectId);
+    return { ok: true };
+  }
+
   @Post()
   async create(
     @Req() req: Request,

@@ -202,18 +202,20 @@ export const RESEARCH_CAPABILITIES: Capability[] = [
   {
     name: 'proposeProject',
     description:
-      'Start drafting a NEW monitoring project (a new GDELT news feed with its own zones and topics). The researcher writes the ' +
-      'config in the background and saves an unlaunched draft; nothing is fetched. Its summary arrives as a research update. ' +
-      'Ask the user first for anything missing: where (region), what to watch (topics) and how many days of history to fetch.',
+      'Start drafting a NEW monitoring project (a news feed that keeps English headlines matching its topic buckets). In the background the ' +
+      'researcher searches the web, writes the buckets with real example headlines, dry-runs them on the last day of news and saves an ' +
+      'unlaunched draft; nothing is fetched. Its summary (volume per bucket, sample hits, similar existing projects) arrives as a research update. ' +
+      'Ask the user first what to watch (topics) if unclear; region, example headlines and days of history are optional.',
     inputSchema: obj(
       {
         name: { type: 'string', description: 'short project name' },
         description: { type: 'string', description: 'one sentence, optional' },
-        region: { type: 'string', description: 'where: places, seas, countries, in the user\'s words' },
-        topics: { type: 'string', description: 'what to watch: events, actors, markets, in the user\'s words' },
-        backfillDays: { type: 'integer', description: 'days of history to fetch on launch, as the user said' },
+        topics: { type: 'string', description: 'what to watch: events, actors, markets, in the user\'s words plus context you know' },
+        region: { type: 'string', description: 'where, if the user named a place (optional)' },
+        examples: { type: 'array', items: { type: 'string' }, description: 'headlines the user gave as examples (optional)' },
+        backfillDays: { type: 'integer', description: 'days of history to fetch on launch; default 15 (charts need 14)' },
       },
-      ['name', 'region', 'topics', 'backfillDays'],
+      ['name', 'topics'],
     ),
     evidence: false,
     run: (t, a) => kitchen(t).propose(a),
@@ -221,7 +223,7 @@ export const RESEARCH_CAPABILITIES: Capability[] = [
   {
     name: 'launchProject',
     description:
-      'Launch a drafted project: its config is saved and fetching starts. Only after the user saw the draft summary and said yes ' +
+      'Launch a drafted project: its buckets are saved and fetching starts. Only after the user saw the draft summary and said yes ' +
       'to launching it in a later message. Refused otherwise.',
     inputSchema: obj({ projectId: { type: 'string', description: 'the draft project id from its summary' } }, ['projectId']),
     evidence: false,

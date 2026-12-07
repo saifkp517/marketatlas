@@ -15,6 +15,7 @@
 import type { Pool } from 'pg';
 import { madSigma, median } from './stats';
 import { insufficient, meta, type Insufficient, type Meta, type Window } from './window';
+import { backfillNote, readiness } from './readiness';
 
 type Q = Pick<Pool, 'query'>;
 const HOUR = 3_600_000;
@@ -301,7 +302,7 @@ export async function anomalies(
     points.push({ t, observed: counts.get(t) ?? 0 });
   if (points.length < ANOMALY.minHistoryHours)
     return insufficient(
-      `at least ${ANOMALY.minHistoryHours} hours of headline history to estimate a baseline (this project has ${points.length})`,
+      `at least ${ANOMALY.minHistoryHours} hours of headline history to estimate a baseline (this project has ${points.length})${backfillNote(await readiness(projectId))}`,
     );
 
   const factors = seasonalFactors(points);

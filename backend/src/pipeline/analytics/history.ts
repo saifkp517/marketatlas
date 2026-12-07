@@ -116,7 +116,7 @@ export async function history(
       continue;
     }
     if (covered < 0.5) {
-      comparisons.push({ ...base, counts: [], mean: 0, total: 0, available: false, reason: `the project only has ${Math.round(covered * 100)}% of that period (data starts ${w.first.toISOString().slice(0, 10)})` });
+      comparisons.push({ ...base, counts: [], mean: 0, total: 0, available: false, reason: `the project only has ${Math.round(covered * 100)}% of that period (data starts ${w.first.toISOString().slice(0, 10)}); a ${Math.ceil((o.ms + len) / DAY)}+ day history covers it` });
       continue;
     }
     const counts = await series(pool, projectId, metric, from, to, sec, w.buckets);

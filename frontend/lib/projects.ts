@@ -13,18 +13,52 @@ export type Project = {
   fetchPaused: boolean;
   launchedAt: string | null;
   draft: Draft | null;
+  /** Creation steps after save; the domain step is tracked here (backend project-domain-step.ts). */
+  setup?: { domain?: { state: "running" | "ok" | "fallback" | "failed"; error?: string; attempts?: number; at: string } } | null;
   status: ProjectStatus;
   progress: number;
   createdAt: string;
   updatedAt: string;
 };
 
-// What the setup editor autosaves. Shapes match the backend's zones/markets config.
+// An unlaunched project's saved state: the agent's semantic spec (older drafts: zones/markets).
 export type Draft = {
+  semantic?: Spec;
   zones?: Record<string, unknown>;
   markets?: Record<string, unknown>;
   backfillDays?: number;
 };
+
+// A semantic project's spec: what the project dialog edits and the backend saves.
+export type SpecBucket = {
+  name: string;
+  description: string;
+  keywords: string[];
+  examples: string[];
+  negatives: string[];
+  /** Set by hand; absent = computed from the headlines. */
+  threshold?: number;
+};
+export type Spec = { name: string; description?: string; backfillDays?: number; buckets: SpecBucket[] };
+
+export type BucketPreview = {
+  name: string;
+  threshold: number;
+  suggestedThreshold: number;
+  perDay: number;
+  top: string[];
+  borderline: string[];
+  nearMisses: string[];
+};
+export type SimilarProject = { projectId: string; name: string; similarity: number; launched: boolean };
+export type SpecPreview = {
+  sample: { files: number; headlines: number; hours: number };
+  perDay: number;
+  buckets: BucketPreview[];
+  similar: SimilarProject[];
+  warnings: string[];
+};
+export const DEFAULT_BACKFILL_DAYS = 15;
 
 export const projectsPath = (orgId: string) => `/api/workspaces/${orgId}/projects`;
 
@@ -59,13 +93,6 @@ export function useProjects() {
 
   // Hide a list that belongs to the previous workspace.
   return { orgId, projects: state.orgId === orgId ? state.list : null };
-}
-
-export async function createDraft(orgId: string, name: string, draft?: Draft) {
-  const res = await api<Project>(`${projectsPath(orgId)}/drafts`, { method: "POST", body: { name } });
-  if (res.data && draft) await api(`${projectsPath(orgId)}/${res.data.id}/draft`, { method: "PUT", body: { draft } });
-  refreshProjects();
-  return res;
 }
 
 export async function deleteProject(orgId: string, id: string) {

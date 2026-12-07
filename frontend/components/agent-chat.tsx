@@ -54,6 +54,19 @@ const WORKSPACE_SUGGESTIONS = ["What projects do I have?", "Set up a new project
 
 /** The sidebar's conversation list (in AppShell) and this page talk through window events. */
 export const CHAT_OPEN = "ma-chat:open";
+/** Put text in the composer (focused, not sent): the project dialog's "ask the agent instead". */
+export const CHAT_PREFILL = "ma-chat:prefill";
+// Held until a composer takes it: opening a new chat can remount the composer after the event.
+let pendingPrefill: string | null = null;
+export function prefillChat(text: string) {
+  pendingPrefill = text;
+  window.dispatchEvent(new CustomEvent(CHAT_PREFILL, { detail: text }));
+}
+const takePrefill = () => {
+  const t = pendingPrefill;
+  pendingPrefill = null;
+  return t;
+};
 export const CHAT_CHANGED = "ma-chat:changed";
 export type ChatChanged = { sessions: Session[]; current: string | null };
 
@@ -620,8 +633,22 @@ function Details({ m }: { m: Msg }) {
 }
 
 function Composer({ busy, onSend, picker, autoFocus, hint }: { busy: boolean; hint: string; onSend: (text: string) => void; picker: ReactNode; autoFocus?: boolean }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => takePrefill() ?? "");
   const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const on = () => {
+      const t = takePrefill();
+      if (t === null) return;
+      setDraft(t);
+      requestAnimationFrame(() => {
+        const el = ref.current;
+        el?.focus();
+        el?.setSelectionRange(el.value.length, el.value.length);
+      });
+    };
+    window.addEventListener(CHAT_PREFILL, on);
+    return () => window.removeEventListener(CHAT_PREFILL, on);
+  }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -738,7 +765,7 @@ function JobProject({ j }: { j: Job }) {
     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[12px] text-fg-4">
       {on && <span>on {on}</span>}
       {draft && (
-        <Link href={`/projects/${draft}/setup`} className="inline-flex items-center gap-1 text-fg-2 underline-offset-2 hover:text-fg hover:underline">
+        <Link href={`/projects/${draft}`} className="inline-flex items-center gap-1 text-fg-2 underline-offset-2 hover:text-fg hover:underline">
           Open draft <ArrowUpRight size={12} />
         </Link>
       )}

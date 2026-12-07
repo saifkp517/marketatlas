@@ -11,6 +11,7 @@
  * Category = the classifier's reason for the cluster's incident headlines, or the most common
  * GDELT CAMEO event type among its linked events.
  */
+import { backfillNote, readiness } from './readiness';
 import type { Pool } from 'pg';
 import { INCIDENT_CONFIDENCE } from '../overview/shapes';
 import { STORY_ROOTS } from '../stories/roots';
@@ -166,10 +167,16 @@ export async function events(
 ): Promise<EventsResult | Insufficient> {
   const rows = await eventRows(pool, projectId, w.from, w.to, w.bucketMs / 1000);
   if (!rows.length) return insufficient('headlines in this time range');
-  if (!rows.some((r) => r.status !== 'unclassified'))
+  if (!rows.some((r) => r.status !== 'unclassified')) {
+    const r = await readiness(projectId);
     return insufficient(
-      'classifier labels: this project has no incident/commentary definition yet, or labeling has not reached these headlines',
+      r.domain === 'ok' || r.domain === 'fallback'
+        ? `classifier labels: labeling has not reached these headlines yet${backfillNote(r)}`
+        : r.domain === 'failed'
+          ? 'a classifier domain: setting it up failed. Retry it from the status bar on the project page'
+          : 'a classifier domain: it is being set up, labels start right after',
     );
+  }
   const n = w.buckets;
   const isNew = (r: EventRow) => r.status === 'new';
   const copies = Array(n).fill(0);

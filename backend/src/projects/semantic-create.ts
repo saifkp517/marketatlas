@@ -13,17 +13,25 @@
  * Exported as plain functions so the MCP tools can call them; the HTTP route goes through
  * ProjectsService.createFromIntent, which also kicks the fetcher.
  */
-import { BadRequestException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db, pool, schema } from '../db/client';
 import { runClaude } from '../llm/claude-cli';
 import { MAX_BACKFILL_DAYS } from '../pipeline/fetch/limits';
-import { draftDomainIfMissing } from '../pipeline/labels/domain';
-import { bucketThreshold, SEMANTIC_CONFIG } from '../pipeline/semantic/match';
-import { embedAll } from '../pipeline/semantic/ingest';
+import { SEMANTIC_CONFIG } from '../pipeline/semantic/match';
 import { defaultEmbedder } from '../pipeline/stories/embedder';
 import type { Embedder } from '../pipeline/stories/embedder';
+import { ensureDomain } from './project-domain-step';
+import {
+  embedSpec,
+  similarProjects,
+  type SimilarProject,
+} from './spec-preview';
 
-const log = new Logger('SemanticCreate');
 const C = SEMANTIC_CONFIG;
 
 export interface IntentOptions {
@@ -32,10 +40,13 @@ export interface IntentOptions {
   /** Called after the project is saved (the fetcher's kick). */
   onCreated?: (projectId: string) => void;
   embedder?: Embedder;
+  allowSimilar?: boolean;
 }
 
 export interface IntentSummary {
   projectId: string;
+  /** created: a new project; launched: a saved draft went live; updated: an edit. */
+  action: 'created' | 'launched' | 'updated';
   name: string;
   buckets: {
     name: string;
@@ -61,7 +72,10 @@ export const SPEC_LIMITS = {
   keywords: 12,
   examples: C.examplesMax,
   negatives: C.negativesMax,
-  defaultBackfillDays: 7,
+  /** 14 days for the weekday factor of observed-vs-expected, plus one day of margin. */
+  defaultBackfillDays: 15,
+  thresholdMin: 0.3,
+  thresholdMax: 0.95,
 };
 
 export interface ProjectSpec {
@@ -76,6 +90,12 @@ export interface SpecOptions {
   source?: 'web' | 'user';
   onCreated?: (projectId: string) => void;
   embedder?: Embedder;
+  /** Save into this project: launch it if it is a draft, otherwise edit its buckets. */
+  projectId?: string;
+  /** Skip the "the workspace already watches this" check (the user saw it and went ahead). */
+  allowSimilar?: boolean;
+  /** Edit only: forget which GDELT files were processed, so the whole window is matched again. */
+  refetch?: boolean;
 }
 
 export interface PlannedBucket {
@@ -84,15 +104,13 @@ export interface PlannedBucket {
   keywords: string[];
   examples: string[];
   negatives: string[];
+  /** Set by hand; otherwise computed from the headlines (bucketThreshold). */
+  threshold?: number;
 }
 interface Plan {
   name: string;
   description: string;
   buckets: PlannedBucket[];
-}
-interface Labeled {
-  title: string;
-  kind: 'example' | 'negative';
 }
 
 function json<T>(text: string, open = '{', close = '}'): T {
@@ -122,6 +140,23 @@ Split the user's intent into ${C.bucketsMin}-${C.bucketsMax} buckets. For each b
 Reply with JSON only, no prose:
 {"name": "short project name", "description": "one sentence",
  "buckets": [{"name": "...", "description": "...", "keywords": [...], "examples": [...], "negatives": [...]}]}`;
+
+/** Sonnet with web search writes a spec from one intent. Nothing is saved. */
+export async function draftSpec(
+  intent: string,
+  backfillDays?: number,
+): Promise<ProjectSpec & { backfillDays: number }> {
+  intent = intent?.trim() ?? '';
+  if (!intent)
+    throw new BadRequestException({ message: 'intent is required.' });
+  const p = await write(intent);
+  return {
+    name: p.name,
+    description: p.description || intent.slice(0, 500),
+    backfillDays: checkSpecDays(backfillDays),
+    buckets: p.buckets,
+  };
+}
 
 async function write(intent: string): Promise<Plan> {
   const r = await runClaude({
@@ -160,18 +195,17 @@ export async function intentToProject(
   intent = intent?.trim() ?? '';
   if (!intent)
     throw new BadRequestException({ message: 'intent is required.' });
-  const days = checkSpecDays(opts.backfillDays);
-  const p = await write(intent);
+  const p = await draftSpec(intent, opts.backfillDays);
   return createProjectFromSpec(
     orgId,
     userId,
+    { ...p, name: opts.name?.trim() || p.name },
     {
-      name: opts.name?.trim() || p.name,
-      description: p.description || intent,
-      backfillDays: days,
-      buckets: p.buckets,
+      source: 'web',
+      onCreated: opts.onCreated,
+      embedder: opts.embedder,
+      allowSimilar: opts.allowSimilar,
     },
-    { source: 'web', onCreated: opts.onCreated, embedder: opts.embedder },
   );
 }
 
@@ -220,6 +254,11 @@ export function checkSpec(
       examples: capList(b.examples, L.examples, L.headlineChars),
       negatives: capList(b.negatives, L.negatives, L.headlineChars),
     };
+    if (b.threshold !== undefined && b.threshold !== null) {
+      const t = Number(b.threshold);
+      if (Number.isFinite(t))
+        out.threshold = Math.min(L.thresholdMax, Math.max(L.thresholdMin, t));
+    }
     const tag = `buckets[${i}]${out.name ? ` "${out.name}"` : ''}`;
     if (!out.name) errors.push(`${tag}: name is required`);
     if (!out.description) errors.push(`${tag}: description is required`);
@@ -250,9 +289,36 @@ export function checkSpec(
   };
 }
 
+/** Drop repeated headlines inside each bucket (case and spacing ignored). */
+function dedupeSpec(p: ProjectSpec, warnings: string[]): ProjectSpec {
+  return {
+    ...p,
+    buckets: p.buckets.map((b) => {
+      const seen = new Set<string>();
+      const keep = (t: string) => {
+        const k = t.toLowerCase().replace(/\s+/g, ' ');
+        return !seen.has(k) && !!seen.add(k);
+      };
+      const examples = b.examples.filter(keep);
+      const negatives = b.negatives.filter(keep);
+      if (examples.length < C.examplesMin)
+        warnings.push(
+          `"${b.name}": only ${examples.length} examples (keywords still match)`,
+        );
+      if (negatives.length < C.negativesMin)
+        warnings.push(`"${b.name}": only ${negatives.length} negatives`);
+      return { ...b, examples, negatives };
+    }),
+  };
+}
+
 /**
- * Steps 2-3 for a ready spec: embed every headline, compute each bucket's threshold from them
- * (never taken from the spec), save in one transaction, kick the fetcher.
+ * Save a ready spec: embed every headline, thresholds from them unless set by hand, and in one
+ * transaction either create a launched project, launch a saved draft (opts.projectId, not yet
+ * launched) or edit a running one (opts.projectId, launched: buckets matched by name are
+ * updated, new ones added, missing ones removed). Refuses with 409 + the matches when the
+ * workspace already has a project this close, unless opts.allowSimilar. Then the domain step
+ * runs in the background, tracked in project.setup (project-domain-step.ts).
  */
 export async function createProjectFromSpec(
   orgId: string,
@@ -260,108 +326,255 @@ export async function createProjectFromSpec(
   rawSpec: unknown,
   opts: SpecOptions = {},
 ): Promise<IntentSummary> {
-  const p = checkSpec(rawSpec);
-  const { name, backfillDays: days } = p;
   const warnings: string[] = [];
-  const labeled: Labeled[][] = p.buckets.map((b) => {
-    const seen = new Set<string>();
-    const keep = (t: string) => {
-      const k = t.toLowerCase().replace(/\s+/g, ' ');
-      return !seen.has(k) && !!seen.add(k);
-    };
-    const ex = b.examples.filter(keep);
-    const neg = b.negatives.filter(keep);
-    if (ex.length < C.examplesMin)
-      warnings.push(
-        `"${b.name}": only ${ex.length} examples (keywords still match)`,
+  const checked = checkSpec(rawSpec);
+  const p = dedupeSpec(checked, warnings);
+  const { name, backfillDays: days } = checked;
+  const vecs = await embedSpec(p, opts.embedder ?? defaultEmbedder());
+  const thresholds = p.buckets.map((b, i) => b.threshold ?? vecs[i].suggested);
+
+  if (!opts.allowSimilar) {
+    const similar = await similarProjects(
+      orgId,
+      vecs.flatMap((v) => v.examples),
+      opts.projectId,
+    );
+    if (similar.length) throw similarConflict(similar);
+  }
+
+  let existing: typeof schema.project.$inferSelect | undefined;
+  if (opts.projectId) {
+    [existing] = await db
+      .select()
+      .from(schema.project)
+      .where(
+        and(
+          eq(schema.project.id, opts.projectId),
+          eq(schema.project.organizationId, orgId),
+        ),
       );
-    if (neg.length < C.negativesMin)
-      warnings.push(`"${b.name}": only ${neg.length} negatives`);
-    return [
-      ...ex.map((title) => ({ title, kind: 'example' as const })),
-      ...neg.map((title) => ({ title, kind: 'negative' as const })),
-    ];
-  });
+    if (!existing)
+      throw new NotFoundException({ message: 'Project not found.' });
+  }
+  const action: IntentSummary['action'] = !existing
+    ? 'created'
+    : existing.launchedAt
+      ? 'updated'
+      : 'launched';
 
-  // 2. one embedding pass over every kept title
-  const all = labeled.flat();
-  const vecs = await embedAll(
-    opts.embedder ?? defaultEmbedder(),
-    all.map((x) => x.title),
-  );
-  let k = 0;
-  const withVec = labeled.map((l) => l.map((x) => ({ ...x, v: vecs[k++] })));
-  const thresholds = withVec.map((l) =>
-    bucketThreshold(
-      l.filter((x) => x.kind === 'example').map((x) => x.v),
-      l.filter((x) => x.kind === 'negative').map((x) => x.v),
-    ),
-  );
+  const examplesOf = (i: number, bucketId: string) => [
+    ...p.buckets[i].examples.map((title, j) => ({
+      bucketId,
+      kind: 'example' as const,
+      title,
+      embedding: vecs[i].examples[j],
+      source: opts.source ?? ('user' as const),
+    })),
+    ...p.buckets[i].negatives.map((title, j) => ({
+      bucketId,
+      kind: 'negative' as const,
+      title,
+      embedding: vecs[i].negatives[j],
+      source: opts.source ?? ('user' as const),
+    })),
+  ];
 
-  // 3. save
   const projectId = await db.transaction(async (tx) => {
-    const [proj] = await tx
-      .insert(schema.project)
-      .values({
-        organizationId: orgId,
-        name,
-        description: p.description || null,
-        backfillDays: days,
-        launchedAt: new Date(),
-        createdBy: userId,
-      })
-      .returning();
-    // An empty v1 config keeps code that reads "the current config" working; the fetcher
-    // sees the buckets and never builds zone rules for this project.
-    await tx.insert(schema.projectConfig).values({
-      projectId: proj.id,
-      version: 1,
-      zones: { zone_groups: {}, zones: {} },
-      markets: { buckets: {} },
-      createdBy: userId,
-    });
+    let id: string;
+    const old = new Map<string, string>();
+    if (action === 'created') {
+      const [proj] = await tx
+        .insert(schema.project)
+        .values({
+          organizationId: orgId,
+          name,
+          description: p.description || null,
+          backfillDays: days,
+          launchedAt: new Date(),
+          createdBy: userId,
+        })
+        .returning();
+      id = proj.id;
+    } else {
+      id = existing!.id;
+      await tx
+        .update(schema.project)
+        .set({
+          name,
+          description: p.description || null,
+          backfillDays: days,
+          ...(action === 'launched'
+            ? { launchedAt: new Date(), draft: null }
+            : {}),
+        })
+        .where(eq(schema.project.id, id));
+      const rows = await tx
+        .select({
+          id: schema.projectBucket.id,
+          name: schema.projectBucket.name,
+        })
+        .from(schema.projectBucket)
+        .where(eq(schema.projectBucket.projectId, id));
+      for (const r of rows) old.set(r.name.toLowerCase(), r.id);
+    }
+    if (action !== 'updated') {
+      // An empty v1 config keeps code that reads "the current config" working; the fetcher
+      // sees the buckets and never builds zone rules for this project.
+      await tx
+        .insert(schema.projectConfig)
+        .values({
+          projectId: id,
+          version: 1,
+          zones: { zone_groups: {}, zones: {} },
+          markets: { buckets: {} },
+          createdBy: userId,
+        })
+        .onConflictDoNothing();
+    }
+    const kept = new Set<string>();
     for (let i = 0; i < p.buckets.length; i++) {
       const b = p.buckets[i];
-      const [row] = await tx
-        .insert(schema.projectBucket)
-        .values({
-          projectId: proj.id,
-          name: b.name,
-          description: b.description,
-          keywords: b.keywords,
-          threshold: thresholds[i],
-        })
-        .returning({ id: schema.projectBucket.id });
-      if (withVec[i].length)
-        await tx.insert(schema.bucketExample).values(
-          withVec[i].map((x) => ({
-            bucketId: row.id,
-            kind: x.kind,
-            title: x.title,
-            embedding: x.v,
-            source: opts.source ?? ('user' as const),
-          })),
-        );
+      const values = {
+        name: b.name,
+        description: b.description,
+        keywords: b.keywords,
+        threshold: thresholds[i],
+      };
+      let bucketId = old.get(b.name.toLowerCase());
+      if (bucketId) {
+        await tx
+          .update(schema.projectBucket)
+          .set(values)
+          .where(eq(schema.projectBucket.id, bucketId));
+        await tx
+          .delete(schema.bucketExample)
+          .where(eq(schema.bucketExample.bucketId, bucketId));
+      } else {
+        [{ id: bucketId }] = await tx
+          .insert(schema.projectBucket)
+          .values({ projectId: id, ...values })
+          .returning({ id: schema.projectBucket.id });
+      }
+      kept.add(bucketId);
+      const ex = examplesOf(i, bucketId);
+      if (ex.length) await tx.insert(schema.bucketExample).values(ex);
     }
-    return proj.id;
+    const gone = [...old.values()].filter((b) => !kept.has(b));
+    if (gone.length)
+      await tx
+        .delete(schema.projectBucket)
+        .where(inArray(schema.projectBucket.id, gone));
+    if (action === 'updated' && opts.refetch)
+      await tx
+        .delete(schema.ingestLog)
+        .where(eq(schema.ingestLog.projectId, id));
+    return id;
   });
 
   opts.onCreated?.(projectId);
-  void draftDomainIfMissing(pool, projectId).catch((e: Error) =>
-    log.warn(`project ${projectId}: domain draft failed: ${e.message}`),
-  );
+  void ensureDomain(pool, projectId);
 
   return {
     projectId,
+    action,
     name,
     buckets: p.buckets.map((b, i) => ({
       name: b.name,
-      examples: withVec[i].filter((x) => x.kind === 'example').length,
-      negatives: withVec[i].filter((x) => x.kind === 'negative').length,
+      examples: b.examples.length,
+      negatives: b.negatives.length,
       threshold: Math.round(thresholds[i] * 1000) / 1000,
       keywords: b.keywords,
     })),
     backfillDays: days,
     warnings,
   };
+}
+
+export function similarConflict(similar: SimilarProject[]) {
+  return new ConflictException({
+    message: `This looks like ${similar
+      .map((s) => `"${s.name}"`)
+      .join(', ')}. Edit that project instead, or confirm a new one.`,
+    similar,
+  });
+}
+
+/** A project's current spec, for the edit dialog (a draft: its saved spec). */
+export async function getProjectSpec(
+  orgId: string,
+  projectId: string,
+): Promise<ProjectSpec & { backfillDays: number; launched: boolean }> {
+  const [proj] = await db
+    .select()
+    .from(schema.project)
+    .where(
+      and(
+        eq(schema.project.id, projectId),
+        eq(schema.project.organizationId, orgId),
+      ),
+    );
+  if (!proj) throw new NotFoundException({ message: 'Project not found.' });
+  const draft = (proj.draft as { semantic?: ProjectSpec } | null)?.semantic;
+  if (!proj.launchedAt && draft)
+    return {
+      ...draft,
+      backfillDays: draft.backfillDays ?? proj.backfillDays,
+      launched: false,
+    };
+  const { rows } = await pool.query<{
+    id: string;
+    name: string;
+    description: string | null;
+    keywords: string[];
+    threshold: number;
+    kind: 'example' | 'negative' | null;
+    title: string | null;
+  }>(
+    `SELECT b.id, b.name, b.description, b.keywords, b.threshold, e.kind, e.title
+       FROM project_bucket b LEFT JOIN bucket_example e ON e.bucket_id = b.id
+      WHERE b.project_id = $1 ORDER BY b.created_at, e.created_at`,
+    [projectId],
+  );
+  const by = new Map<string, PlannedBucket>();
+  for (const r of rows) {
+    const b = by.get(r.id) ?? {
+      name: r.name,
+      description: r.description ?? '',
+      keywords: r.keywords,
+      examples: [],
+      negatives: [],
+      threshold: Math.round(r.threshold * 1000) / 1000,
+    };
+    if (r.kind === 'example' && r.title) b.examples.push(r.title);
+    if (r.kind === 'negative' && r.title) b.negatives.push(r.title);
+    by.set(r.id, b);
+  }
+  return {
+    name: proj.name,
+    description: proj.description ?? '',
+    backfillDays: proj.backfillDays,
+    buckets: [...by.values()],
+    launched: !!proj.launchedAt,
+  };
+}
+
+/** Save a spec as an unlaunched draft (the agent's path; launching is a separate step). */
+export async function saveSpecDraft(
+  orgId: string,
+  userId: string | null,
+  rawSpec: unknown,
+): Promise<string> {
+  const p = checkSpec(rawSpec);
+  const [row] = await db
+    .insert(schema.project)
+    .values({
+      organizationId: orgId,
+      name: p.name,
+      description: p.description || null,
+      backfillDays: p.backfillDays,
+      draft: { semantic: p },
+      createdBy: userId,
+    })
+    .returning({ id: schema.project.id });
+  return row.id;
 }
