@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@/lib/auth-client";
+import { api, apiUrl } from "@/lib/auth-client";
 
 // Shapes of /api/workspaces/:org/chat and the older /api/workspaces/:org/projects/:project/chat
 // (backend src/projects/chat.controller.ts, src/agent). The steward answers each message; research
@@ -75,6 +75,9 @@ function routes(base: string) {
     newSession: () => api<Session>(`${base}/sessions`, { method: "POST" }),
     detail: (id: string) => api<{ session: Session; messages: StoredMessage[]; jobs: Job[] }>(`${base}/sessions/${id}`),
     send: (id: string, message: string) => api<Turn>(`${base}/sessions/${id}/messages`, { method: "POST", body: { message } }),
+    /** The same turn, streamed: `onText` gets the reply so far as it is written. */
+    sendStream: (id: string, message: string, onText: (soFar: string) => void, onStatus?: (s: string) => void) =>
+      streamTurn(`${base}/sessions/${id}/messages?stream=1`, message, onText, onStatus),
     jobs: (id: string) => api<Job[]>(`${base}/sessions/${id}/jobs`),
     job: (id: string, jobId: string) => api<JobReport>(`${base}/sessions/${id}/jobs/${jobId}`),
     cancel: (id: string, jobId: string) => api<{ cancelled: boolean; job: Job }>(`${base}/sessions/${id}/jobs/${jobId}/cancel`, { method: "POST" }),
@@ -117,3 +120,46 @@ export function load(key: string): string | null {
 
 export const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
 export const usd = (x: number) => (x < 0.01 ? `$${x.toFixed(4)}` : `$${x.toFixed(3)}`);
+
+type TurnResult = { data: Turn; error: null } | { data: null; error: { message: string; status: number } };
+
+/** Reads the NDJSON turn stream (chat.controller.ts reply()): text deltas, resets, then done or error. */
+async function streamTurn(path: string, message: string, onText: (soFar: string) => void, onStatus?: (s: string) => void): Promise<TurnResult> {
+  const fail = (message: string, status = 0): TurnResult => ({ data: null, error: { message, status } });
+  let res: Response;
+  try {
+    res = await fetch(`${apiUrl}${path}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message }),
+    });
+  } catch {
+    return fail("Can't reach the server. Try again.");
+  }
+  if (!res.ok || !res.body) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    return fail(body?.message ?? "That didn't work. Try again.", res.status);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  let text = "";
+  for (;;) {
+    const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }));
+    if (done) break;
+    buf += value;
+    let i: number;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const e = JSON.parse(line) as { type: "text"; delta: string } | { type: "reset" } | { type: "status"; text: string } | { type: "done"; turn: Turn } | { type: "error"; message: string };
+      if (e.type === "text") onText((text += e.delta));
+      else if (e.type === "reset") onText((text = ""));
+      else if (e.type === "status") onStatus?.(e.text);
+      else if (e.type === "done") return { data: e.turn, error: null };
+      else return fail(e.message, 502);
+    }
+  }
+  return fail("The reply was cut off. Try again.");
+}

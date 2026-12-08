@@ -11,14 +11,16 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
+  Res,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq } from 'drizzle-orm';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { AgentChatService, ChatNotFound } from '../agent/agent-chat.service';
 import { SessionBusy } from '../agent/steward';
 import { auth } from '../auth/auth';
@@ -41,7 +43,43 @@ export class NewSessionBody {
 abstract class ChatRoutes {
   constructor(protected readonly chat: AgentChatService) {}
 
-  protected async turn(orgId: string, userId: string, sessionId: string, body: ChatMessageBody) {
+  /**
+   * One turn as JSON, or with ?stream=1 as NDJSON lines: {"type":"text","delta"} while the reply
+   * is written, {"type":"status","text"} during a web search ({"type":"reset"} when the model starts a new message), then {"type":"done","turn"}
+   * or {"type":"error","message"}. Errors before the first line are plain HTTP errors.
+   */
+  protected async reply(res: Response, stream: string | undefined, orgId: string, userId: string, sessionId: string, body: ChatMessageBody) {
+    if (stream !== '1') return res.json(await this.turn(orgId, userId, sessionId, body));
+    const abort = new AbortController();
+    res.on('close', () => !res.writableEnded && abort.abort());
+    const line = (o: object) => {
+      if (!res.headersSent) {
+        res.status(200).set({ 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+        res.flushHeaders();
+      }
+      res.write(JSON.stringify(o) + '\n');
+    };
+    try {
+      const turn = await this.turn(orgId, userId, sessionId, body, {
+        signal: abort.signal,
+        onText: (delta) => line(delta === null ? { type: 'reset' } : { type: 'text', delta }),
+        onStatus: (text) => line({ type: 'status', text }),
+      });
+      line({ type: 'done', turn });
+    } catch (e) {
+      if (!res.headersSent) throw e;
+      line({ type: 'error', message: (e as { response?: { message?: string } }).response?.message ?? (e as Error).message });
+    }
+    res.end();
+  }
+
+  protected async turn(
+    orgId: string,
+    userId: string,
+    sessionId: string,
+    body: ChatMessageBody,
+    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onStatus?: (status: string) => void } = {},
+  ) {
     const message = typeof body?.message === 'string' ? body.message.trim() : '';
     if (!message || message.length > CHAT_CONFIG.maxMessage)
       throw new BadRequestException({
@@ -53,7 +91,7 @@ abstract class ChatRoutes {
       });
     return this.guard(async () => {
       try {
-        return await this.chat.send(orgId, userId, sessionId, message);
+        return await this.chat.send(orgId, userId, sessionId, message, opts);
       } catch (e) {
         if (e instanceof SessionBusy) throw new ConflictException({ message: e.message });
         if (e instanceof ChatNotFound) throw e;
@@ -146,9 +184,11 @@ export class WorkspaceChatController extends ChatRoutes {
     @Param('orgId') orgId: string,
     @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
     @Body() body: ChatMessageBody,
+    @Query('stream') stream: string | undefined,
+    @Res() res: Response,
   ) {
     const me = await this.requireMember(req, orgId);
-    return this.turn(orgId, me.userId, sessionId, body);
+    return this.reply(res, stream, orgId, me.userId, sessionId, body);
   }
 
   @Get('sessions/:sessionId/jobs')
@@ -232,10 +272,12 @@ export class ChatController extends ChatRoutes {
     @Param('projectId') projectId: string,
     @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
     @Body() body: ChatMessageBody,
+    @Query('stream') stream: string | undefined,
+    @Res() res: Response,
   ) {
     const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
-    return this.turn(orgId, me.userId, sessionId, body);
+    return this.reply(res, stream, orgId, me.userId, sessionId, body);
   }
 
   @Get('sessions/:sessionId/jobs')

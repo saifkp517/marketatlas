@@ -45,6 +45,8 @@ type Msg = {
   model?: string | null;
   createdAt?: string;
   meta?: TurnMeta;
+  /** Still being written: no footer yet. */
+  streaming?: boolean;
 };
 
 const SUGGESTIONS = ["What happened in the last 24 hours?", "Which stories are growing fastest?", "Research how tanker-attack coverage changed over two weeks."];
@@ -124,7 +126,7 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
   const [sessions, setSessions] = useState<Session[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [busy, setBusy] = useState<{ since: number } | null>(null);
+  const [busy, setBusy] = useState<{ since: number; text?: string; status?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -233,7 +235,7 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
       setSession(id);
       store(wsKey(orgId), id);
     }
-    const { data, error } = await chat.send(id, q);
+    const { data, error } = await chat.sendStream(id, q, (text) => setBusy((b) => (b ? { ...b, text } : b)), (status) => setBusy((b) => (b ? { ...b, status } : b)));
     const ms = performance.now() - since;
     setBusy(null);
     if (!data) return setError(error?.message ?? "No reply. Try again.");
@@ -301,7 +303,7 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
             {session && projectId && msgs.some((m) => m.role === "assistant") && (
               <ShareButton orgId={orgId} projectId={projectId} what="this conversation" target={{ type: "chat", id: session }} />
             )}
-            {docked && session && (
+            {session && (
               <button
                 type="button"
                 onClick={() => void open(null)}
@@ -446,7 +448,7 @@ function Messages({
 }: {
   msgs: Msg[];
   jobs: Job[];
-  busy: { since: number } | null;
+  busy: { since: number; text?: string; status?: string } | null;
   loading: boolean;
   error: string | null;
   onOpenReport: (id: string) => void;
@@ -455,7 +457,7 @@ function Messages({
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [msgs.length, busy, jobs.length]);
+  }, [msgs.length, busy?.since, busy?.text, jobs.length]);
   const now = useNow(jobs.some(isRunning));
   // each job card sits after the last message written before the job started
   const after = (m: Msg, next?: Msg) =>
@@ -485,7 +487,7 @@ function Messages({
           .map((j) => (
             <JobCard key={j.id} j={j} now={now} onOpen={onOpenReport} onCancel={onCancel} />
           ))}
-        {busy && <Waiting since={busy.since} />}
+        {busy && (busy.text ? <Message m={{ key: "streaming", role: "assistant", text: busy.text, streaming: true }} /> : <Waiting since={busy.since} status={busy.status} />)}
         {error && (
           <p role="alert" className="rounded-lg border border-danger/40 px-4 py-3 text-[13px] text-danger">
             {error}
@@ -497,7 +499,7 @@ function Messages({
   );
 }
 
-function Waiting({ since }: { since: number }) {
+function Waiting({ since, status }: { since: number; status?: string }) {
   const [now, setNow] = useState(since);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -511,7 +513,7 @@ function Waiting({ since }: { since: number }) {
           <span key={d} className="size-1.5 animate-pulse rounded-full bg-amber" style={{ animationDelay: `${d}ms` }} />
         ))}
       </span>
-      Thinking <span className="font-mono text-[11.5px] text-fg-4 tabular-nums">{seconds(Math.max(0, now - since))}</span>
+      <span className="min-w-0 truncate">{status ?? "Thinking"}</span> <span className="font-mono text-[11.5px] text-fg-4 tabular-nums">{seconds(Math.max(0, now - since))}</span>
     </p>
   );
 }
@@ -533,8 +535,8 @@ function Message({ m }: { m: Msg }) {
     <Mark />
     <article className="group/msg min-w-0 flex-1 text-[15px] leading-[1.7] [&_a]:text-amber/90 [&_a]:decoration-amber/40 hover:[&_a]:text-amber">
       <Markdown text={m.text} cite={cite} />
-      <Details m={m} />
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg-4 opacity-60 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
+      {!m.streaming && <Details m={m} />}
+      {!m.streaming && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg-4 opacity-60 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
         <span className="font-mono text-fg-3">{m.model ?? "model not recorded"}</span>
         {m.meta ? <span className="font-mono tabular-nums">{seconds(m.meta.ms)}</span> : <span title="Timing is measured in this browser when the reply arrives">time not recorded</span>}
         {m.meta && <span className="font-mono tabular-nums">{usd(m.meta.costUsd)}</span>}
@@ -554,7 +556,7 @@ function Message({ m }: { m: Msg }) {
             {copied ? <CheckIcon size={13} /> : <Copy size={13} />}
           </button>
         </span>
-      </div>
+      </div>}
     </article>
     </div>
   );

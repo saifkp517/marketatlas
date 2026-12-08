@@ -16,7 +16,7 @@ import type { Pool } from 'pg';
 import type { AgentRunner } from '../llm/claude-agent';
 import { CallTrace, CAPABILITIES, PROJECT_CAPABILITIES, RESEARCH_CAPABILITIES } from './capabilities';
 import { Kitchen } from './kitchen';
-import { stewardSystem } from './prompt';
+import { stewardSystem, stewardToolsSystem } from './prompt';
 import {
   appendMessage,
   createSession,
@@ -36,6 +36,8 @@ export const STEWARD_CONFIG = {
   model: 'claude-haiku-5-5',
   /** Tool calls per steward turn, research tools included: enough for a quick lookup, no more. */
   maxCalls: 6,
+  /** false: the tool-free steward prompt and no tools (testing conversation and project intake). */
+  tools: false,
 };
 
 /** The dataset line when the session has no project. */
@@ -75,7 +77,7 @@ export class Steward {
   async send(
     sessionId: string,
     message: string,
-    opts: { signal?: AbortSignal; onCall?: (c: CallTrace) => void } = {},
+    opts: { signal?: AbortSignal; onCall?: (c: CallTrace) => void; onText?: (delta: string | null) => void; onStatus?: (status: string) => void } = {},
   ): Promise<TurnResult> {
     if (this.busy.has(sessionId)) throw new SessionBusy();
     const t0 = Date.now();
@@ -111,14 +113,17 @@ export class Steward {
         notes,
         runner: this.o.runner,
         model: this.o.model ?? STEWARD_CONFIG.model,
-        system: stewardSystem,
+        system: STEWARD_CONFIG.tools ? stewardToolsSystem : stewardSystem,
         maxCalls: STEWARD_CONFIG.maxCalls,
-        capabilities: projectId ? all : all.filter((c) => NO_PROJECT_TOOLS.has(c.name)),
+        capabilities: !STEWARD_CONFIG.tools ? [] : projectId ? all : all.filter((c) => NO_PROJECT_TOOLS.has(c.name)),
         kitchen: this.kitchen.handle(sessionId, projectId),
         workspace: { orgId: this.orgId, sessionId },
         datasetInfo: projectId ? this.o.datasetInfo : NO_PROJECT,
         signal: opts.signal,
         onCall: opts.onCall,
+        onText: opts.onText,
+        onStatus: opts.onStatus,
+        builtinTools: ['WebSearch'],
       });
 
       await appendMessage(this.db, sessionId, { role: 'user', text: message });

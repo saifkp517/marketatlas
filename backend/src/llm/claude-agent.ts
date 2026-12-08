@@ -21,9 +21,16 @@ export interface AgentTurn {
   /** The whole user side of the turn: conversation so far and the new message. */
   prompt: string;
   tools: McpHandler;
+  /** Built-in CLI tools allowed beside the MCP ones, e.g. ['WebSearch']. None by default. */
+  builtinTools?: string[];
   timeoutMs?: number;
   /** Aborting kills the CLI; runTurn then rejects with AgentCancelled. */
   signal?: AbortSignal;
+  /** Reply text as the model writes it; null when a new model message starts (text before a
+   *  tool call is not the answer, so the client starts over). */
+  onText?: (delta: string | null) => void;
+  /** What the model is doing between replies, e.g. "Searching the web: rsa attack". */
+  onStatus?: (status: string) => void;
 }
 
 export interface AgentTurnResult {
@@ -62,14 +69,15 @@ export const cliRunner: AgentRunner = {
       '--verbose',
       '--model', t.model,
       '--system-prompt', t.system,
-      '--tools', '',
+      '--tools', (t.builtinTools ?? []).join(','),
       '--strict-mcp-config',
       '--mcp-config', JSON.stringify({ mcpServers: { [MCP_NAME]: { type: 'http', url: mcp.url } } }),
-      '--allowedTools', `mcp__${MCP_NAME}`,
+      '--allowedTools', [`mcp__${MCP_NAME}`, ...(t.builtinTools ?? [])].join(','),
       '--permission-mode', 'dontAsk',
       '--no-session-persistence',
       '--setting-sources', '',
       '--disable-slash-commands',
+      ...(t.onText ? ['--include-partial-messages'] : []),
     ];
     try {
       return await new Promise<AgentTurnResult>((resolve, reject) => {
@@ -98,6 +106,15 @@ export const cliRunner: AgentRunner = {
             try {
               const e = JSON.parse(line);
               if (e.type === 'result') result = e;
+              else if (e.type === 'assistant' && t.onStatus) {
+                for (const c of e.message?.content ?? [])
+                  if (c.type === 'tool_use' && c.name === 'WebSearch')
+                    t.onStatus(`Searching the web${c.input?.query ? `: ${c.input.query}` : ''}`);
+              } else if (e.type === 'stream_event' && t.onText) {
+                const ev = e.event;
+                if (ev?.type === 'message_start') t.onText(null);
+                else if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') t.onText(ev.delta.text);
+              }
             } catch {
               // not an event line
             }

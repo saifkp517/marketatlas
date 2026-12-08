@@ -70,6 +70,11 @@ export interface TurnOptions {
   datasetInfo?: string;
   signal?: AbortSignal;
   onCall?: (c: CallTrace) => void;
+  /** Built-in CLI tools for this turn (the steward's WebSearch). */
+  builtinTools?: string[];
+  /** Streams the reply as it is written (see AgentTurn.onText). */
+  onText?: (delta: string | null) => void;
+  onStatus?: (status: string) => void;
   /** The system prompt for the dataset line (default agentSystem). */
   system?: (datasetInfo: string) => string;
   /** Tool calls allowed in the turn (default AGENT_TOOL_CONFIG.maxCalls). */
@@ -127,6 +132,9 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
       tools: mcpHandler(t, caps),
       timeoutMs: AGENT_CONFIG.timeoutMs,
       signal: o.signal,
+      onText: o.onText,
+      onStatus: o.onStatus,
+      builtinTools: o.builtinTools,
     });
     for (const [k, v] of Object.entries(r.usage)) usage[k] = (usage[k] ?? 0) + v;
     costUsd += r.costUsd ?? 0;

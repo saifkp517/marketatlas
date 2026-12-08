@@ -152,7 +152,7 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
     userId: string,
     sessionId: string,
     message: string,
-    opts: { signal?: AbortSignal } = {},
+    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onStatus?: (status: string) => void } = {},
   ): Promise<TurnSummary> {
     await this.session(orgId, userId, sessionId);
     return turnSummary(await this.room(orgId).steward.send(sessionId, message, opts));
