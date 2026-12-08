@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MoreHorizontal, Pause, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import { NewProjectDialog } from "@/components/new-project-dialog";
+import { startProjectChat } from "@/components/agent-chat";
 import { Loading } from "@/components/intel";
 import { MenuItem, Popover } from "@/components/popover";
 import { authClient } from "@/lib/auth-client";
@@ -19,13 +20,10 @@ export default function Home() {
 function Overview({ name }: { name: string }) {
   const { data: org } = authClient.useActiveOrganization();
   const { orgId, projects } = useProjects();
-  const [dialog, setDialog] = useState(false);
+  const router = useRouter();
+  const newProject = () => startProjectChat(router.push);
 
   if (!orgId || !projects) return <Loading what="Loading projects" />;
-
-  const modal = (
-    <NewProjectDialog orgId={orgId} open={dialog} onClose={() => setDialog(false)} />
-  );
 
   if (!projects.length)
     return (
@@ -35,11 +33,10 @@ function Overview({ name }: { name: string }) {
           <br />
           <span className="text-fg-3">{org?.name ?? "Your workspace"} is ready.</span>
         </h1>
-        <button type="button" className={`${solid} mt-8 gap-2`} onClick={() => setDialog(true)}>
+        <button type="button" className={`${solid} mt-8 gap-2`} onClick={newProject}>
           <Plus size={16} strokeWidth={1.75} aria-hidden />
           Create your first project
         </button>
-        {modal}
       </section>
     );
 
@@ -49,7 +46,7 @@ function Overview({ name }: { name: string }) {
         title="Projects"
         description={`${projects.length} in ${org?.name ?? "this workspace"}`}
         action={
-          <button type="button" className={`${solid} gap-2`} onClick={() => setDialog(true)}>
+          <button type="button" className={`${solid} gap-2`} onClick={newProject}>
             <Plus size={16} strokeWidth={1.75} aria-hidden />
             New project
           </button>
@@ -60,7 +57,6 @@ function Overview({ name }: { name: string }) {
           <Card key={p.id} p={p} orgId={orgId} />
         ))}
       </ul>
-      {modal}
     </>
   );
 }

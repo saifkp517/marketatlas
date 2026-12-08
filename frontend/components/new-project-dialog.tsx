@@ -1,11 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronRight, Plus, Sparkles, Trash2 } from "lucide-react";
-import { CHAT_OPEN, prefillChat } from "@/components/agent-chat";
-import { setDock } from "@/components/chat-dock";
+import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Dialog } from "@/components/dialog";
 import { api } from "@/lib/auth-client";
 import {
@@ -19,8 +16,8 @@ import {
 } from "@/lib/projects";
 import { input, mono, outlined, solid, textLink } from "@/lib/ui";
 
-// The one place a project's buckets are written by hand: new (from scratch), a draft the chat
-// agent made (review, then launch), or a running project (edit, no duplicate). "Test on the last
+// The one place a project's buckets are edited by hand: a draft the chat agent made (review,
+// then launch) or a running project (edit, no duplicate). New projects start in the chat. "Test on the last
 // 24h" dry-runs the buckets on recent news before anything is saved or fetched.
 
 type Form = { name: string; description: string; backfillDays: number; buckets: BucketForm[] };
@@ -88,14 +85,13 @@ export function ProjectDialog({
   orgId: string;
   open: boolean;
   onClose: () => void;
-  /** Edit this project (running: change its buckets; draft: review and launch). */
-  projectId?: string;
+  /** The project to edit (running: change its buckets; draft: review and launch). */
+  projectId: string;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [form, setForm] = useState<Form>({ name: "", description: "", backfillDays: DEFAULT_BACKFILL_DAYS, buckets: [emptyBucket()] });
   const [launched, setLaunched] = useState(false);
-  const [loading, setLoading] = useState(!!projectId);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"preview" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<SpecPreview | null>(null);
@@ -103,7 +99,7 @@ export function ProjectDialog({
   const [refetch, setRefetch] = useState(false);
 
   useEffect(() => {
-    if (!open || !projectId) return;
+    if (!open) return;
     let live = true;
     void api<Spec & { launched: boolean }>(`${projectsPath(orgId)}/${projectId}/spec`).then(({ data, error }) => {
       if (!live) return;
@@ -119,19 +115,11 @@ export function ProjectDialog({
 
   // Next open of an existing project starts from a fresh load, not the last form.
   const close = () => {
-    if (projectId) setLoading(true);
+    setLoading(true);
     setPreview(null);
     setSimilar(null);
     setError(null);
     onClose();
-  };
-
-  // Skip the form: a new conversation in the docked chat, with a starter line to finish.
-  const askAgent = () => {
-    close();
-    setDock(true);
-    window.dispatchEvent(new CustomEvent(CHAT_OPEN, { detail: null }));
-    prefillChat("Set up a new project to watch ");
   };
 
   const set = (patch: Partial<Form>) => {
@@ -157,9 +145,7 @@ export function ProjectDialog({
     setBusy("save");
     setError(null);
     const body = { spec: toSpec(form), allowSimilar, refetch };
-    const { data, error } = projectId
-      ? await api<{ projectId: string }>(`${projectsPath(orgId)}/${projectId}/spec`, { method: "PUT", body })
-      : await api<{ projectId: string }>(`${projectsPath(orgId)}/from-spec`, { method: "POST", body });
+    const { data, error } = await api<{ projectId: string }>(`${projectsPath(orgId)}/${projectId}/spec`, { method: "PUT", body });
     setBusy(null);
     if (error?.status === 409) {
       setSimilar(((error.body?.similar as SimilarProject[]) ?? []).slice(0, 3));
@@ -169,7 +155,6 @@ export function ProjectDialog({
     refreshProjects();
     onSaved?.();
     close();
-    if (!projectId) router.push(`/projects/${data.projectId}`);
   }
 
   function submit(e: FormEvent) {
@@ -177,8 +162,8 @@ export function ProjectDialog({
     void save(false);
   }
 
-  const title = !projectId ? "New project" : launched ? "Edit project" : "Review draft";
-  const action = !projectId ? "Create project" : launched ? "Save changes" : "Launch";
+  const title = launched ? "Edit project" : "Review draft";
+  const action = launched ? "Save changes" : "Launch";
   const pv = (i: number) => preview?.buckets[i];
 
   return (
@@ -188,16 +173,6 @@ export function ProjectDialog({
       ) : (
         <form onSubmit={submit} className="flex max-h-[min(78vh,820px)] flex-col gap-4">
           <div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto pr-2">
-            {!projectId && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-3/40 px-4 py-3">
-                <p className="text-[13px] text-fg-2">
-                  Rather not fill this in? <span className="text-fg-3">Describe it to the agent: it searches the news, writes the buckets and tests them for you.</span>
-                </p>
-                <button type="button" className={`${outlined} gap-1.5`} onClick={askAgent}>
-                  <Sparkles size={14} /> Ask the agent instead
-                </button>
-              </div>
-            )}
             <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
               <Field label="Name">
                 <input className={input} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Strait of Hormuz shipping" required />
@@ -323,7 +298,7 @@ export function ProjectDialog({
                 <p className="text-fg">The workspace already watches this topic.</p>
                 <SimilarList similar={similar} onPick={close} />
                 <button type="button" className={`${outlined} mt-3`} onClick={() => void save(true)} disabled={!!busy}>
-                  {projectId ? "Save anyway" : "Create a new one anyway"}
+                  Save anyway
                 </button>
               </section>
             )}
@@ -347,11 +322,6 @@ export function ProjectDialog({
       )}
     </Dialog>
   );
-}
-
-/** Kept as the name the home page and sidebar import. */
-export function NewProjectDialog(p: { orgId: string; open: boolean; onClose: () => void }) {
-  return <ProjectDialog {...p} />;
 }
 
 function Field({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {

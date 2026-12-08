@@ -5,11 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { Eye, LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plug, Plus, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
+import { startProjectChat } from "@/components/agent-chat";
 import { InviteBell } from "@/components/invite-bell";
 import { Logo } from "@/components/logo";
 import { MenuDivider, MenuItem, Popover } from "@/components/popover";
 import { Splash } from "@/components/splash";
-import { NewProjectDialog } from "@/components/new-project-dialog";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
 import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
@@ -363,7 +363,7 @@ export function PageHeader({
 // One click to any project; the dot is its status (grey draft/paused, amber backfilling, green running).
 function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }) {
   const { orgId, projects } = useProjects();
-  const [open, setOpen] = useState(false);
+  const router = useRouter();
   return (
     <>
       {rail ? (
@@ -383,19 +383,16 @@ function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }
         />
       ))}
       {orgId && (
-        <>
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="New project"
-            title={rail ? "New project" : undefined}
-            className={`flex h-8 items-center gap-2.5 rounded-md text-left text-[13.5px] text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg ${rail ? "justify-center" : "px-2.5"}`}
-          >
-            <Plus size={14} strokeWidth={1.5} aria-hidden />
-            {!rail && "New project"}
-          </button>
-          <NewProjectDialog orgId={orgId} open={open} onClose={() => setOpen(false)} />
-        </>
+        <button
+          type="button"
+          onClick={() => startProjectChat(router.push)}
+          aria-label="New project"
+          title={rail ? "New project" : undefined}
+          className={`flex h-8 items-center gap-2.5 rounded-md text-left text-[13.5px] text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg ${rail ? "justify-center" : "px-2.5"}`}
+        >
+          <Plus size={14} strokeWidth={1.5} aria-hidden />
+          {!rail && "New project"}
+        </button>
       )}
     </>
   );
