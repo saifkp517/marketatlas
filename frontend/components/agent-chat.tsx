@@ -24,11 +24,12 @@ import {
   type Source,
   type StoredMessage,
   type TurnMeta,
+  type WebLink,
 } from "@/lib/chat";
 import { mono } from "@/lib/ui";
 import { api } from "@/lib/auth-client";
 import { ShareButton } from "@/components/share-button";
-import { useProjects } from "@/lib/projects";
+import { refreshProjects, useProjects } from "@/lib/projects";
 
 // The agent chat as a test bench: one conversation per session with the project's steward (fast
 // model) and the background research it starts (slower model). Replies are shown as rendered
@@ -126,7 +127,7 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
   const [sessions, setSessions] = useState<Session[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [busy, setBusy] = useState<{ since: number; text?: string; status?: string } | null>(null);
+  const [busy, setBusy] = useState<{ since: number; text?: string; query?: string; links?: WebLink[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -213,9 +214,17 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
             text: `${j.kind === "project" ? "Project draft" : "Research"} ${j.status === "done" ? "finished" : j.status}: “${j.question}”.${j.status === "done" ? " Ask for it here, or open the report." : j.error ? ` ${j.error}` : ""}`,
           })),
         ]);
+      // a finished project draft is shown right away: the steward presents it and asks to launch
+      if (ended.some((j) => j.kind === "project")) refreshProjects(); // the new draft joins the sidebar
+      if (ended.some((j) => j.kind === "project" && j.status === "done")) void sendRef.current("Show me the draft.");
     }, 3000);
     return () => clearInterval(t);
   }, [chat, session, running]);
+
+  const sendRef = useRef<(text: string) => Promise<void>>(async () => {});
+  useEffect(() => {
+    sendRef.current = send;
+  });
 
   async function send(text: string) {
     const q = text.trim();
@@ -235,7 +244,14 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
       setSession(id);
       store(wsKey(orgId), id);
     }
-    const { data, error } = await chat.sendStream(id, q, (text) => setBusy((b) => (b ? { ...b, text } : b)), (status) => setBusy((b) => (b ? { ...b, status } : b)));
+    const { data, error } = await chat.sendStream(id, q, (text) => setBusy((b) => (b ? { ...b, text } : b)), (e) =>
+      setBusy((b) => {
+        if (!b) return b;
+        if ("query" in e) return { ...b, query: e.query };
+        const seen = new Set((b.links ?? []).map((l) => l.url));
+        return { ...b, links: [...(b.links ?? []), ...e.links.filter((l) => !seen.has(l.url) && seen.add(l.url))] };
+      }),
+    );
     const ms = performance.now() - since;
     setBusy(null);
     if (!data) return setError(error?.message ?? "No reply. Try again.");
@@ -254,6 +270,8 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
       setProjectId(fresh.data.session.projectId);
     } else if (data.switchTo) setProjectId(data.switchTo.id);
     void listSessions();
+    // a turn can launch a draft: the sidebar's dot and status change
+    if (data.trace.some((c) => c.tool === "launchProject")) refreshProjects();
   }
 
   async function cancel(jobId: string) {
@@ -449,7 +467,7 @@ function Messages({
 }: {
   msgs: Msg[];
   jobs: Job[];
-  busy: { since: number; text?: string; status?: string } | null;
+  busy: { since: number; text?: string; query?: string; links?: WebLink[] } | null;
   loading: boolean;
   error: string | null;
   onOpenReport: (id: string) => void;
@@ -490,7 +508,8 @@ function Messages({
           .map((j) => (
             <JobCard key={j.id} j={j} now={now} onOpen={onOpenReport} onCancel={onCancel} />
           ))}
-        {busy && (busy.text ? <Message m={{ key: "streaming", role: "assistant", text: busy.text, streaming: true }} /> : <Waiting since={busy.since} status={busy.status} />)}
+        {busy?.links?.length ? <WebTrail links={busy.links} searching={!busy.text} /> : null}
+        {busy && (busy.text ? <Message m={{ key: "streaming", role: "assistant", text: busy.text, streaming: true }} /> : <Waiting since={busy.since} status={busy.query ? `Searching the web: ${busy.query}` : undefined} />)}
         {error && (
           <p role="alert" className="rounded-lg border border-danger/40 px-4 py-3 text-[13px] text-danger">
             {error}
@@ -607,6 +626,67 @@ function Choices({ choices, onChoose }: { choices: string[]; onChoose: (choice: 
         Something else…
       </button>
     </div>
+  );
+}
+
+const host = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** The pages the steward's web searches found this turn, newest last: site icon, title, site. */
+function WebTrail({ links, searching }: { links: WebLink[]; searching: boolean }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? links : links.slice(-6);
+  return (
+    <section aria-label="Pages the agent is reading" aria-live="polite" className="ml-10 flex flex-col gap-1.5">
+      <p className={`${mono} flex items-center gap-2`}>
+        <Globe size={12} aria-hidden className={searching ? "animate-pulse text-amber" : ""} />
+        {searching ? "Reading" : "Read"} {links.length} {links.length === 1 ? "page" : "pages"}
+        {!all && links.length > shown.length && (
+          <button type="button" onClick={() => setAll(true)} className="text-fg-4 underline-offset-2 hover:text-fg hover:underline">
+            show all
+          </button>
+        )}
+      </p>
+      <ul className="grid gap-1.5 sm:grid-cols-2">
+        {shown.map((l) => (
+          <li key={l.url}>
+            <a
+              href={l.url}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-w-0 items-center gap-2.5 rounded-lg border border-line bg-surface-2 px-3 py-2 transition-colors hover:border-line-strong"
+            >
+              <Favicon url={l.url} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] text-fg">{l.title}</span>
+                <span className="block truncate text-[11.5px] text-fg-4">{host(l.url)}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Favicon({ url }: { url: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <Globe size={16} aria-hidden className="shrink-0 text-fg-4" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`https://www.google.com/s2/favicons?domain=${host(url)}&sz=32`}
+      alt=""
+      width={16}
+      height={16}
+      className="size-4 shrink-0 rounded-sm"
+      onError={() => setBroken(true)}
+    />
   );
 }
 

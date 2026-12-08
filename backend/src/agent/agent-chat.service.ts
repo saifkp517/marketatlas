@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import type { SearchEvent } from '../llm/claude-agent';
 import type { Pool } from 'pg';
 import { pool as appPool } from '../db/client';
 import type { AgentRunner } from '../llm/claude-agent';
@@ -152,7 +153,7 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
     userId: string,
     sessionId: string,
     message: string,
-    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onStatus?: (status: string) => void } = {},
+    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onSearch?: (e: SearchEvent) => void } = {},
   ): Promise<TurnSummary> {
     await this.session(orgId, userId, sessionId);
     return turnSummary(await this.room(orgId).steward.send(sessionId, message, opts));

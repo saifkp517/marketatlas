@@ -28,23 +28,27 @@ type BucketForm = {
   examples: string;
   negatives: string;
   threshold: number | null;
+  /** Expanded: what it catches. */
   open: boolean;
+  /** The editing fields instead of the summary. */
+  edit: boolean;
 };
 
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-const emptyBucket = (): BucketForm => ({ name: "", description: "", keywords: "", examples: "", negatives: "", threshold: null, open: true });
+const emptyBucket = (): BucketForm => ({ name: "", description: "", keywords: "", examples: "", negatives: "", threshold: null, open: true, edit: true });
 const toForm = (s: Spec): Form => ({
   name: s.name,
   description: s.description ?? "",
   backfillDays: s.backfillDays ?? DEFAULT_BACKFILL_DAYS,
-  buckets: s.buckets.map((b, i) => ({
+  buckets: s.buckets.map((b) => ({
     name: b.name,
     description: b.description,
     keywords: b.keywords.join(", "),
     examples: b.examples.join("\n"),
     negatives: b.negatives.join("\n"),
     threshold: b.threshold ?? null,
-    open: i === 0,
+    open: false,
+    edit: false,
   })),
 });
 const toSpec = (f: Form): Spec => ({
@@ -81,6 +85,7 @@ export function ProjectDialog({
   onClose,
   projectId,
   onSaved,
+  inline,
 }: {
   orgId: string;
   open: boolean;
@@ -88,6 +93,8 @@ export function ProjectDialog({
   /** The project to edit (running: change its buckets; draft: review and launch). */
   projectId: string;
   onSaved?: () => void;
+  /** In the page (the draft review) instead of a pop-up. */
+  inline?: boolean;
 }) {
   const [form, setForm] = useState<Form>({ name: "", description: "", backfillDays: DEFAULT_BACKFILL_DAYS, buckets: [emptyBucket()] });
   const [launched, setLaunched] = useState(false);
@@ -166,27 +173,45 @@ export function ProjectDialog({
   const action = launched ? "Save changes" : "Launch";
   const pv = (i: number) => preview?.buckets[i];
 
-  return (
-    <Dialog open={open} onClose={close} title={title} wide>
+  const body = (
+    <>
       {loading ? (
         <p className="py-8 text-[13px] text-fg-3">Loading…</p>
       ) : (
-        <form onSubmit={submit} className="flex max-h-[min(78vh,820px)] flex-col gap-4">
-          <div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto pr-2">
-            <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+        <form onSubmit={submit} className={`flex flex-col gap-4 ${inline ? "" : "max-h-[min(78vh,820px)]"}`}>
+          <div className={`flex min-h-0 flex-col gap-4 ${inline ? "" : "-mr-2 overflow-y-auto pr-2"}`}>
+            <div className="grid gap-3 sm:grid-cols-[1fr_2fr_130px]">
               <Field label="Name">
                 <input className={input} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Strait of Hormuz shipping" required />
               </Field>
-              <Field label="Description">
+              <Field label="What you want to learn">
                 <input className={input} value={form.description} onChange={(e) => set({ description: e.target.value })} placeholder="One sentence: what this project watches" />
               </Field>
+              <Field label="Days of history">
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  className={input}
+                  title={coverage(form.backfillDays)}
+                  value={form.backfillDays}
+                  onChange={(e) => set({ backfillDays: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })}
+                />
+              </Field>
+              {launched && (
+                <label className="flex items-center gap-2 text-[12.5px] text-fg-2 sm:col-span-3">
+                  <input type="checkbox" checked={refetch} onChange={(e) => setRefetch(e.target.checked)} />
+                  Re-match the whole window with the new buckets (fetches it again)
+                </label>
+              )}
             </div>
 
+            <p className="text-[14px] text-fg-2">
+              We&apos;ll look for news around these {form.buckets.length} areas.{" "}
+              <span className="text-fg-3">Open one to see the kind of headline it catches.</span>
+            </p>
+
             <section className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className={mono}>Buckets · {form.buckets.length}</span>
-                <span className="text-[12px] text-fg-4">A headline is kept when it is close to a bucket&apos;s examples (or hits a keyword) and closer to them than to its negatives.</span>
-              </div>
               {form.buckets.map((b, i) => (
                 <div key={i} className="rounded-lg border border-line bg-surface-3/40">
                   <div className="flex items-center gap-2 px-3 py-2">
@@ -200,7 +225,7 @@ export function ProjectDialog({
                       placeholder={`Bucket ${i + 1} name, e.g. Tanker attacks`}
                       aria-label="Bucket name"
                     />
-                    {pv(i) && <span className="font-mono text-[11.5px] text-fg-3">~{pv(i)!.perDay}/day</span>}
+                    {pv(i) && <span className="shrink-0 text-[12px] text-fg-3">about {pv(i)!.perDay} a day</span>}
                     <button
                       type="button"
                       aria-label="Remove bucket"
@@ -211,21 +236,48 @@ export function ProjectDialog({
                       <Trash2 size={14} />
                     </button>
                   </div>
-                  {b.open && (
+                  {b.open && !b.edit && (
+                    <div className="flex flex-col gap-2.5 px-3 pb-3 pl-9 text-[13px]">
+                      {b.description && <p className="text-fg-3">{b.description}</p>}
+                      {lines(b.examples).length > 0 && (
+                        <div>
+                          <p className="mb-1 text-[12px] text-fg-4">Catches headlines like</p>
+                          <ul className="flex flex-col gap-1">
+                            {lines(b.examples)
+                              .slice(0, 3)
+                              .map((x) => (
+                                <li key={x} className="truncate border-l-2 border-amber/40 pl-2.5 text-fg-2" title={x}>
+                                  {x}
+                                </li>
+                              ))}
+                          </ul>
+                        </div>
+                      )}
+                      {pv(i) && pv(i)!.top.length > 0 && (
+                        <p className="text-[12px] text-fg-4">
+                          Today it caught: <span className="text-fg-3">“{pv(i)!.top[0]}”</span>
+                        </p>
+                      )}
+                      <button type="button" className={`${textLink} self-start text-[12.5px]`} onClick={() => setBucket(i, { edit: true })}>
+                        Edit details
+                      </button>
+                    </div>
+                  )}
+                  {b.open && b.edit && (
                     <div className="grid gap-3 border-t border-line/60 px-3 py-3 sm:grid-cols-2">
                       <Field label="What belongs here" className="sm:col-span-2">
                         <input className={input} value={b.description} onChange={(e) => setBucket(i, { description: e.target.value })} placeholder="Attacks on, or seizures of, commercial ships in or near the Strait" />
                       </Field>
-                      <Field label="Example headlines · one per line, 5+" >
+                      <Field label="Headlines it should catch · one per line">
                         <textarea rows={5} className={`${input} h-auto resize-y py-2 text-[12.5px]`} value={b.examples} onChange={(e) => setBucket(i, { examples: e.target.value })} placeholder={"Iran seizes oil tanker in Strait of Hormuz\nDrone strikes tanker off Oman coast"} />
                       </Field>
-                      <Field label="Close but wrong · one per line, 3+">
+                      <Field label="Similar headlines it should skip · one per line">
                         <textarea rows={5} className={`${input} h-auto resize-y py-2 text-[12.5px]`} value={b.negatives} onChange={(e) => setBucket(i, { negatives: e.target.value })} placeholder={"Oil prices edge up on demand outlook\nTanker rates climb in Asia"} />
                       </Field>
-                      <Field label="Keywords · comma separated, always kept">
+                      <Field label="Always catch these words · comma separated">
                         <input className={input} value={b.keywords} onChange={(e) => setBucket(i, { keywords: e.target.value })} placeholder="tanker seized, Hormuz" />
                       </Field>
-                      <Field label={`Match threshold · ${b.threshold === null ? `auto${pv(i) ? ` (${pv(i)!.suggestedThreshold})` : ""}` : b.threshold.toFixed(2)}`}>
+                      <Field label={`Strictness · ${b.threshold === null ? "automatic" : b.threshold < 0.5 ? "loose" : b.threshold < 0.7 ? "balanced" : "strict"}`}>
                         <div className="flex h-[34px] items-center gap-3">
                           <input
                             type="range"
@@ -247,44 +299,24 @@ export function ProjectDialog({
                         </div>
                       </Field>
                       {pv(i) && <Samples b={pv(i)!} />}
+                      <button type="button" className={`${textLink} self-start text-[12.5px]`} onClick={() => setBucket(i, { edit: false })}>
+                        Done editing
+                      </button>
                     </div>
                   )}
                 </div>
               ))}
-              <button type="button" className={`${outlined} gap-1.5 self-start`} disabled={form.buckets.length >= 8} onClick={() => set({ buckets: [...form.buckets.map((b) => ({ ...b, open: false })), emptyBucket()] })}>
-                <Plus size={14} /> Add bucket
+              <button type="button" className={`${outlined} gap-1.5 self-start`} disabled={form.buckets.length >= 8} onClick={() => set({ buckets: [...form.buckets.map((b) => ({ ...b, open: false, edit: false })), emptyBucket()] })}>
+                <Plus size={14} /> Add an area
               </button>
             </section>
 
-            <section className="grid gap-3 sm:grid-cols-[180px_1fr] sm:items-start">
-              <Field label="Days of history">
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  className={input}
-                  value={form.backfillDays}
-                  onChange={(e) => set({ backfillDays: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })}
-                />
-              </Field>
-              <p className="text-[12.5px] text-fg-3 sm:pt-6">
-                {coverage(form.backfillDays)} About {Math.max(1, Math.round((form.backfillDays * 12) / 60))}h to fill with 8 workers.
-                {launched && (
-                  <label className="mt-2 flex items-center gap-2 text-fg-2">
-                    <input type="checkbox" checked={refetch} onChange={(e) => setRefetch(e.target.checked)} />
-                    Re-match the whole window with the new buckets (fetches it again)
-                  </label>
-                )}
-              </p>
-            </section>
 
             {preview && (
               <section className="rounded-lg border border-line bg-sunk px-4 py-3 text-[13px]" aria-live="polite">
                 <p className="text-fg">
-                  ~{preview.perDay} headlines/day{" "}
-                  <span className="text-fg-3">
-                    in a test on {preview.sample.headlines.toLocaleString()} English headlines from the last {preview.sample.hours}h
-                  </span>
+                  About {preview.perDay} headlines a day{" "}
+                  <span className="text-fg-3">would be caught, judging by the last {preview.sample.hours} hours of news.</span>
                 </p>
                 {preview.warnings.map((w) => (
                   <p key={w} className="mt-1 text-amber">{w}</p>
@@ -307,7 +339,7 @@ export function ProjectDialog({
 
           <div className="flex items-center justify-between gap-2 border-t border-line pt-4">
             <button type="button" className={outlined} onClick={() => void runPreview()} disabled={!!busy}>
-              {busy === "preview" ? "Testing on recent news…" : preview ? "Test again" : "Test on the last 24h"}
+              {busy === "preview" ? "Checking today's news…" : preview ? "Check again" : "Preview on today's news"}
             </button>
             <div className="flex gap-2">
               <button type="button" className={outlined} onClick={close} disabled={busy === "save"}>
@@ -320,6 +352,12 @@ export function ProjectDialog({
           </div>
         </form>
       )}
+    </>
+  );
+  if (inline) return open ? body : null;
+  return (
+    <Dialog open={open} onClose={close} title={title} wide>
+      {body}
     </Dialog>
   );
 }

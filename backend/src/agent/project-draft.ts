@@ -24,6 +24,10 @@ export interface ProjectSpec {
   description?: string;
   /** What to watch: events, actors, markets, in the user's words. */
   topics: string;
+  /** The kinds of news the user picked: one bucket each. */
+  angles?: string[];
+  /** Close but unwanted news. */
+  exclude?: string[];
   /** Where, if the user cares about a place. */
   region?: string;
   /** Headlines the user pasted as "this is what I mean". */
@@ -44,14 +48,18 @@ export function checkSpec(a: Record<string, unknown>): ProjectSpec {
     if (!Number.isInteger(days) || days < 1 || days > MAX_BACKFILL_DAYS)
       throw new Error(`backfillDays must be a whole number from 1 to ${MAX_BACKFILL_DAYS}`);
   }
-  const examples = Array.isArray(a.examples)
-    ? a.examples.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 20)
-    : [];
+  const list = (k: string, max: number) =>
+    Array.isArray(a[k]) ? (a[k] as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, max) : [];
+  const examples = list('examples', 20);
+  const angles = list('angles', 8);
+  const exclude = list('exclude', 10);
   return {
     name,
     description: str('description') || undefined,
     topics,
     region: str('region') || undefined,
+    angles: angles.length ? angles : undefined,
+    exclude: exclude.length ? exclude : undefined,
     examples: examples.length ? examples : undefined,
     backfillDays: days,
   };
@@ -62,7 +70,9 @@ export function intentOf(s: ProjectSpec): string {
   return [
     `Project "${s.name}". Watch: ${s.topics}.`,
     s.region ? `Where: ${s.region}.` : '',
-    s.description ?? '',
+    s.angles?.length ? `One bucket per kind of news the user picked:\n- ${s.angles.join('\n- ')}` : '',
+    s.exclude?.length ? `Leave out (use as negatives):\n- ${s.exclude.join('\n- ')}` : '',
+    s.description ? `The user's goal: ${s.description}` : '',
     s.examples?.length ? `Headlines the user says belong:\n- ${s.examples.join('\n- ')}` : '',
   ]
     .filter(Boolean)
@@ -75,7 +85,7 @@ export async function cookDraft(
   userId: string | null,
   s: ProjectSpec,
 ): Promise<{ projectId: string; summary: string; preview: SpecPreview }> {
-  const spec = { ...(await draftSpec(intentOf(s), s.backfillDays)), name: s.name };
+  const spec = { ...(await draftSpec(intentOf(s), s.backfillDays)), name: s.name, ...(s.description ? { description: s.description } : {}) };
   const preview = await previewSpec(orgId, spec);
   const projectId = await saveSpecDraft(orgId, userId, spec);
   return { projectId, preview, summary: summarize(projectId, spec.backfillDays, preview) };

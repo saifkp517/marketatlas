@@ -17,6 +17,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { SearchEvent } from '../llm/claude-agent';
 import { ApiTags } from '@nestjs/swagger';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq } from 'drizzle-orm';
@@ -45,7 +46,7 @@ abstract class ChatRoutes {
 
   /**
    * One turn as JSON, or with ?stream=1 as NDJSON lines: {"type":"text","delta"} while the reply
-   * is written, {"type":"status","text"} during a web search ({"type":"reset"} when the model starts a new message), then {"type":"done","turn"}
+   * is written, {"type":"search","query"} / {"type":"search","links"} during a web search ({"type":"reset"} when the model starts a new message), then {"type":"done","turn"}
    * or {"type":"error","message"}. Errors before the first line are plain HTTP errors.
    */
   protected async reply(res: Response, stream: string | undefined, orgId: string, userId: string, sessionId: string, body: ChatMessageBody) {
@@ -63,7 +64,7 @@ abstract class ChatRoutes {
       const turn = await this.turn(orgId, userId, sessionId, body, {
         signal: abort.signal,
         onText: (delta) => line(delta === null ? { type: 'reset' } : { type: 'text', delta }),
-        onStatus: (text) => line({ type: 'status', text }),
+        onSearch: (e) => line({ type: 'search', ...e }),
       });
       line({ type: 'done', turn });
     } catch (e) {
@@ -78,7 +79,7 @@ abstract class ChatRoutes {
     userId: string,
     sessionId: string,
     body: ChatMessageBody,
-    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onStatus?: (status: string) => void } = {},
+    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onSearch?: (e: SearchEvent) => void } = {},
   ) {
     const message = typeof body?.message === 'string' ? body.message.trim() : '';
     if (!message || message.length > CHAT_CONFIG.maxMessage)

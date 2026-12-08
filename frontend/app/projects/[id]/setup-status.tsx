@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/auth-client";
 import { projectsPath, type Project } from "@/lib/projects";
-import { outlined, textLink } from "@/lib/ui";
+import { outlined, solid, textLink } from "@/lib/ui";
 
 type Ingest = { filesTotal: number; byStatus: Record<string, number>; articles: number; paused: boolean };
 type Step = { label: string; state: "done" | "running" | "waiting" | "failed" | "warn"; detail?: string };
@@ -24,11 +25,17 @@ export function SetupStatus({
   project,
   onReview,
   onChanged,
+  reviewing,
+  review,
 }: {
   orgId: string;
   project: Project;
   onReview: () => void;
   onChanged: () => void;
+  /** A draft's review is open below the panel. */
+  reviewing?: boolean;
+  /** The draft's review form, shown inside the panel while reviewing. */
+  review?: ReactNode;
 }) {
   const [ingest, setIngest] = useState<Ingest | null>(null);
   const live = !!project.launchedAt;
@@ -52,13 +59,19 @@ export function SetupStatus({
 
   if (!live)
     return (
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px]">
-        <p className="text-fg-2">
-          Draft: nothing is fetched yet. Check its buckets on recent news, then launch.
-        </p>
-        <button type="button" className={outlined} onClick={onReview}>
-          Review and launch
+      <div className="mb-6 flex flex-col items-start gap-4 rounded-xl border border-line bg-surface-2 px-6 py-8">
+        <span className="rounded-full border border-amber/30 bg-amber-dim/40 px-2.5 py-0.5 text-[11.5px] text-amber">Draft</span>
+        <div>
+          <h2 className="text-[18px] tracking-[-0.01em] text-fg">Not collecting news yet</h2>
+          <p className="mt-1.5 max-w-[58ch] text-[14px] text-fg-3">
+            Check what this project will watch and how much news it would catch today. Once you launch it, it starts collecting and the charts fill in here.
+          </p>
+        </div>
+        <button type="button" className={`${reviewing ? outlined : solid} gap-1.5`} onClick={onReview} aria-expanded={!!reviewing}>
+          {reviewing ? "Hide review" : "Review and launch"}
+          <ChevronDown size={15} className={`transition-transform ${reviewing ? "rotate-180" : ""}`} aria-hidden />
         </button>
+        {reviewing && <div className="w-full border-t border-line pt-6">{review}</div>}
       </div>
     );
 

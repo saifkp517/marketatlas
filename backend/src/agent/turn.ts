@@ -7,6 +7,7 @@
  * The Registry is passed in so a session can keep one across turns: [n] in an earlier answer
  * then still means the same headline.
  */
+import type { SearchEvent } from '../llm/claude-agent';
 import { AgentRunner, cliRunner } from '../llm/claude-agent';
 import { LABEL_CONFIG } from '../pipeline/labels/config';
 import { datasetInfo } from '../research/researcher';
@@ -74,7 +75,7 @@ export interface TurnOptions {
   builtinTools?: string[];
   /** Streams the reply as it is written (see AgentTurn.onText). */
   onText?: (delta: string | null) => void;
-  onStatus?: (status: string) => void;
+  onSearch?: (e: SearchEvent) => void;
   /** The system prompt for the dataset line (default agentSystem). */
   system?: (datasetInfo: string) => string;
   /** Tool calls allowed in the turn (default AGENT_TOOL_CONFIG.maxCalls). */
@@ -133,7 +134,7 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
       timeoutMs: AGENT_CONFIG.timeoutMs,
       signal: o.signal,
       onText: o.onText,
-      onStatus: o.onStatus,
+      onSearch: o.onSearch,
       builtinTools: o.builtinTools,
     });
     for (const [k, v] of Object.entries(r.usage)) usage[k] = (usage[k] ?? 0) + v;

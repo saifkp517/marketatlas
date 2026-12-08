@@ -29,8 +29,21 @@ export interface AgentTurn {
   /** Reply text as the model writes it; null when a new model message starts (text before a
    *  tool call is not the answer, so the client starts over). */
   onText?: (delta: string | null) => void;
-  /** What the model is doing between replies, e.g. "Searching the web: rsa attack". */
-  onStatus?: (status: string) => void;
+  /** Web searches as they happen: the query, then the pages it found. */
+  onSearch?: (e: SearchEvent) => void;
+}
+
+export type SearchEvent = { query: string } | { links: { title: string; url: string }[] };
+
+/** Every {title, url} in a WebSearch tool result, wherever the CLI nests it. */
+function searchLinks(x: unknown, out: { title: string; url: string }[] = []) {
+  if (Array.isArray(x)) x.forEach((y) => searchLinks(y, out));
+  else if (x && typeof x === 'object') {
+    const o = x as Record<string, unknown>;
+    if (typeof o.url === 'string' && /^https?:/.test(o.url)) out.push({ title: typeof o.title === 'string' ? o.title : o.url, url: o.url });
+    else Object.values(o).forEach((y) => searchLinks(y, out));
+  }
+  return out;
 }
 
 export interface AgentTurnResult {
@@ -106,10 +119,12 @@ export const cliRunner: AgentRunner = {
             try {
               const e = JSON.parse(line);
               if (e.type === 'result') result = e;
-              else if (e.type === 'assistant' && t.onStatus) {
+              else if (e.type === 'assistant' && t.onSearch) {
                 for (const c of e.message?.content ?? [])
-                  if (c.type === 'tool_use' && c.name === 'WebSearch')
-                    t.onStatus(`Searching the web${c.input?.query ? `: ${c.input.query}` : ''}`);
+                  if (c.type === 'tool_use' && c.name === 'WebSearch') t.onSearch({ query: String(c.input?.query ?? '') });
+              } else if (e.type === 'user' && t.onSearch && e.tool_use_result?.results) {
+                const links = searchLinks(e.tool_use_result.results);
+                if (links.length) t.onSearch({ links });
               } else if (e.type === 'stream_event' && t.onText) {
                 const ev = e.event;
                 if (ev?.type === 'message_start') t.onText(null);

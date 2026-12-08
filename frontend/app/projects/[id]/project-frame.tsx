@@ -151,7 +151,7 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
             </div>
           )}
         </div>
-        <nav aria-label="Project" className="flex gap-1">
+        {project.p.launchedAt && <nav aria-label="Project" className="flex gap-1">
           {TABS.map((t) => (
             <Link
               key={t.label}
@@ -164,32 +164,50 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
               {t.label}
             </Link>
           ))}
-        </nav>
+        </nav>}
       </header>
-      {!token && (
-        <SetupStatus orgId={project.orgId} project={project.p} onReview={() => setEditing(true)} onChanged={() => setReloadKey((k) => k + 1)} />
-      )}
-      {!token && (
-        <ProjectDialog
-          orgId={project.orgId}
-          projectId={id}
-          open={editing}
-          onClose={() => {
+      {!token &&
+        (() => {
+          const draft = !project.p.launchedAt;
+          const close = () => {
             setEditing(false);
             if (editParam) router.replace(`/projects/${id}`);
-          }}
-          onSaved={() => {
-            setReloadKey((k) => k + 1);
-            refreshSummary();
-          }}
-        />
-      )}
+          };
+          const form = (
+            <ProjectDialog
+              orgId={project.orgId}
+              projectId={id}
+              open={editing}
+              inline={draft}
+              onClose={close}
+              onSaved={() => {
+                setReloadKey((k) => k + 1);
+                refreshSummary();
+              }}
+            />
+          );
+          // a draft is reviewed in the page, under its panel; a running project is edited in a pop-up
+          return (
+            <>
+              <SetupStatus
+                orgId={project.orgId}
+                project={project.p}
+                onReview={() => (editing ? close() : setEditing(true))}
+                onChanged={() => setReloadKey((k) => k + 1)}
+                reviewing={draft && editing}
+                review={draft ? form : undefined}
+              />
+              {!draft && form}
+            </>
+          );
+        })()}
       {error && (
         <p role="alert" className="mb-4 text-[13px] text-danger">
           {error}
         </p>
       )}
-      {children({ orgId: project.orgId, project: project.p, base, readOnly: !!token, refreshSummary })}
+      {/* a draft has no data yet: no tabs or charts until it is reviewed and launched */}
+      {project.p.launchedAt && children({ orgId: project.orgId, project: project.p, base, readOnly: !!token, refreshSummary })}
     </>
   );
 }

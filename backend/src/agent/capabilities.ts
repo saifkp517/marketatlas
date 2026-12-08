@@ -209,8 +209,10 @@ export const RESEARCH_CAPABILITIES: Capability[] = [
     inputSchema: obj(
       {
         name: { type: 'string', description: 'short project name' },
-        description: { type: 'string', description: 'one sentence, optional' },
+        description: { type: 'string', description: 'the goal: what the user wants to learn from this news, one or two sentences' },
         topics: { type: 'string', description: 'what to watch: events, actors, markets, in the user\'s words plus context you know' },
+        angles: { type: 'array', items: { type: 'string' }, description: 'the kinds of news the user picked, 2 to 5 (these become the buckets)' },
+        exclude: { type: 'array', items: { type: 'string' }, description: 'close but unwanted news to leave out (optional)' },
         region: { type: 'string', description: 'where, if the user named a place (optional)' },
         examples: { type: 'array', items: { type: 'string' }, description: 'headlines the user gave as examples (optional)' },
         backfillDays: { type: 'integer', description: 'days of history to fetch on launch; default 15 (charts need 14)' },
