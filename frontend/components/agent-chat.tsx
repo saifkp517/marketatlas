@@ -356,7 +356,7 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
           </div>
         ) : (
           <>
-            <Messages msgs={msgs} jobs={jobs} busy={busy} loading={loading} error={error} onOpenReport={setReport} onCancel={cancel} />
+            <Messages msgs={msgs} jobs={jobs} busy={busy} loading={loading} error={error} onOpenReport={setReport} onCancel={cancel} onChoose={(c) => void send(c)} />
             <div className="shrink-0 px-4 pb-4 sm:px-6">
               <div className="mx-auto max-w-[760px]">{composer}</div>
             </div>
@@ -445,6 +445,7 @@ function Messages({
   error,
   onOpenReport,
   onCancel,
+  onChoose,
 }: {
   msgs: Msg[];
   jobs: Job[];
@@ -453,6 +454,8 @@ function Messages({
   error: string | null;
   onOpenReport: (id: string) => void;
   onCancel: (id: string) => void;
+  /** A choice chip was clicked: send it as the user's reply. */
+  onChoose: (choice: string) => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -474,7 +477,7 @@ function Messages({
         {loading && <p className="animate-pulse text-[13px] text-fg-4">Loading conversation…</p>}
         {msgs.map((m, i) => (
           <div key={m.key} className="contents">
-            <Message m={m} />
+            <Message m={m} onChoose={!busy && i === msgs.length - 1 ? onChoose : undefined} />
             {m.role === "assistant" &&
               after(m, msgs.slice(i + 1).find((x) => x.role === "assistant" && x.createdAt)).map((j) => {
                 placed.add(j.id);
@@ -518,8 +521,9 @@ function Waiting({ since, status }: { since: number; status?: string }) {
   );
 }
 
-function Message({ m }: { m: Msg }) {
+function Message({ m, onChoose }: { m: Msg; onChoose?: (choice: string) => void }) {
   const [copied, setCopied] = useState(false);
+  const { body, choices } = splitChoices(m.text);
   if (m.role === "event")
     return (
       <p role="status" className="mx-auto flex items-center gap-2 rounded-full border border-line px-3 py-1 text-center text-[12px] text-fg-3">
@@ -534,7 +538,8 @@ function Message({ m }: { m: Msg }) {
     <div className="flex min-w-0 gap-3">
     <Mark />
     <article className="group/msg min-w-0 flex-1 text-[15px] leading-[1.7] [&_a]:text-amber/90 [&_a]:decoration-amber/40 hover:[&_a]:text-amber">
-      <Markdown text={m.text} cite={cite} />
+      <Markdown text={body} cite={cite} />
+      {onChoose && choices.length > 0 && <Choices choices={choices} onChoose={onChoose} />}
       {!m.streaming && <Details m={m} />}
       {!m.streaming && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg-4 opacity-60 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
         <span className="font-mono text-fg-3">{m.model ?? "model not recorded"}</span>
@@ -546,7 +551,7 @@ function Message({ m }: { m: Msg }) {
           <button
             type="button"
             onClick={() => {
-              void navigator.clipboard?.writeText(m.text);
+              void navigator.clipboard?.writeText(body);
               setCopied(true);
               setTimeout(() => setCopied(false), 1200);
             }}
@@ -558,6 +563,49 @@ function Message({ m }: { m: Msg }) {
         </span>
       </div>}
     </article>
+    </div>
+  );
+}
+
+/**
+ * The steward ends an offer with a <choices> block, one option per line (backend prompt.ts).
+ * The block is cut from the text (while streaming too, from its first "<") and shown as chips;
+ * anything after it (the web search's Sources) stays in the text.
+ */
+function splitChoices(text: string): { body: string; choices: string[] } {
+  const at = text.search(/<c(h(o(i(c(e(s>?)?)?)?)?)?)?$|<choices>/);
+  if (at < 0) return { body: text, choices: [] };
+  const block = /<choices>([\s\S]*?)(<\/choices>|$)/.exec(text.slice(at));
+  const choices = (block?.[1] ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^[-*\d.)\s]+/, "").trim())
+    .filter(Boolean)
+    .slice(0, 5);
+  const after = block?.[2] ? text.slice(at + block.index + block[0].length).trim() : "";
+  return { body: [text.slice(0, at).trimEnd(), after].filter(Boolean).join("\n\n"), choices };
+}
+
+/** The steward's options as buttons; a click answers with that option. "Something else" goes to the composer. */
+function Choices({ choices, onChoose }: { choices: string[]; onChoose: (choice: string) => void }) {
+  return (
+    <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Suggested replies">
+      {choices.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onChoose(c)}
+          className="rounded-full border border-amber/30 bg-amber-dim/40 px-3.5 py-1.5 text-left text-[13.5px] leading-snug text-fg transition-colors hover:border-amber/60 hover:bg-amber-dim/70"
+        >
+          {c}
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={() => document.querySelector<HTMLTextAreaElement>("textarea")?.focus()}
+        className="rounded-full border border-line px-3.5 py-1.5 text-[13.5px] leading-snug text-fg-3 transition-colors hover:border-line-strong hover:text-fg"
+      >
+        Something else…
+      </button>
     </div>
   );
 }
