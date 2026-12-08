@@ -62,15 +62,11 @@ export function prefillChat(text: string) {
   pendingPrefill = text;
   window.dispatchEvent(new CustomEvent(CHAT_PREFILL, { detail: text }));
 }
-/** "New project": a fresh docked conversation with a starter line to finish. */
+/** "New project": a fresh full-page conversation with a starter line to finish. */
 export function startProjectChat(push: (path: string) => void) {
-  if (!window.matchMedia("(min-width: 768px)").matches) {
-    prefillChat("Set up a new project to watch ");
-    return push("/chat");
-  }
-  setDock(true);
   window.dispatchEvent(new CustomEvent(CHAT_OPEN, { detail: null }));
   prefillChat("Set up a new project to watch ");
+  push("/chat");
 }
 const takePrefill = () => {
   const t = pendingPrefill;
