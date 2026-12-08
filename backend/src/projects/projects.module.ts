@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AgentChatService } from '../agent/agent-chat.service';
+import { DevLabelsController } from '../labels/dev-labels.controller';
 import { AnalyticsController } from './analytics.controller';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { ChatController, WorkspaceChatController } from './chat.controller';
@@ -24,6 +25,8 @@ import { ProjectSharesController, SharesController } from './shares.controller';
     WorkspaceMcpController,
     ProjectSharesController,
     SharesController,
+    // research label registry over HTTP: dev only (NODE_ENV=dev), no auth
+    ...(process.env.NODE_ENV === 'dev' ? [DevLabelsController] : []),
   ],
   providers: [ProjectsService, AgentChatService],
   exports: [ProjectsService],
