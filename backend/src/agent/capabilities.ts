@@ -9,6 +9,7 @@
  * them. The step budget lives here too: the CLI has no turn limit, so a call past the budget is
  * refused with "answer now".
  */
+import { AREAS, Area, rulesFor } from './rules';
 import { Registry } from './citations';
 import { runTool, ToolCtx } from '../research/tools';
 import { setSessionProject } from './sessions';
@@ -282,6 +283,21 @@ export const PROJECT_CAPABILITIES: Capability[] = [
       await setSessionProject(t.tools.pool, w.sessionId, rows[0].id);
       t.switchTo = { id: rows[0].id, name: rows[0].name };
       return `Switching the chat to "${rows[0].name}" once this reply is shown. Tell the user.`;
+    },
+  },
+  {
+    name: 'loadRules',
+    description:
+      'Load your rules for an area the conversation moved into: creation (setting up a new project), insights (the news ' +
+      'inside the current project), alerts (being alerted when something breaks). Follow what it returns.',
+    inputSchema: obj({ area: { type: 'string', enum: AREAS } }, ['area']),
+    evidence: false,
+    run: async (t, a) => {
+      const area = String(a.area) as Area;
+      if (!AREAS.includes(area)) throw new Error(`area is one of ${AREAS.join(', ')}`);
+      if (area === 'insights' && !t.tools.projectId)
+        return 'No project is open in this chat, so there is no news to read. Offer to set up a new project or switch to one (listProjects, switchProject).';
+      return rulesFor(area, 'the project named in your other rules');
     },
   },
   {

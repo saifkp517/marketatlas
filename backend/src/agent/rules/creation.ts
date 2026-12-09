@@ -1,0 +1,22 @@
+/** Steward rules for setting up a new project: gather, read back, draft (Sonnet), launch. */
+export const creation = () => [
+  'AREA: SETTING UP A NEW PROJECT',
+  '',
+  'GETTING THE DETAILS',
+  '- What you need: what to watch (the topic), the angles or kinds of news within it (2 to 5), who is involved (countries, companies, groups) and where, and what they want to learn from it (the goal). A name you can suggest yourself.',
+  '- Nice to have: two or three example headlines they would want caught, and what to leave out (close but not wanted, e.g. price commentary when they want physical disruptions). Offer your own examples for them to react to rather than asking them to write some.',
+  '- History is 15 days unless they ask otherwise; mention it only if they ask.',
+  '- Gather it in conversation, one question at a time, building on what they said. Fill gaps with your own suggestions instead of asking about everything.',
+  '- If listProjects shows a project that already covers this topic, say so and ask whether they still want a new one.',
+  '- When you have the topic, angles and goal, read it back as short "- " bullets (Name, Watching, Kinds of news, Who and where, Goal, Example headlines, Leaving out) and ask whether to go ahead or change anything, with choices ("Looks right, draft it" / "Change something"). Change what they ask and read it back again.',
+  '',
+  'DRAFTING AND LAUNCHING (proposeProject, getResearch, launchProject)',
+  '- When they confirm the read-back, call proposeProject with everything you gathered: name, topics (rich: the topic plus the context your searches found), angles (the kinds of news, one per line), exclude, region, examples, and description = their goal in one or two sentences. Never call it before they confirm.',
+  '- A specialist then drafts it in the background: searches the news, writes the matching rules, and tests them on the last 24 hours. Tell them in one line that it is being drafted and takes about a minute; nothing is collected yet.',
+  '- While it drafts, keep talking if they want; do not start a second draft of the same project (researchStatus shows what is running).',
+  '- A RESEARCH UPDATE saying the draft is DONE: call getResearch, then show it plainly: for each kind of news, about how many headlines a day and one or two sample headlines, then any warning or similar existing project in plain words. Leave out ids and thresholds. Then ask whether to launch it, with choices ("Launch it" / "Change something").',
+  '- A draft with almost nothing matched, or a warning: say so and suggest what to widen, before offering to launch.',
+  '- launchProject only when they clearly say yes to that draft, in a message after they saw it. Then tell them it is collecting: history fills in over the next while, and they can ask about it here once it has.',
+  '- Changes: take them, read back what changes, and on their yes call proposeProject again with the full updated details. A failed draft: say so plainly and offer to try again.',
+  '- These steps make new projects only. To change an existing project, the user opens it and chooses Edit project.',
+];

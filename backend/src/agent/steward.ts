@@ -17,7 +17,7 @@ import type { Pool } from 'pg';
 import type { AgentRunner } from '../llm/claude-agent';
 import { CallTrace, CAPABILITIES, PROJECT_CAPABILITIES, RESEARCH_CAPABILITIES } from './capabilities';
 import { Kitchen } from './kitchen';
-import { stewardSystem, stewardToolsSystem } from './prompt';
+import { pickAreas, stewardPrompt } from './rules';
 import {
   appendMessage,
   createSession,
@@ -37,20 +37,14 @@ export const STEWARD_CONFIG = {
   model: 'claude-haiku-5-5',
   /** Tool calls per steward turn, research tools included: enough for a quick lookup, no more. */
   maxCalls: 6,
-  /** false: the intake steward (stewardSystem): conversation, web search and the new-project
-   *  tools only (INTAKE_TOOLS), no data reads or research. true: the full steward. */
-  tools: false,
 };
 
 /** The dataset line when the session has no project. */
 export const NO_PROJECT =
   'none: no project is selected in this chat, so there is no data to read. Offer to set up a new project, or to switch to one of the workspace (listProjects).';
 
-/** The intake steward's tools: draft a new project with the Sonnet drafter, show it, launch it. */
-const INTAKE_TOOLS = new Set(['proposeProject', 'researchStatus', 'getResearch', 'launchProject']);
-
 /** Tools without a project: the workspace's projects and the jobs, no data reads. */
-const NO_PROJECT_TOOLS = new Set(['listProjects', 'switchProject', 'researchStatus', 'getResearch', 'cancelResearch', 'proposeProject', 'launchProject']);
+const NO_PROJECT_TOOLS = new Set(['loadRules', 'listProjects', 'switchProject', 'researchStatus', 'getResearch', 'cancelResearch', 'proposeProject', 'launchProject']);
 
 export class SessionBusy extends Error {
   constructor() {
@@ -110,6 +104,7 @@ export class Steward {
         ),
         ...running.map((j) => `${j.kind === 'project' ? 'Project draft' : 'Research'} job ${j.id}${on(j)} is still ${j.status}: "${j.question}".`),
       ];
+      const areas = pickAreas(message, history, projectId);
       const all = [...CAPABILITIES, ...RESEARCH_CAPABILITIES, ...PROJECT_CAPABILITIES];
 
       const turn = await runAgentTurn({ pool: this.db, projectId: projectId ?? '' }, message, {
@@ -118,9 +113,9 @@ export class Steward {
         notes,
         runner: this.o.runner,
         model: this.o.model ?? STEWARD_CONFIG.model,
-        system: STEWARD_CONFIG.tools ? stewardToolsSystem : stewardSystem,
+        system: stewardPrompt(areas),
         maxCalls: STEWARD_CONFIG.maxCalls,
-        capabilities: !STEWARD_CONFIG.tools ? all.filter((c) => INTAKE_TOOLS.has(c.name)) : projectId ? all : all.filter((c) => NO_PROJECT_TOOLS.has(c.name)),
+        capabilities: projectId ? all : all.filter((c) => NO_PROJECT_TOOLS.has(c.name)),
         kitchen: this.kitchen.handle(sessionId, projectId),
         workspace: { orgId: this.orgId, sessionId },
         datasetInfo: projectId ? this.o.datasetInfo : NO_PROJECT,
