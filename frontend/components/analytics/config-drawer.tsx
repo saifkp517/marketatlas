@@ -20,15 +20,6 @@ const field =
   "w-full rounded-lg border border-line bg-surface-3 px-3 py-2 text-[13px] text-fg outline-none placeholder:text-fg-4 focus:border-line-strong";
 const small = "inline-flex h-8 items-center justify-center px-3 rounded-lg border border-line text-[12.5px] text-fg hover:border-line-strong hover:bg-surface-3 disabled:opacity-50";
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="min-w-0">
-      <h3 className={`${mono} mb-2.5`}>{title}</h3>
-      {children}
-    </section>
-  );
-}
-
 export function ConfigDrawer({
   orgId,
   project,
@@ -71,25 +62,32 @@ export function ConfigDrawer({
         <ChevronDown size={15} strokeWidth={1.5} className={`shrink-0 text-fg-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div id="project-config" className="grid gap-x-10 gap-y-6 border-t border-line/60 px-5 py-5 lg:grid-cols-3">
-          <Block title="Collection">
-            <Collection orgId={orgId} project={project} paused={paused} onChange={reloadProgress} />
-          </Block>
-          <Block title="Incident definition (classifier)">
-            <DomainForm key={domain ? domain.version : "none"} orgId={orgId} project={project} domain={domain} loaded={domain !== undefined} onSaved={reloadDomain} />
-          </Block>
+        <div id="project-config" className="divide-y divide-line/60 border-t border-line/60">
+          <Collection orgId={orgId} project={project} paused={paused} onChange={reloadProgress} />
+          <DomainForm key={domain ? domain.version : "none"} orgId={orgId} project={project} domain={domain} loaded={domain !== undefined} onSaved={reloadDomain} />
           {topics.length > 0 || (config && !nZones && !nBuckets) ? (
-            <Block title="Topics (what the project collects)">
-              <Topics topics={topics} loaded={spec !== undefined} />
-            </Block>
+            <Topics topics={topics} loaded={spec !== undefined} />
           ) : (
-            <Block title="Coverage (zones and keyword buckets)">
+            <Section title="Coverage (zones and keyword buckets)">
               <Coverage orgId={orgId} project={project} config={config} zones={zones} markets={markets} onSaved={reloadConfig} />
-            </Block>
+            </Section>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** One full-width section of the read sheet: a faint mono label, an optional right-hand slot. */
+function Section({ title, aside, children }: { title: ReactNode; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="min-w-0 px-5 py-5">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 className={mono}>{title}</h3>
+        {aside && <div className="flex flex-wrap items-center gap-2 text-[12px] text-fg-4">{aside}</div>}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -117,142 +115,315 @@ function Status({ s }: { s: ReturnType<typeof useSave>["state"] }) {
   return null;
 }
 
+/** Collection as one status strip: state, history window (Save only once changed), pause. */
 function Collection({ orgId, project, paused, onChange }: { orgId: string; project: Project; paused: boolean; onChange: () => void }) {
   const [days, setDays] = useState(String(project.backfillDays));
   const toggle = useSave();
   const save = useSave();
+  const n = Number(days);
+  const changed = n !== project.backfillDays;
+  const valid = n >= 1 && n <= 30;
   return (
-    <div className="space-y-4 text-[13px]">
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className={`${small} gap-2`}
-          disabled={toggle.state.kind === "saving"}
-          onClick={async () => {
-            if (await toggle.run(() => setCollecting(orgId, project.id, paused))) onChange();
-          }}
-        >
-          {paused ? <Play size={13} strokeWidth={1.75} /> : <Pause size={13} strokeWidth={1.75} />}
-          {paused ? "Resume collection" : "Pause collection"}
-        </button>
-        <Status s={toggle.state} />
-      </div>
-      <p className="text-[12px] leading-relaxed text-fg-4">
-        {paused ? "No new GDELT files are fetched; stored headlines stay." : "A new 15-minute GDELT file is fetched as it is published."}
-      </p>
-      <div>
-        <label htmlFor="backfill-days" className="mb-1.5 block text-fg-3">
-          History to keep filled (days, 1 to 30)
-        </label>
-        <div className="flex items-center gap-2">
+    <div className="px-5 py-4 text-[13px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${paused ? "bg-amber" : "bg-success"}`} />
+          <span className="text-fg-2">{paused ? "Paused" : "Collecting"}</span>
+          <span className="text-[12px] text-fg-4">
+            {paused ? "No new GDELT files are fetched; stored headlines stay." : "A new 15-minute GDELT file is fetched as it is published."}
+          </span>
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="backfill-days" className="text-[12px] text-fg-3">
+            History
+          </label>
           <input
             id="backfill-days"
             inputMode="numeric"
+            aria-describedby="backfill-help"
             value={days}
             onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))}
-            className={`${field} !w-20`}
+            className={`${field} !h-8 !w-14 text-center`}
           />
+          <span className="text-[12px] text-fg-3">days</span>
+          {changed && (
+            <button
+              type="button"
+              className={small}
+              disabled={save.state.kind === "saving" || !valid}
+              onClick={async () => {
+                if (await save.run(() => api(`${projectsPath(orgId)}/${project.id}`, { method: "PATCH", body: { backfillDays: n } }))) {
+                  refreshProjects();
+                  onChange();
+                }
+              }}
+            >
+              Save
+            </button>
+          )}
+          <Status s={save.state} />
           <button
             type="button"
-            className={small}
-            disabled={save.state.kind === "saving" || Number(days) === project.backfillDays || !(Number(days) >= 1 && Number(days) <= 30)}
+            className={`${small} ml-2 gap-2 border-transparent text-fg-3 hover:text-fg`}
+            disabled={toggle.state.kind === "saving"}
             onClick={async () => {
-              if (await save.run(() => api(`${projectsPath(orgId)}/${project.id}`, { method: "PATCH", body: { backfillDays: Number(days) } }))) {
-                refreshProjects();
-                onChange();
-              }
+              if (await toggle.run(() => setCollecting(orgId, project.id, paused))) onChange();
             }}
           >
-            Save
+            {paused ? <Play size={13} strokeWidth={1.75} /> : <Pause size={13} strokeWidth={1.75} />}
+            {paused ? "Resume" : "Pause"}
           </button>
-          <Status s={save.state} />
+          <Status s={toggle.state} />
         </div>
-        <p className="mt-1.5 text-[12px] text-fg-4">A bigger window starts filling the extra days right away.</p>
       </div>
+      {changed && (
+        <p id="backfill-help" className={`mt-2 text-right text-[12px] ${valid ? "text-fg-4" : "text-danger"}`}>
+          {valid ? "A bigger window starts filling the extra days right away." : "Choose 1 to 30 days."}
+        </p>
+      )}
     </div>
   );
 }
 
+/** Prose that clamps past ~8 lines with a "Show full" toggle. */
+function Prose({ text }: { text: string }) {
+  const [full, setFull] = useState(false);
+  const long = text.length > 600;
+  return (
+    <div>
+      <p className={`whitespace-pre-line text-[14px] leading-relaxed text-fg ${long && !full ? "line-clamp-8" : ""}`}>{text}</p>
+      {long && (
+        <button type="button" onClick={() => setFull((f) => !f)} className="mt-1 text-[12px] text-fg-3 hover:text-fg">
+          {full ? "Show less" : "Show full definition"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const grow = `${field} resize-none [field-sizing:content] min-h-[5.5rem] max-h-[60vh] overflow-y-auto leading-relaxed`;
+
+/** The classifier definition: read as prose by default; Edit (or a model draft) turns it into fields. */
 function DomainForm({ orgId, project, domain, loaded, onSaved }: { orgId: string; project: Project; domain: Domain | undefined; loaded: boolean; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [drafted, setDrafted] = useState(false);
   const [name, setName] = useState(domain?.domain ?? "");
   const [inc, setInc] = useState(domain?.incidentDef ?? "");
   const [com, setCom] = useState(domain?.commentaryDef ?? "");
   const save = useSave();
   const draft = useSave();
   const path = `${projectsPath(orgId)}/${project.id}`;
-  if (!loaded) return <p className="text-[12px] text-fg-4">Loading…</p>;
+  const next = (domain?.version ?? 0) + 1;
+  const reset = () => {
+    setName(domain?.domain ?? "");
+    setInc(domain?.incidentDef ?? "");
+    setCom(domain?.commentaryDef ?? "");
+    setDrafted(false);
+    setEditing(false);
+  };
+  const askDraft = async () => {
+    const r = await api<{ domain: string; incidentDef: string; commentaryDef: string }>(`${path}/domain/draft`, { method: "POST" });
+    if (r.data) {
+      setName(r.data.domain);
+      setInc(r.data.incidentDef);
+      setCom(r.data.commentaryDef);
+      setDrafted(true);
+      setEditing(true);
+    }
+    await draft.run(async () => ({ error: r.error }));
+  };
+  const draftBtn = (
+    <button
+      type="button"
+      className={small}
+      disabled={draft.state.kind === "saving"}
+      title="Asks the model for a draft from the project’s name and topics; nothing is saved until you save"
+      onClick={askDraft}
+    >
+      {draft.state.kind === "saving" ? "Drafting…" : "Draft with the model"}
+    </button>
+  );
+  const status = domain ? (
+    <span>
+      Version {domain.version} · {domain.staleLabels ? `${domain.staleLabels.toLocaleString("en-GB")} headlines labeled under an older version` : "all labels current"}
+    </span>
+  ) : null;
+
+  if (!loaded)
+    return (
+      <Section title="Incident definition">
+        <p className="text-[12px] text-fg-4">Loading…</p>
+      </Section>
+    );
+
+  if (!editing && !domain)
+    return (
+      <Section title="Incident definition">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line px-4 py-4">
+          <p className="text-[13px] text-fg-3">No definition yet, so headlines are not classified.</p>
+          {draftBtn}
+          <button type="button" className={small} onClick={() => setEditing(true)}>
+            Write one
+          </button>
+          <Status s={draft.state} />
+        </div>
+      </Section>
+    );
+
+  if (!editing)
+    return (
+      <Section
+        title="Incident definition"
+        aside={
+          <>
+            {status}
+            <button type="button" className={small} onClick={() => setEditing(true)}>
+              Edit
+            </button>
+            {draftBtn}
+            <Status s={save.state.kind !== "idle" ? save.state : draft.state} />
+          </>
+        }
+      >
+        <p className="mb-4 flex items-baseline gap-3 text-[14px]">
+          <span className="text-[12px] text-fg-4">Domain</span>
+          <span className="text-fg">{domain!.domain}</span>
+        </p>
+        <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 md:divide-x md:divide-line/60">
+          <div>
+            <p className="mb-1.5 text-[12px] text-fg-4">An incident is</p>
+            <Prose text={domain!.incidentDef} />
+          </div>
+          <div className="md:pl-8">
+            <p className="mb-1.5 text-[12px] text-fg-4">Commentary is</p>
+            <Prose text={domain!.commentaryDef} />
+          </div>
+        </div>
+      </Section>
+    );
+
   return (
-    <div className="space-y-3 text-[13px]">
-      <div>
-        <label htmlFor="dom-name" className="mb-1 block text-fg-3">
-          Domain
-        </label>
-        <input id="dom-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. geopolitics" className={`${field} !h-9`} />
-      </div>
-      <div>
-        <label htmlFor="dom-inc" className="mb-1 block text-fg-3">
-          An incident is
-        </label>
-        <textarea id="dom-inc" rows={4} value={inc} onChange={(e) => setInc(e.target.value)} className={`${field} resize-y`} />
-      </div>
-      <div>
-        <label htmlFor="dom-com" className="mb-1 block text-fg-3">
-          Commentary is
-        </label>
-        <textarea id="dom-com" rows={4} value={com} onChange={(e) => setCom(e.target.value)} className={`${field} resize-y`} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className={small}
-          disabled={save.state.kind === "saving" || !name.trim() || !inc.trim() || !com.trim() || (domain?.domain === name && domain.incidentDef === inc && domain.commentaryDef === com)}
-          onClick={async () => {
-            if (await save.run(() => api(`${path}/domain`, { method: "PUT", body: { domain: name, incidentDef: inc, commentaryDef: com } }))) onSaved();
-          }}
-        >
-          Save new version
-        </button>
-        <button
-          type="button"
-          className={small}
-          disabled={draft.state.kind === "saving"}
-          title="Asks the model for a first draft from the project’s name and config; nothing is saved until you save"
-          onClick={async () => {
-            const r = await api<{ domain: string; incidentDef: string; commentaryDef: string }>(`${path}/domain/draft`, { method: "POST" });
-            if (r.data) {
-              setName(r.data.domain);
-              setInc(r.data.incidentDef);
-              setCom(r.data.commentaryDef);
-            }
-            await draft.run(async () => ({ error: r.error }));
-          }}
-        >
-          {draft.state.kind === "saving" ? "Drafting…" : "Draft with the model"}
-        </button>
-        <Status s={save.state.kind !== "idle" ? save.state : draft.state} />
-      </div>
-      <p className="text-[12px] leading-relaxed text-fg-4">
-        {domain ? `Version ${domain.version}. ${domain.staleLabels ? `${domain.staleLabels} headline labels were made under an older version.` : "All labels are current."}` : "No definition yet: headlines are not classified."}{" "}
-        New headlines are labeled under the latest version; older labels are kept.
+    <Section title="Incident definition" aside={drafted ? <span className="rounded-md border border-line px-2 py-0.5 text-fg-3">Drafted by the model · review before saving</span> : status}>
+      <p className="mb-4 rounded-lg border border-line bg-surface-3 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-fg-2">
+        Saving creates <span className="text-fg">version {next}</span>. New headlines are labeled with v{next}.
+        {domain ? ` Existing labels stay as they were under v${domain.version}.` : ""}
       </p>
-    </div>
+      <div className="space-y-4 text-[13px]">
+        <div>
+          <label htmlFor="dom-name" className="mb-1.5 block text-[12px] text-fg-4">
+            Domain
+          </label>
+          <input id="dom-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. geopolitics" className={`${field} !h-9 max-w-sm`} />
+        </div>
+        <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+          <div>
+            <label htmlFor="dom-inc" className="mb-1.5 block text-[12px] text-fg-4">
+              An incident is
+            </label>
+            <textarea id="dom-inc" value={inc} onChange={(e) => setInc(e.target.value)} className={grow} />
+          </div>
+          <div>
+            <label htmlFor="dom-com" className="mb-1.5 block text-[12px] text-fg-4">
+              Commentary is
+            </label>
+            <textarea id="dom-com" value={com} onChange={(e) => setCom(e.target.value)} className={grow} />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={`${small} border-transparent bg-solid text-solid-fg hover:opacity-90`}
+            disabled={save.state.kind === "saving" || !name.trim() || !inc.trim() || !com.trim() || (domain?.domain === name && domain.incidentDef === inc && domain.commentaryDef === com)}
+            onClick={async () => {
+              if (await save.run(() => api(`${path}/domain`, { method: "PUT", body: { domain: name, incidentDef: inc, commentaryDef: com } }))) onSaved();
+            }}
+          >
+            {save.state.kind === "saving" ? "Saving…" : `Save as version ${next}`}
+          </button>
+          <button type="button" className={small} onClick={reset}>
+            Cancel
+          </button>
+          {draftBtn}
+          <Status s={save.state.kind !== "idle" ? save.state : draft.state} />
+        </div>
+      </div>
+    </Section>
   );
 }
 
-/** The project's semantic buckets: each topic's description and the keywords it searches with. */
+const TOPICS_SHOWN = 6;
+const CHIPS_SHOWN = 6;
+
+/** The project's semantic buckets as read-only cards: name, description, keyword chips. */
 function Topics({ topics, loaded }: { topics: Spec["buckets"]; loaded: boolean }) {
-  if (!loaded) return <p className="text-[12px] text-fg-4">Loading…</p>;
-  if (!topics.length) return <p className="text-[12px] text-fg-4">No topics saved yet.</p>;
+  const [all, setAll] = useState(false);
+  const shown = all ? topics : topics.slice(0, TOPICS_SHOWN);
   return (
-    <ul className="divide-y divide-line/60 overflow-hidden rounded-lg border border-line bg-sunk text-[13px]">
-      {topics.map((b) => (
-        <li key={b.name} className="px-3 py-2.5">
-          <p className="text-fg-2">{b.name}</p>
-          {b.description && <p className="mt-0.5 text-[12px] leading-snug text-fg-3">{b.description}</p>}
-          {!!b.keywords?.length && <p className="mt-1 text-[12px] leading-snug text-fg-4">Keywords: {b.keywords.join(", ")}</p>}
-        </li>
-      ))}
-    </ul>
+    <Section
+      title={
+        <>
+          Topics{loaded && topics.length > 0 && <span className="ml-2 text-fg-3">{topics.length}</span>}
+        </>
+      }
+      aside={<span>Read-only · defined at project setup</span>}
+    >
+      {!loaded ? (
+        <p className="text-[12px] text-fg-4">Loading…</p>
+      ) : !topics.length ? (
+        <p className="text-[13px] text-fg-4">No topics yet. Topics are set when the project is created.</p>
+      ) : (
+        <>
+          <ul className={`grid gap-3 ${topics.length === 1 ? "md:max-w-[66%]" : "grid-cols-[repeat(auto-fill,minmax(280px,1fr))]"}`}>
+            {shown.map((b) => (
+              <TopicCard key={b.name} b={b} />
+            ))}
+          </ul>
+          {topics.length > TOPICS_SHOWN && (
+            <button type="button" onClick={() => setAll((a) => !a)} className="mt-3 text-[12px] text-fg-3 hover:text-fg">
+              {all ? "Show fewer" : `Show all ${topics.length} topics`}
+            </button>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function TopicCard({ b }: { b: Spec["buckets"][number] }) {
+  const [more, setMore] = useState(false);
+  const [chips, setChips] = useState(false);
+  const kws = b.keywords ?? [];
+  const shown = chips ? kws : kws.slice(0, CHIPS_SHOWN);
+  return (
+    <li className="flex min-w-0 flex-col rounded-lg border border-line bg-sunk px-4 py-3.5">
+      <p className="text-[14px] font-medium leading-snug text-fg">{b.name}</p>
+      {b.description && (
+        <div className="mt-1.5">
+          <p className={`text-[13px] leading-relaxed text-fg-2 ${more ? "" : "line-clamp-3"}`}>{b.description}</p>
+          {b.description.length > 160 && (
+            <button type="button" onClick={() => setMore((m) => !m)} className="mt-0.5 text-[12px] text-fg-4 hover:text-fg">
+              {more ? "less" : "more"}
+            </button>
+          )}
+        </div>
+      )}
+      {!!kws.length && (
+        <ul aria-label="Keywords" className="mt-3 flex flex-wrap gap-1.5">
+          {shown.map((k) => (
+            <li key={k} className="rounded-md border border-line bg-surface-3 px-2 py-0.5 text-[12px] leading-snug text-fg-2">
+              {k}
+            </li>
+          ))}
+          {kws.length > CHIPS_SHOWN && (
+            <li>
+              <button type="button" onClick={() => setChips((c) => !c)} className="rounded-md px-2 py-0.5 text-[12px] leading-snug text-fg-4 hover:text-fg">
+                {chips ? "fewer" : `+${kws.length - CHIPS_SHOWN} more`}
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </li>
   );
 }
 
