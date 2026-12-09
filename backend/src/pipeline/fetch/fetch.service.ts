@@ -42,6 +42,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   sql,
 } from 'drizzle-orm';
@@ -308,8 +309,16 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           eq(l.projectId, projectId),
           inArray(l.fileStamp, stamps),
           or(
-            inArray(l.status, ['ok', 'missing']),
-            gte(l.attempts, MAX_ATTEMPTS),
+            eq(l.status, 'ok'),
+            // GDELT sometimes publishes a file late: a 404 is retried every 10 min until the file is 3h old
+            and(
+              eq(l.status, 'missing'),
+              or(
+                lt(l.fileTime, sql`now() - interval '3 hours'`),
+                gte(l.updatedAt, sql`now() - interval '10 minutes'`),
+              ),
+            ),
+            and(eq(l.status, 'error'), gte(l.attempts, MAX_ATTEMPTS)),
           ),
         ),
       );
