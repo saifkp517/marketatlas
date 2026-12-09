@@ -28,6 +28,10 @@ import type {
   WatchService,
   WatchSpec,
 } from '../watch/watch.service';
+import { CAPABILITIES, CHART_CAPABILITIES, Capability } from './capabilities';
+import { runTool } from '../research/tools';
+import { runLabel } from '../labels/run';
+import { defaultEmbedder } from '../pipeline/stories/embedder';
 import {
   authenticateWorkspace,
   jsonError,
@@ -580,6 +584,37 @@ const watchView = (w: Record<string, unknown>) => ({
   windowMinutes: w.window_minutes,
   threshold: w.threshold,
 });
+
+/** The steward's read and chart tools, for outside agents. MCP calls share no state, so there are
+ * no story-A names: results carry raw ids, and ids passed back are the same ids. Every call names
+ * its project, checked against the token's workspace. */
+/** Steward tools that research/tools.ts doesn't run (yet). */
+const NOT_IN_RUNTOOL = new Set(['listStorylines', 'getStorylineHistory']);
+function dataTool(cap: Capability, chart: boolean): Tool {
+  const schema = JSON.parse(
+    JSON.stringify(cap.inputSchema).replace(/(story|storyline) name from an earlier result, e\.g\. (story|line)-A/g, '$1 id from an earlier result'),
+  );
+  schema.properties = { projectId: { type: 'string', description: 'from list_projects' }, ...schema.properties };
+  schema.required = ['projectId', ...(schema.required ?? [])];
+  const description = cap.description
+    .replace(/story-A/g, 'a story id')
+    .replace(/\b(getStory|searchHeadlines|listIncidents|getStorylineHistory)\b/g, (m) => `project_${m}`);
+  return {
+    name: chart ? cap.name : `project_${cap.name}`,
+    description,
+    inputSchema: schema,
+    async run(c, a) {
+      const { projectId, ...rest } = a;
+      const id = await ownProject(c, uuid(projectId, 'projectId'));
+      if (chart) return runLabel(c.db, id, cap.name.replace(/^chart_/, ''), rest);
+      return runTool({ pool: c.db, projectId: id, embedder: defaultEmbedder() }, cap.name, rest);
+    },
+  };
+}
+TOOLS.push(
+  ...CAPABILITIES.filter((x) => !NOT_IN_RUNTOOL.has(x.name)).map((x) => dataTool(x, false)),
+  ...CHART_CAPABILITIES.map((x) => dataTool(x, true)),
+);
 
 /** Thrown errors become tool errors the calling agent can read and fix. */
 function gatewayHandler(c: Ctx): McpHandler {
