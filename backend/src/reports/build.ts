@@ -1,7 +1,7 @@
 /**
  * Reports: a fixed template filled from the research labels. The code fills every number,
  * table and source; Haiku (claude CLI) only writes a 1-2 sentence factual summary per story
- * behind the top spike. No judgments, no predictions.
+ * behind the top spike, plus an overview paragraph restating code-computed facts. No judgments, no predictions.
  */
 import { runLabel, type LabelResult } from '../labels/run';
 import { runClaude } from '../llm/claude-cli';
@@ -15,6 +15,27 @@ const SYSTEM =
   'You summarise news stories from their headlines. For each story write 1 or 2 plain factual sentences saying what ' +
   'the headlines report. Use only the headlines given. No opinions, no judgments, no predictions, no advice, no numbers ' +
   'that are not in the headlines. Reply with a JSON array of strings, one per story, in order, and nothing else.';
+
+const OVERVIEW_SYSTEM =
+  'You write the overview paragraph of a news monitoring report. You get a sheet of facts computed by code. ' +
+  'Write 3 or 4 plain sentences that restate the most important facts: how coverage changed vs before, the main ' +
+  'spike and the story behind it, who and where. Use only the facts given and copy numbers exactly. No opinions, ' +
+  'no judgments about importance or risk, no causes that are not stated, no predictions, no advice. Plain text only.';
+
+async function overview(facts: string): Promise<string | null> {
+  try {
+    const r = await runClaude({ model: LABEL_CONFIG.summaryModel, system: OVERVIEW_SYSTEM, prompt: facts, timeoutMs: 120_000 });
+    return r.text.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+const fmt = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+const pct = (x: number | undefined) => (x === undefined ? '?' : `${Math.round(x * 100)}%`);
 
 const data = (r: LabelResult): any => (r.status === 'ready' ? r.data : null);
 
@@ -77,7 +98,21 @@ export async function buildReport(pool: Q, projectId: string, timeRange: TimeRan
     notes.push(`Ingest coverage, last 24h: ${Math.round(b3.moment.ingestCoverage * 100)}%.`);
   notes.push('Story summaries are written by an LLM from the headlines only; every number comes from code.');
 
+  const facts = [
+    `Window: ${day(window.from)} to ${day(window.to)}, compared with the equal period before.`,
+    `Headlines: ${e.headlineVolume?.now} now vs ${e.headlineVolume?.before} before (${e.headlineVolume?.flag}).`,
+    `New incidents: ${e.newIncidents?.now} now vs ${e.newIncidents?.before} before (${e.newIncidents?.flag}).`,
+    ...((u?.spikes ?? []) as any[]).slice(0, 3).map((x) => `Spike ${fmt(x.from)} to ${fmt(x.to)}: ${x.observed} headlines vs ${x.expected} expected (${x.strength}).`),
+    ...top.map((s, i) => `Story behind the top spike: "${s.title}", ${s.headlines} headlines from ${s.publishers} outlets.${summaries[i] ? ' Summary: ' + summaries[i] : ''}`),
+    `Most named: ${((a8?.entities ?? []) as any[]).slice(0, 6).map((x) => `${x.name} ${x.headlines} (before ${x.before})`).join(', ')}.`,
+    `Countries: ${((a7?.countries ?? []) as any[]).slice(0, 4).map((x) => `${x.name} ${pct(x.share)}`).join(', ')}.`,
+    ...((e.incidentHeadlines ?? []) as any[]).map((x) => `Incident ${day(x.at)}: ${x.title} (${x.source}).`),
+  ].join('\n');
+  const summary = await overview(facts);
+  if (summary) notes.push('The overview is written by an LLM from the computed facts only.');
+
   return {
+    overview: summary,
     window,
     comparison: (e.comparison ?? null) as { from: string; to: string } | null,
     headline: {
