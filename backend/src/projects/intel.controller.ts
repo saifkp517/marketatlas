@@ -27,7 +27,6 @@ import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
 import { reportsEnabled } from '../pipeline/agent/report';
 import { research } from '../research/researcher';
-import { createReport, getReport, listReports } from '../reports/build';
 import { logAgentTurn } from '../llm/agent-log';
 import {
   DomainError,
@@ -348,48 +347,6 @@ export class IntelController {
       throw new BadGatewayException({
         message: `The research could not be completed: ${(e as Error).message}`,
       });
-    }
-  }
-
-  /** Stored reports, newest first (no payload). */
-  @Get('reports')
-  async reports(@Req() req: Request, @Param('orgId') orgId: string, @Param('projectId') projectId: string) {
-    await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    return listReports(pool, projectId);
-  }
-
-  @Get('reports/:id')
-  async report(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
-    await this.requireMember(req, orgId);
-    await this.requireProject(orgId, projectId);
-    const r = await getReport(pool, projectId, id);
-    if (!r) throw new NotFoundException({ message: 'Report not found.' });
-    return r;
-  }
-
-  /** A custom report over [from, to) (ISO times). */
-  @Post('reports')
-  async newReport(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Body() body: { from?: string; to?: string },
-  ) {
-    await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
-    const f = Date.parse(String(body?.from));
-    const t = Date.parse(String(body?.to));
-    if (isNaN(f) || isNaN(t) || f >= t) throw new BadRequestException({ message: 'Give from and to as dates, from before to.' });
-    try {
-      return await createReport(pool, projectId, 'custom', { from: new Date(f).toISOString(), to: new Date(t).toISOString() });
-    } catch (e) {
-      throw new BadRequestException({ message: (e as Error).message });
     }
   }
 

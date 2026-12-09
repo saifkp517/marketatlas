@@ -9,7 +9,7 @@ import type { Project } from "@/lib/projects";
 
 // Share the whole project, laid out like Google Docs: one link per project, a "General access"
 // choice (workspace only, or anyone with the link) and Copy link. The link opens a live, read-only
-// copy of Overview, Stories and Reports (backend src/shares/share-read.ts).
+// copy of Overview, Stories and Alerts (backend src/shares/share-read.ts).
 
 type Access = "private" | "public";
 type ShareLink = { id: string; token: string; visibility: Access };
@@ -93,7 +93,7 @@ function SharePanel({ orgId, projectId }: { orgId: string; projectId: string }) 
 
   return (
     <div className="text-[13.5px]">
-      <p className="text-[12.5px] leading-relaxed text-fg-3">Viewers get a live, read-only view of Overview, Stories and Reports.</p>
+      <p className="text-[12.5px] leading-relaxed text-fg-3">Viewers get a live, read-only view of Overview, Stories and Alerts.</p>
 
       <p className="mt-5 mb-2 text-fg">General access</p>
       <div className="flex items-center gap-3">

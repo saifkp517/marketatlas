@@ -18,7 +18,7 @@ import { SetupStatus } from "./setup-status";
 const TABS = [
   { href: "", label: "Overview" },
   { href: "/stories", label: "Stories" },
-  { href: "/reports", label: "Reports" },
+  { href: "/alerts", label: "Alerts" },
 ] as const;
 
 export type ProjectContext = { orgId: string; project: Project; base: string; readOnly: boolean; refreshSummary: () => void };
@@ -27,7 +27,7 @@ export type ProjectContext = { orgId: string; project: Project; base: string; re
 const SHARED_ORG = "shared";
 
 // Every page inside a project: the same header (name, one-line summary, Share) and tabs, so moving
-// between Overview, Stories and Reports only changes what is under the tabs. On a shared link
+// between Overview, Stories and Alerts only changes what is under the tabs. On a shared link
 // (/share/:token) the same pages render read-only, without the app shell.
 export function ProjectFrame({ children }: { children: (ctx: ProjectContext) => ReactNode }) {
   const { id } = useParams<{ id?: string }>();

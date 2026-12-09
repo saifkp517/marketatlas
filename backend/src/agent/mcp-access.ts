@@ -18,7 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import { mcpRpc } from '../llm/mcp-http';
 import type { ToolCtx } from '../research/tools';
-import { CAPABILITIES, mcpHandler, REPORT_CAPABILITY, TurnCtx } from './capabilities';
+import { CAPABILITIES, mcpHandler, TurnCtx } from './capabilities';
 import { Registry } from './citations';
 
 type Q = Pick<Pool, 'query'>;
@@ -229,8 +229,8 @@ export class McpAccess {
       maxResultChars: MCP_ACCESS_CONFIG.maxResultChars,
       trace: [],
     };
-    // CAPABILITIES is the read-only set plus create_report: research and project tools are never passed here.
-    const r = await mcpRpc(mcpHandler(t, [...CAPABILITIES, REPORT_CAPABILITY]), a.message);
+    // CAPABILITIES is the read-only set: research and project tools are never passed here.
+    const r = await mcpRpc(mcpHandler(t, CAPABILITIES), a.message);
     return { status: r.status, body: r.body };
   }
 

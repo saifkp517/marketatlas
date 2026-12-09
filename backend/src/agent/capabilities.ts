@@ -14,7 +14,6 @@ import { Registry } from './citations';
 import { runTool, ToolCtx } from '../research/tools';
 import { setSessionProject } from './sessions';
 import { runLabel } from '../labels/run';
-import { createReport } from '../reports/build';
 
 export interface CallTrace {
   tool: string;
@@ -198,37 +197,6 @@ function storyIds(v: unknown): unknown {
 
 const RANGE = { type: 'string', enum: ['today', '24h', '3d', '7d', '14d', '30d', 'all'], description: 'time window ending at the project\'s latest headline' };
 
-/** Builds and stores a report (Reports tab of the project page). */
-export const REPORT_CAPABILITY: Capability = {
-  name: 'create_report',
-  description:
-    'Make and save a report for the current project over a time range: headline numbers now vs before, spikes, the stories behind ' +
-    'the top spike, who and where, incidents, right now. Takes up to a minute. Use for "make a report on X period". Give from/to as ' +
-    'ISO dates, or range for a preset. Returns the key numbers; the full report is on the project page under Reports.',
-  inputSchema: obj({
-    from: { type: 'string', description: 'start, ISO date or time' },
-    to: { type: 'string', description: 'end (exclusive), ISO date or time' },
-    range: RANGE,
-  }),
-  evidence: false,
-  async run(t, a) {
-    if (!t.tools.projectId) throw new Error('no project is selected: switch to one first');
-    const tr = a.from && a.to ? { from: String(a.from), to: String(a.to) } : String(a.range ?? '7d');
-    const r = await createReport(t.tools.pool, t.tools.projectId, typeof tr === 'string' ? 'weekly' : 'custom', tr);
-    const p = r.payload;
-    return JSON.stringify({
-      saved: r.id,
-      window: p.window,
-      headlines: p.headline.headlines,
-      incidents: p.headline.incidents,
-      topCountry: p.headline.topCountry,
-      spikes: p.spikes.spikes.length,
-      topStories: p.stories.map((s: any) => ({ title: s.title, headlines: s.headlines, summary: s.summary })),
-      note: 'Tell the user the report is saved under Reports on the project page.',
-    });
-  },
-};
-
 /** Charts that point somewhere: each returns stories, names or hours to read next. */
 export const CHART_CAPABILITIES: Capability[] = [
   chartTool(
@@ -259,7 +227,6 @@ export const CHART_CAPABILITIES: Capability[] = [
     'Related stories: stories close in content; with story_id, the ones most like it, earlier, at the same time or later. Use for "anything similar", "what led to this".',
     { story_id: { type: 'string', description: 'story name from an earlier result, e.g. story-A' } },
   ),
-  REPORT_CAPABILITY,
 ];
 
 const kitchen = (t: TurnCtx) => {
