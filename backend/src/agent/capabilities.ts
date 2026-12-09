@@ -214,7 +214,7 @@ export const REPORT_CAPABILITY: Capability = {
   async run(t, a) {
     if (!t.tools.projectId) throw new Error('no project is selected: switch to one first');
     const tr = a.from && a.to ? { from: String(a.from), to: String(a.to) } : String(a.range ?? '7d');
-    const r = await createReport(t.tools.pool, t.tools.projectId, 'custom', tr);
+    const r = await createReport(t.tools.pool, t.tools.projectId, typeof tr === 'string' ? 'weekly' : 'custom', tr);
     const p = r.payload;
     return JSON.stringify({
       saved: r.id,

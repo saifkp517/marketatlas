@@ -10,6 +10,7 @@ import { WatchModule } from '../watch/watch.module';
 import { ObservatoryController } from './observatory.controller';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
+import { ReportsService } from '../reports/reports.service';
 import { ProjectSharesController, SharesController } from './shares.controller';
 
 @Module({
@@ -28,7 +29,7 @@ import { ProjectSharesController, SharesController } from './shares.controller';
     // research label registry over HTTP: dev only (NODE_ENV=dev), no auth
     ...(process.env.NODE_ENV === 'dev' ? [DevLabelsController] : []),
   ],
-  providers: [ProjectsService, AgentChatService],
+  providers: [ProjectsService, AgentChatService, ReportsService],
   exports: [ProjectsService],
 })
 export class ProjectsModule {}
