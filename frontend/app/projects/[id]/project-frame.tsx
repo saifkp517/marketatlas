@@ -88,14 +88,14 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
   if (!project || project.orgId !== orgId) return <Loading what="Loading project" />;
 
   const base = token ? `/share/${encodeURIComponent(token)}` : `/projects/${id}`;
-  // "13 – 29 Nov 2026 · 533 stories · 753 outlets"; the description until the project has news.
+  // "13 – 29 Nov 2026 · 533 stories · 753 outlets" once the project has news, with the description under it.
   const subtitle = summary?.firstDay
     ? [
         spanLabel(summary.firstDay, summary.lastDay),
         `${summary.stories} ${summary.stories === 1 ? "story" : "stories"}`,
         `${summary.outlets} ${summary.outlets === 1 ? "outlet" : "outlets"}`,
       ].join(" · ")
-    : project.p.description;
+    : null;
   const active = (href: string) => (href ? pathname.startsWith(base + href) : pathname === base);
 
   return (
@@ -105,6 +105,7 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
           <div className="min-w-0">
             <h1 className="text-[24px] leading-[1.15] tracking-[-0.02em] text-fg">{project.p.name}</h1>
             {subtitle && <p className="mt-1.5 text-[13.5px] text-fg-3">{subtitle}</p>}
+            {project.p.description && <p className="mt-1.5 max-w-[80ch] text-[13.5px] leading-relaxed text-fg-3">{project.p.description}</p>}
           </div>
           {!token && (
             <div className="flex items-center gap-2">

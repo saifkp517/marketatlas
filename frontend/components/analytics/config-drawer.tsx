@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, Pause, Play } from "lucide-react";
 import { api } from "@/lib/auth-client";
 import { useIntel, type BackfillProgress } from "@/lib/intel";
-import { projectsPath, refreshProjects, setCollecting, type Project } from "@/lib/projects";
+import { projectsPath, refreshProjects, setCollecting, type Project, type Spec } from "@/lib/projects";
 import { mono, outlined } from "@/lib/ui";
 
 // Every project setting that existed before the redesign, in one collapsed drawer: collection
@@ -42,6 +42,8 @@ export function ConfigDrawer({
 }) {
   const [open, setOpen] = useState(false);
   const { data: config, reload: reloadConfig } = useIntel<Config>(open ? orgId : undefined, open ? `/projects/${project.id}/config` : null);
+  const { data: spec } = useIntel<Spec>(open ? orgId : undefined, open ? `/projects/${project.id}/spec` : null);
+  const topics = spec?.buckets ?? [];
   const { data: domain, reload: reloadDomain } = useIntel<Domain>(open ? orgId : undefined, open ? `/projects/${project.id}/domain` : null);
   const paused = progress?.state === "paused" || (!progress && project.fetchPaused);
   const zones = (config?.zones ?? {}) as Zones;
@@ -62,7 +64,8 @@ export function ConfigDrawer({
           <span className="text-[13px] text-fg">Project configuration</span>
           <span className="truncate text-[12px] text-fg-4">
             {paused ? "collection paused" : "collecting"} · {project.backfillDays}-day window
-            {config && ` · ${nZones} ${nZones === 1 ? "zone" : "zones"} · ${nBuckets} keyword ${nBuckets === 1 ? "bucket" : "buckets"}`}
+            {topics.length > 0 && ` · ${topics.length} ${topics.length === 1 ? "topic" : "topics"}`}
+            {config && (nZones > 0 || nBuckets > 0) && ` · ${nZones} ${nZones === 1 ? "zone" : "zones"} · ${nBuckets} keyword ${nBuckets === 1 ? "bucket" : "buckets"}`}
           </span>
         </span>
         <ChevronDown size={15} strokeWidth={1.5} className={`shrink-0 text-fg-4 transition-transform ${open ? "rotate-180" : ""}`} />
@@ -75,9 +78,15 @@ export function ConfigDrawer({
           <Block title="Incident definition (classifier)">
             <DomainForm key={domain ? domain.version : "none"} orgId={orgId} project={project} domain={domain} loaded={domain !== undefined} onSaved={reloadDomain} />
           </Block>
-          <Block title="Coverage (zones and keyword buckets)">
-            <Coverage orgId={orgId} project={project} config={config} zones={zones} markets={markets} onSaved={reloadConfig} />
-          </Block>
+          {topics.length > 0 || (config && !nZones && !nBuckets) ? (
+            <Block title="Topics (what the project collects)">
+              <Topics topics={topics} loaded={spec !== undefined} />
+            </Block>
+          ) : (
+            <Block title="Coverage (zones and keyword buckets)">
+              <Coverage orgId={orgId} project={project} config={config} zones={zones} markets={markets} onSaved={reloadConfig} />
+            </Block>
+          )}
         </div>
       )}
     </div>
@@ -227,6 +236,23 @@ function DomainForm({ orgId, project, domain, loaded, onSaved }: { orgId: string
         New headlines are labeled under the latest version; older labels are kept.
       </p>
     </div>
+  );
+}
+
+/** The project's semantic buckets: each topic's description and the keywords it searches with. */
+function Topics({ topics, loaded }: { topics: Spec["buckets"]; loaded: boolean }) {
+  if (!loaded) return <p className="text-[12px] text-fg-4">Loading…</p>;
+  if (!topics.length) return <p className="text-[12px] text-fg-4">No topics saved yet.</p>;
+  return (
+    <ul className="divide-y divide-line/60 overflow-hidden rounded-lg border border-line bg-sunk text-[13px]">
+      {topics.map((b) => (
+        <li key={b.name} className="px-3 py-2.5">
+          <p className="text-fg-2">{b.name}</p>
+          {b.description && <p className="mt-0.5 text-[12px] leading-snug text-fg-3">{b.description}</p>}
+          {!!b.keywords?.length && <p className="mt-1 text-[12px] leading-snug text-fg-4">Keywords: {b.keywords.join(", ")}</p>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
