@@ -1,11 +1,11 @@
 import { Suspense } from "react";
-import { AlertsPage } from "./alerts-page";
+import { ReportsPage } from "./reports-page";
 
 // useParams is runtime-only, so the client part sits inside Suspense.
 export default function Page() {
   return (
     <Suspense>
-      <AlertsPage />
+      <ReportsPage />
     </Suspense>
   );
 }

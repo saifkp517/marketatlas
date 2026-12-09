@@ -1227,3 +1227,20 @@ export const viewShare = pgTable(
     index('view_share_target_idx').on(t.projectId, t.targetType, t.targetId),
   ],
 );
+
+// A stored report: label outputs (code-built numbers) plus short LLM story summaries.
+export const projectReport = pgTable(
+  'project_report',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'weekly' | 'custom'>().notNull(),
+    windowFrom: timestamp('window_from', { withTimezone: true }).notNull(),
+    windowTo: timestamp('window_to', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+  },
+  (t) => [index('project_report_project_idx').on(t.projectId, t.createdAt)],
+);

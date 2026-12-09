@@ -16,7 +16,7 @@ import { mono } from "@/lib/ui";
 
 // A read-only link (backend src/projects/shares.controller.ts). No app chrome and nothing that
 // writes. A view link serves the one view it was made for, as it stood when made; a project link
-// serves the project's Overview, Stories and Alerts live, with the same pages as the app (`page`
+// serves the project's Overview, Stories and Reports live, with the same pages as the app (`page`
 // is the one for this route). Private links need a signed-in member of the project's workspace.
 
 type Meta = {

@@ -1,12 +1,12 @@
 import { Suspense } from "react";
-import { AlertsPage } from "@/app/projects/[id]/alerts/alerts-page";
+import { ReportsPage } from "@/app/projects/[id]/reports/reports-page";
 import { SharedView } from "../shared-view";
 
-// A project link's Alerts tab.
+// A project link's Reports tab.
 export default function Page() {
   return (
     <Suspense>
-      <SharedView page={<AlertsPage />} />
+      <SharedView page={<ReportsPage />} />
     </Suspense>
   );
 }

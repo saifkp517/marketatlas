@@ -22,6 +22,7 @@ const ALLOWED = new RegExp(
       '/analytics/(summary|anomalies|topics|events|entities|geography|sources|narrative|history|structure|headlines)',
       '/overview(/summary|/backfill)?',
       '/alerts',
+      `/reports(/${UUID})?`,
       '/places',
       '/stories/ranked',
       `/stories/${UUID}/history`,
