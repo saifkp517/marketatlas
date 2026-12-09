@@ -28,7 +28,11 @@ export const EVIDENCE_RULES = [
   '- Check the premise. If the question names a kind of event and no headline shows it, say so plainly rather than answering about a nearby kind of event without saying so.',
   `- End with a line starting "${GAPS_HEADING}" when something is missing or unchecked: what the data does not show, searches that came back empty, what you did not read. No citations there and no facts about the world. Leave it out when nothing is missing.`,
   '',
-  'FORMAT: plain prose or "- " bullets, light markdown (bold is fine), no headings, no tables.',
+  'FORMAT: built to be scanned, not read through.',
+  '- Open with one bold line that answers the question (no numbers or dates in it).',
+  '- Then "- " bullets, one fact per bullet, each under about 25 words, each with its citations. Start a bullet with a few bold words naming who or what it is about, e.g. "- **Bank of England:** urged lenders to adopt post-quantum cryptography ASAP [55]."',
+  '- More than 4 bullets: group them under short bold labels on their own line (e.g. **Deadlines**, **Bank moves**), at most 3 groups. No markdown headings, no tables.',
+  '- No paragraphs longer than 2 sentences. "Why it matters:" and "Gaps:" are each one short line or up to 3 short bullets, with the label in bold.',
 ];
 
 const CONVERSATION = [

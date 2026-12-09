@@ -13,6 +13,7 @@ import { AREAS, Area, rulesFor } from './rules';
 import { Registry } from './citations';
 import { runTool, ToolCtx } from '../research/tools';
 import { setSessionProject } from './sessions';
+import { runLabel } from '../labels/run';
 
 export interface CallTrace {
   tool: string;
@@ -22,6 +23,8 @@ export interface CallTrace {
   /** Characters of the result before any cut. */
   chars?: number;
   truncated?: boolean;
+  /** The text the model was shown (for the admin chat log; never sent to clients). */
+  result?: string;
 }
 
 /** One agent turn's state, shared by every tool call of the turn. */
@@ -159,6 +162,70 @@ export const CAPABILITIES: Capability[] = [
     'Places, organisations or outlets with how many stories and incident stories carry them. Names are raw GDELT strings (noisy). ' +
       'To find what an actor is linked to, search headlines with org=/place= and read them.',
     obj({ type: { type: 'string', enum: ['place', 'org', 'outlet'] }, contains: { type: 'string' }, limit: INT('max names') }, ['type']),
+  ),
+];
+
+/** A research label (labels/registry.ts) as a tool: the code counts and ranks, the model gets
+ * a few KB of figures and story names (story-A) to open with getStory, never the headlines in
+ * bulk. Not evidence: the headlines the answer cites come from the read tools. */
+function chartTool(label: string, description: string, properties: Record<string, unknown> = {}): Capability {
+  return {
+    name: `chart_${label}`,
+    description,
+    inputSchema: obj(properties),
+    evidence: false,
+    async run(t, args) {
+      if (!t.tools.projectId) throw new Error('no project is selected: switch to one first');
+      const params = t.reg.resolveArgs(args) as Record<string, unknown>;
+      const result = await runLabel(t.tools.pool, t.tools.projectId, label, params);
+      let text = JSON.stringify(t.reg.present(storyIds(result)) ?? null);
+      if (text.length > t.maxResultChars) text = text.slice(0, t.maxResultChars) + ' …[result cut]';
+      return text;
+    },
+  };
+}
+
+/** Labels key a story's uuid as id; the registry names an id a storyline, so call it story. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function storyIds(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(storyIds);
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(
+    Object.entries(v).map(([k, x]) => [k === 'id' && typeof x === 'string' && UUID.test(x) ? 'story' : k, storyIds(x)]),
+  );
+}
+
+const RANGE = { type: 'string', enum: ['today', '24h', '3d', '7d', '14d', '30d', 'all'], description: 'time window ending at the project\'s latest headline' };
+
+/** Charts that point somewhere: each returns stories, names or hours to read next. */
+export const CHART_CAPABILITIES: Capability[] = [
+  chartTool(
+    'B3',
+    'Which stories are biggest right now: active stories ranked by headlines in the last 24h, with growth and whether each is dominant, cooling, emerging or fading. Use for "what is going on", "what is big". Open the top ones with getStory.',
+  ),
+  chartTool(
+    'CHAIN_unusual_today',
+    'Unusual hours today: spikes or drops in headline volume against the expected level, and the stories behind the top spike. Use for "anything unusual", "why the jump".',
+  ),
+  chartTool(
+    'CHAIN_escalation',
+    'Is it escalating: new incidents, headline volume, the top country\'s share and the coverage mix, each now vs the period before with an up / flat / down flag, plus 5 incident headlines. Use for "is it getting worse", "escalating".',
+    { time_range: RANGE },
+  ),
+  chartTool(
+    'A8',
+    'Who is involved: organisations, people and places named most, how that changed, and which appear together. Use for "who", "which actors". Then searchHeadlines with org= or place= to read.',
+    { time_range: RANGE, entity: { type: 'string', description: 'focus on one name' } },
+  ),
+  chartTool(
+    'A7',
+    'Where: countries and places named most, and which are rising against the period before. Use for "where", "which countries". Then searchHeadlines with place= to read.',
+    { time_range: RANGE, location: { type: 'string', description: 'focus on one place' } },
+  ),
+  chartTool(
+    'B6',
+    'Related stories: stories close in content; with story_id, the ones most like it, earlier, at the same time or later. Use for "anything similar", "what led to this".',
+    { story_id: { type: 'string', description: 'story name from an earlier result, e.g. story-A' } },
   ),
 ];
 
@@ -343,7 +410,7 @@ export async function callCapability(
   }
   try {
     const text = await cap.run(t, a);
-    done({ tool: name, args: a, ms: Date.now() - t0, chars: text.length, truncated: text.includes('…[result cut:') });
+    done({ tool: name, args: a, ms: Date.now() - t0, chars: text.length, truncated: text.includes('…[result cut'), result: text });
     return { text, isError: false };
   } catch (e) {
     const error = (e as Error).message;

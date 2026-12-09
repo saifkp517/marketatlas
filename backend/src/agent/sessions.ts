@@ -152,12 +152,12 @@ export async function setTitle(db: Q, sessionId: string, title: string): Promise
 export async function appendMessage(
   db: Q,
   sessionId: string,
-  m: ChatMessage & { turn?: TurnResult; latencyMs?: number },
+  m: ChatMessage & { turn?: TurnResult; latencyMs?: number; areas?: string[] },
 ): Promise<number> {
   const t = m.turn;
   const { rows } = await db.query(
-    `INSERT INTO chat_message (session_id, seq, role, text, rendered, sources, trace, "check", model, usage, cost_usd, latency_ms, attempts)
-     SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    `INSERT INTO chat_message (session_id, seq, role, text, rendered, sources, trace, "check", model, usage, cost_usd, latency_ms, attempts, areas)
+     SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
        FROM chat_message WHERE session_id = $1
      RETURNING seq`,
     [
@@ -173,6 +173,7 @@ export async function appendMessage(
       t?.costUsd ?? null,
       m.latencyMs ?? null,
       t?.attempts ?? null,
+      m.areas ?? null,
     ],
   );
   await db.query(`UPDATE chat_session SET updated_at = now() WHERE id = $1`, [sessionId]);

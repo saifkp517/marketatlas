@@ -106,7 +106,7 @@ export async function runLabel(pool: Q, projectId: string, label: string, params
   }
 }
 
-/** What Jev needs before choosing: the options block and the project's now (time words → ranges). */
+/** What the LLM needs before choosing: the options block and the project's now (time words → ranges). */
 export async function labelsInfo(pool: Q, projectId?: string) {
   const clock = projectId ? await clockOf(pool, projectId) : null;
   const p = projectId

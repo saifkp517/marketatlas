@@ -1113,6 +1113,8 @@ export const chatMessage = pgTable(
     // Wall time of the turn (message in -> reply saved) and CLI runs (2 = the citation check sent it back).
     latencyMs: integer('latency_ms'),
     attempts: integer('attempts'),
+    // The steward's rule areas for the turn (agent/rules: insights, creation, alerts).
+    areas: text('areas').array(),
     createdAt: createdAt(),
   },
   (t) => [

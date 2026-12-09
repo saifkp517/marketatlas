@@ -1,9 +1,7 @@
 /**
  * The label registry: what every research label means, what it needs, its defaults, and the code
- * that answers it. The backend owns this; Jev only picks a label and fills params. Jev's
+ * that answers it. The backend owns this; the LLM only picks a label and fills params. Its
  * "Options:" block is generated from here (optionsBlock), so there is one source.
- *
- * Not labels (Jev routing only): CLARIFY, NONE, UNSUPPORTED.
  */
 import * as C from './chains';
 import * as R from './runners';
@@ -12,7 +10,7 @@ import type { RangeParam } from './window';
 
 export interface LabelDef {
   label: string;
-  /** One line for Jev's options. */
+  /** One line for the LLM's options. */
   description: string;
   /** time_range: its default, 'required' when it has none, or absent (label has no time range). */
   time?: RangeParam;
@@ -116,7 +114,7 @@ export const REGISTRY = new Map(LABELS.map((d) => [d.label, d]));
 
 const DEFAULT_TEXT: Record<string, string> = { '24h': 'last 24h', '3d': 'last 3 days', '7d': 'last 7 days', '14d': 'last 14 days', '30d': 'last 30 days', all: 'all time', today: 'today so far' };
 
-/** Jev's "Options:" block, one line per label, generated from the registry. */
+/** The LLM's "Options:" block, one line per label, generated from the registry. */
 export function optionsBlock(): string {
   return LABELS.map((d) => {
     const needs: string[] = [];

@@ -8,7 +8,7 @@ import { labelsInfo, runLabel } from './run';
  */
 @Controller('api/dev/labels')
 export class DevLabelsController {
-  /** Jev's Options block, generated from the registry, and the project's now (?projectId=). */
+  /** The LLM's Options block, generated from the registry, and the project's now (?projectId=). */
   @Get()
   options(@Query('projectId') projectId?: string) {
     return labelsInfo(pool, projectId);

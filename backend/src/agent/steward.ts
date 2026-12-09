@@ -15,7 +15,7 @@
 import type { SearchEvent } from '../llm/claude-agent';
 import type { Pool } from 'pg';
 import type { AgentRunner } from '../llm/claude-agent';
-import { CallTrace, CAPABILITIES, PROJECT_CAPABILITIES, RESEARCH_CAPABILITIES } from './capabilities';
+import { CallTrace, CAPABILITIES, CHART_CAPABILITIES, PROJECT_CAPABILITIES, RESEARCH_CAPABILITIES } from './capabilities';
 import { Kitchen } from './kitchen';
 import { pickAreas, stewardPrompt } from './rules';
 import {
@@ -105,7 +105,7 @@ export class Steward {
         ...running.map((j) => `${j.kind === 'project' ? 'Project draft' : 'Research'} job ${j.id}${on(j)} is still ${j.status}: "${j.question}".`),
       ];
       const areas = pickAreas(message, history, projectId);
-      const all = [...CAPABILITIES, ...RESEARCH_CAPABILITIES, ...PROJECT_CAPABILITIES];
+      const all = [...CHART_CAPABILITIES, ...CAPABILITIES, ...RESEARCH_CAPABILITIES, ...PROJECT_CAPABILITIES];
 
       const turn = await runAgentTurn({ pool: this.db, projectId: projectId ?? '' }, message, {
         reg,
@@ -127,7 +127,7 @@ export class Steward {
       });
 
       await appendMessage(this.db, sessionId, { role: 'user', text: message });
-      await appendMessage(this.db, sessionId, { role: 'assistant', text: turn.text, turn, latencyMs: Date.now() - t0 });
+      await appendMessage(this.db, sessionId, { role: 'assistant', text: turn.text, turn, latencyMs: Date.now() - t0, areas });
       if (projectId) await this.regs.save(sessionId);
       await markDelivered(this.db, ended.map((j) => j.id));
       if (!history.length) await setTitle(this.db, sessionId, message.slice(0, 80));
