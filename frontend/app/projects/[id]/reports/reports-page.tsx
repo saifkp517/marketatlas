@@ -39,7 +39,6 @@ type Payload = {
   incidents: { at: string; source: string; title: string }[];
   rightNow: { asOf: string; moment: { activeStories: number; allHeadlines24h: number }; stories: { id: string; title: string; h24: number; publishers: number; quadrant: string }[] } | null;
   notes: string[];
-  overview?: string | null;
 };
 type Spike = { from: string; to: string; peakZ: number; observed: number; expected: number; strength: string };
 
@@ -183,12 +182,6 @@ function ReportView({ orgId, path, onBack }: { orgId: string; path: string; onBa
           {p.comparison ? `Compared with ${span(p.comparison.from, p.comparison.to)}. ` : ""}Written {ago(data.createdAt)}.
         </p>
       </div>
-
-      {p.overview && (
-        <div className="rounded-xl border border-line bg-surface-2 p-4 text-[14px] leading-relaxed text-fg">
-          {p.overview}
-        </div>
-      )}
 
       <Section n={1} title="Headline numbers">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
