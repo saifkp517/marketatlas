@@ -165,18 +165,3 @@ export async function getReport(pool: Q, projectId: string, id: string) {
   const { rows } = await pool.query(`SELECT ${COLS}, payload FROM project_report WHERE project_id = $1 AND id = $2`, [projectId, id]);
   return rows[0] ?? null;
 }
-
-/** The daily job: a weekly report (last 7 days) for every launched project. */
-export async function weeklyForAll(pool: Q, log: (m: string) => void = console.log) {
-  const { rows } = await pool.query<{ id: string }>(
-    `SELECT id FROM project WHERE archived_at IS NULL AND launched_at IS NOT NULL`,
-  );
-  for (const p of rows) {
-    try {
-      const r = await createReport(pool, p.id, 'weekly', '7d');
-      log(`report ${r.id} for project ${p.id}`);
-    } catch (e) {
-      log(`report for project ${p.id} failed: ${(e as Error).message}`);
-    }
-  }
-}
