@@ -52,7 +52,7 @@ const span = (from: string, to: string) => `${dayLabel(from, false)} – ${dayLa
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
-// Stored reports, newest first: a weekly one is written every day, custom ones on request (here or in chat).
+// Stored reports, newest first, made on request (here or in chat).
 function Reports({ orgId, project, readOnly }: ProjectContext) {
   const path = `/projects/${project.id}/reports`;
   const { data, error, reload } = useIntel<Row[]>(orgId, path);
@@ -94,7 +94,7 @@ function Reports({ orgId, project, readOnly }: ProjectContext) {
       ) : !data ? (
         <Loading what="Loading reports" />
       ) : !data.length ? (
-        <Empty>No reports yet. A weekly report is written every day, or make one for any period.</Empty>
+        <Empty>No reports yet. Make one for any period, here or by asking in chat.</Empty>
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface-2">
           {data.map((r) => (
