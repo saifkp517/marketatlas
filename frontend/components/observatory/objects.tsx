@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -147,7 +147,19 @@ const MAX_ROWS = 48;
 
 type Life = { i: number; label: string; span: [number, number]; st: StoryState; end: number };
 
+const LIFE_VIEWS = [
+  { id: "bars", label: "Lifespans" },
+  { id: "survival", label: "Survival" },
+] as const;
+
+/** Lifespans and survival in one panel: the bars per story, or the Kaplan–Meier curve over them. */
 export function LifespanPanel({ m, f, focus, onOpen }: { m: Model; f: Frame; focus: number | null; onOpen: (i: number) => void }) {
+  const [view, setView] = useState<"bars" | "survival">("bars");
+  const toggle = <Seg label="View" value={view} onChange={setView} options={[...LIFE_VIEWS]} />;
+  return view === "bars" ? <LifespanBars m={m} f={f} focus={focus} onOpen={onOpen} toggle={toggle} /> : <SurvivalCurve m={m} f={f} toggle={toggle} />;
+}
+
+function LifespanBars({ m, f, focus, onOpen, toggle }: { m: Model; f: Frame; focus: number | null; onOpen: (i: number) => void; toggle: ReactNode }) {
   const [minN, setMinN] = useState<"3" | "5" | "10">("5");
   const spanH = (m.asOf - m.windowStart) / HOUR;
   const all = f.states.filter((s) => s.n >= Number(minN) && (s.lastAt >= m.windowStart || isActive(s.phase)));
@@ -171,7 +183,12 @@ export function LifespanPanel({ m, f, focus, onOpen }: { m: Model; f: Frame; foc
       id="lifespans"
       title="Lifespans · first seen, peak, last seen"
       basis={["measured", "inferred"]}
-      controls={<Seg label="Minimum headlines" value={minN} onChange={setMinN} options={MIN_N} />}
+      controls={
+        <>
+          {toggle}
+          <Seg label="Minimum headlines" value={minN} onChange={setMinN} options={MIN_N} />
+        </>
+      }
       note={
         <>
           One bar per story from its first to its last headline before this moment, ordered by first headline; the white tick is the start of its
@@ -287,7 +304,7 @@ function LifeBar({ x, y, width, height, payload: r, m, focus }: BarShape & { m: 
 
 // ---------- survival ----------
 
-export function SurvivalPanel({ m, f }: { m: Model; f: Frame }) {
+function SurvivalCurve({ m, f, toggle }: { m: Model; f: Frame; toggle: ReactNode }) {
   const [minN, setMinN] = useState<"3" | "5" | "10">("3");
   const cohort = f.states.filter((s) => s.firstAt >= m.windowStart && s.n >= Number(minN));
   const items = cohort.map((s) => ({ d: (s.lastAt - s.firstAt) / HOUR, event: s.phase === "inactive" }));
@@ -305,10 +322,15 @@ export function SurvivalPanel({ m, f }: { m: Model; f: Frame }) {
   const marks = km.censored.map((d) => ({ t: d, s: sAt(d) }));
   return (
     <Panel
-      id="survival"
+      id="lifespans"
       title="Survival · how long stories stay active"
       basis={["estimate"]}
-      controls={<Seg label="Minimum headlines" value={minN} onChange={setMinN} options={MIN_N} />}
+      controls={
+        <>
+          {toggle}
+          <Seg label="Minimum headlines" value={minN} onChange={setMinN} options={MIN_N} />
+        </>
+      }
       note={
         <>
           Kaplan–Meier estimate over stories first seen in the range with {minN}+ headlines. Lifetime = first to last headline. A story counts as

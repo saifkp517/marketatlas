@@ -3,16 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Check, X } from "lucide-react";
 import { Seg, Skeleton } from "@/components/analytics/kit";
 import { RANGES, num, pct } from "@/lib/analytics";
-import { buildModel, frameAt, HOUR, isActive, useObservatory, useShared, utcLabel, type Frame, type Model, type Observatory } from "@/lib/observatory";
-import { mono } from "@/lib/ui";
+import { buildModel, frameAt, HOUR, isActive, useObservatory, useShared, utcLabel, type Frame, type Model } from "@/lib/observatory";
 import { BrowsePanel } from "./browse";
 import { DisplacementPanel, StreamPanel, streamData } from "./flows";
 import { HeatmapPanel } from "./heatmap";
 import { NetworkPanel } from "./network";
-import { LifespanPanel, MomentumPanel, SurvivalPanel } from "./objects";
+import { LifespanPanel, MomentumPanel } from "./objects";
 import { EmptyNote, Frame as Panel, Insufficient, Stat } from "./parts";
 import { Scrubber, type Speed } from "./scrubber";
 
@@ -208,15 +206,9 @@ function Replay({
         <DisplacementPanel m={m} f={f} s={s} focus={focus} orgId={orgId} projectId={projectId} />
       </div>
       <LifespanPanel m={m} f={f} focus={focus} onOpen={open} />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <NetworkPanel m={m} f={f} focus={focus} onOpen={open} />
-        <SurvivalPanel m={m} f={f} />
-      </div>
+      <NetworkPanel m={m} f={f} focus={focus} onOpen={open} />
       <HeatmapPanel m={m} f={f} focus={focus} orgId={orgId} projectId={projectId} />
-      <div className="grid gap-4 xl:grid-cols-2">
-        <LeadLagPanel d={m.d} />
-        <DataNotes m={m} f={f} />
-      </div>
+      <DataNotes m={m} f={f} />
       <BrowsePanel m={m} f={f} href={href} />
     </>
   );
@@ -245,35 +237,6 @@ function FrameKpis({ m, f }: { m: Model; f: Frame }) {
         hint={cov === null ? "not recorded for this project" : "of GDELT files in the range so far"}
       />
     </section>
-  );
-}
-
-function LeadLagPanel({ d }: { d: Observatory }) {
-  const ll = d.leadLag;
-  return (
-    <Panel
-      id="lead-lag"
-      title="Lead–lag · which coverage moves first"
-      basis={["estimate"]}
-      note={`Checked over the whole range up to ${utcLabel(d.frame.asOf)} UTC, not per replay frame. A lead–lag matrix would cross-correlate stories’ headline counts at shifted hours. It is withheld, not approximated: a matrix from short, unvalidated groupings would read as findings it cannot support.`}
-    >
-      <div role="status" className="rounded-xl border border-dashed border-line px-5 py-5">
-        <p className={mono}>Insufficient data · not shown</p>
-        <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-fg-2">Needs {ll.need}.</p>
-        <ul className="mt-3 space-y-2.5">
-          {ll.checks.map((c) => (
-            <li key={c.label} className="flex gap-2.5 text-[12.5px] leading-relaxed">
-              <span className={`mt-0.5 shrink-0 ${c.met ? "text-success" : "text-danger"}`} aria-label={c.met ? "met" : "not met"}>
-                {c.met ? <Check size={14} strokeWidth={2} /> : <X size={14} strokeWidth={2} />}
-              </span>
-              <span>
-                <span className="text-fg">{c.label}.</span> <span className="text-fg-3">{c.detail}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Panel>
   );
 }
 

@@ -18,7 +18,6 @@ import { AxProvider, Seg, refreshMs, type Ax } from "./kit";
 import { NarrativePanel } from "./narrative";
 import { SourcesPanel } from "./sources";
 import { StructurePanel } from "./structure";
-import { TopicsPanel } from "./topics";
 
 const RANGE_KEY = "overview:range";
 
@@ -52,7 +51,7 @@ function useRange(): [RangeId, (r: RangeId) => void] {
 const utc = (iso: string) => `${dayLabel(iso, false)}, ${iso.slice(11, 16)} UTC`;
 
 /**
- * The Overview of a project: collection status, one global time range, key figures, and ten
+ * The Overview of a project: collection status, one global time range, key figures, and nine
  * analytical panels in order of importance. Every panel loads its own aggregate from
  * GET analytics/* (never raw headlines) and says what it is measuring, estimating or inferring.
  */
@@ -124,7 +123,6 @@ export function Dashboard({
 
         <Kpis chart={summary} />
         <AnomalyPanel />
-        <TopicsPanel />
         <div className="grid gap-4 xl:grid-cols-2">
           <EventsPanel />
           <HistoryPanel />

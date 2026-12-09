@@ -1,5 +1,5 @@
 /**
- * One run function per label (A1–A10, B1–B9, C_*): calls the existing analytics / observatory
+ * One run function per label (A*, B*, C_*): calls the existing analytics / observatory
  * code and shapes its result small enough for an LLM. Numbers and flags only, no verdicts.
  */
 import * as analytics from '../pipeline/analytics';
@@ -40,47 +40,6 @@ export async function A1(c: Ctx, { w }: Input): Promise<RunOut> {
       labeledShare: r(s.labeledShare),
     },
     { before: 'the same length of time right before the window (null when under half covered)' },
-  );
-}
-
-export async function A2(c: Ctx, { w }: Input): Promise<RunOut> {
-  const a = await analytics.anomalies(c.pool, c.projectId, w!);
-  if (a.status !== 'ready') return insuff(a.need);
-  const drops = a.series.filter((p) => p.flag === 'drop').sort((x, y) => (x.z ?? 0) - (y.z ?? 0));
-  const last = [...a.series].reverse().find((p) => p.expected !== null);
-  return ready(
-    {
-      window: windowOut(w!),
-      flag: a.episodes.length ? 'spikes' : drops.length ? 'drops_only' : 'nothing_unusual',
-      totals: a.totals,
-      spikes: [...a.episodes]
-        .sort((x, y) => y.peakZ - x.peakZ)
-        .slice(0, 5)
-        .map((e) => ({ from: t(e.start), to: t(e.end), hours: e.hours, peakAt: t(e.peakAt), peakZ: r(e.peakZ, 1), observed: e.observed, expected: r(e.expected, 0), strength: e.strength })),
-      drops: top(drops, 5).map((p) => ({ hour: t(p.t), observed: p.observed, expected: r(p.expected, 0), z: r(p.z, 1) })),
-      latestHour: last ? { hour: t(last.t), observed: last.observed, expected: r(last.expected, 0), z: r(last.z, 1) } : null,
-    },
-    {
-      spike: `z >= ${a.model.zThreshold}, at least ${a.model.minObserved} headlines and 3 above expected, per hour`,
-      expected: `trailing ${a.model.trailingHours}h baseline (${a.model.mode})`,
-      partialHourExcluded: a.partialHourExcluded,
-    },
-  );
-}
-
-export async function A3(c: Ctx, { w }: Input): Promise<RunOut> {
-  const a = await analytics.topics(c.pool, c.projectId, w!, 'cluster');
-  if (a.status !== 'ready') return insuff(a.need);
-  const tags: Record<string, number> = {};
-  for (const x of a.topics) tags[x.tag] = (tags[x.tag] ?? 0) + 1;
-  return ready(
-    {
-      window: windowOut(w!),
-      headlines: a.headlines,
-      topicsByTag: tags,
-      topics: top(a.topics, 10).map((x) => ({ id: x.id, name: cut(x.name), headlines: x.total, tag: x.tag, firstSeen: t(x.firstSeen), lastQuarterVsBefore: r(x.ratio) })),
-    },
-    { tag: 'emerging/accelerating/steady/fading/ended from the latest quarter of the window vs the quarter before' },
   );
 }
 
@@ -247,12 +206,6 @@ export async function A9(c: Ctx, { w, p }: Input): Promise<RunOut> {
   );
 }
 
-export async function A10(c: Ctx, { w, p }: Input): Promise<RunOut> {
-  const by = String(p.source_grouping) === 'publisher' ? 'publisher' : 'region';
-  const a = await analytics.narrative(c.pool, c.projectId, w!, by, 'type');
-  if (a.status !== 'ready') return insuff(a.need);
-  return ready(narrativeOut(a, w!, p.source ? (g) => has(g, p.source) : undefined), NARRATIVE_RULES);
-}
 export const NARRATIVE_RULES = { divergence: 'Jensen–Shannon divergence of a group’s mix from all publishers combined (0 = same)', mix: 'share of the group’s tagged headlines per type' };
 export function narrativeOut(a: Extract<Awaited<ReturnType<typeof analytics.narrative>>, { status: 'ready' }>, w: Window, keep?: (g: string) => boolean) {
   const lab = a.categories.map((x) => x.label);
@@ -278,11 +231,6 @@ export function narrativeOut(a: Extract<Awaited<ReturnType<typeof analytics.narr
 
 async function V(c: Ctx, w: Window) {
   return views.loadViews(c.pool, c.projectId, w);
-}
-
-export async function B1(c: Ctx, { w }: Input): Promise<RunOut> {
-  const v = await V(c, w!);
-  return v.status === 'ready' ? ready(views.kpis(v)) : insuff(v.need);
 }
 
 export async function B2(c: Ctx, { w }: Input): Promise<RunOut> {
@@ -317,6 +265,7 @@ export async function B3(c: Ctx, { w }: Input): Promise<RunOut> {
   return ready(
     {
       asOf: t(m.asOf),
+      moment: views.kpis(v),
       activeStories: m.stories.length,
       medianHeadlines24h: m.medianHeadlines24h,
       byQuadrant: q,
@@ -360,19 +309,40 @@ export async function B5(c: Ctx, { w, p }: Input): Promise<RunOut> {
   if (v.status !== 'ready') return insuff(v.need);
   const l = views.lifespans(v);
   const list = p.story_id ? l.stories.filter((s) => s.id === p.story_id) : [...l.stories].sort((a, b) => b.headlines - a.headlines).slice(0, 8);
-  const hours = l.stories.map((s) => s.activeHours).sort((a, b) => a - b);
+  const sv = views.survival(v);
+  const step = sv.status === 'ready' ? Math.max(1, Math.ceil(sv.curve.length / 8)) : 1;
   return ready(
     {
       asOf: t(l.asOf),
       stories5plus: l.total,
-      medianActiveHours: hours.length ? hours[Math.floor(hours.length / 2)] : null,
+      survival:
+        sv.status === 'ready'
+          ? {
+              stories: sv.stories,
+              ended: sv.ended,
+              stillOpen: sv.censored,
+              medianLifetimeHours: sv.medianLifetimeHours,
+              curve: sv.curve.filter((_, i) => i % step === 0 || i === sv.curve.length - 1).map((x) => ({ hours: x.hours, stillActive: x.stillActive })),
+            }
+          : { insufficient: sv.need },
       stories: list.map((s) => ({ id: s.id, title: cut(s.title), firstAt: t(s.firstAt), lastAt: t(s.lastAt), activeHours: s.activeHours, hoursSinceLast: s.hoursSinceLast, headlines: s.headlines, phase: s.phase })),
     },
-    { activeHours: 'first to last headline', ...l.rules },
+    { activeHours: 'first to last headline', ...l.rules, ...(sv.status === 'ready' ? { survival: sv.rules } : {}) },
   );
 }
 
 export async function B6(c: Ctx, { w, p }: Input): Promise<RunOut> {
+  if (p.story_id) {
+    const s = await profile(c, p.story_id);
+    if (!s) return notFound(`story ${p.story_id}`);
+    return ready(
+      {
+        story: { id: s.id, title: cut(s.title) },
+        similar: top(s.similar, 8).map((x) => ({ id: x.id, title: cut(x.title), similarity: r(x.sim), relation: x.relation, firstAt: t(x.firstAt), lastAt: t(x.lastAt), headlines: x.headlines })),
+      },
+      { similarity: 'cosine of headline centroids', relation: 'earlier / concurrent / later than this story' },
+    );
+  }
   const v = await V(c, w!);
   if (v.status !== 'ready') return insuff(v.need);
   const n0 = views.network(v, { storyId: p.story_id });
@@ -390,55 +360,6 @@ export async function B6(c: Ctx, { w, p }: Input): Promise<RunOut> {
     },
     { similarity: 'cosine of the stories’ headline centroids' },
   );
-}
-
-export async function B7(c: Ctx, { w }: Input): Promise<RunOut> {
-  const v = await V(c, w!);
-  if (v.status !== 'ready') return insuff(v.need);
-  const s = views.survival(v);
-  if (s.status !== 'ready') return insuff(s.need);
-  const step = Math.max(1, Math.ceil(s.curve.length / 8));
-  return ready(
-    {
-      window: windowOut(w!),
-      stories: s.stories,
-      ended: s.ended,
-      stillOpen: s.censored,
-      medianLifetimeHours: s.medianLifetimeHours,
-      curve: s.curve.filter((_, i) => i % step === 0 || i === s.curve.length - 1).map((x) => ({ hours: x.hours, stillActive: x.stillActive })),
-    },
-    s.rules,
-  );
-}
-
-export async function B8(c: Ctx, { w, p }: Input): Promise<RunOut> {
-  const v = await V(c, w!);
-  if (v.status !== 'ready') return insuff(v.need);
-  const s = views.sourceCoverage(v, { source: p.source });
-  const pi = p.source ? s.publishers.findIndex((x) => x.toLowerCase() === String(p.source).toLowerCase()) : -1;
-  if (p.source && pi < 0) return notFound(`publisher "${p.source}" in this window`);
-  return ready(
-    {
-      window: { from: t(s.from), to: t(s.to) },
-      stories: s.stories.map((r0) => {
-        const tops = r0.byPublisher
-          .map((n, i) => [s.publishers[i], n] as const)
-          .filter(([, n]) => n > 0)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 3)
-          .map(([name, n]) => `${name} ${n}`);
-        return { id: r0.id, title: cut(r0.title), headlines: r0.headlines, publishers: r0.publishers, ...(pi >= 0 ? { fromAsked: r0.byPublisher[pi] } : { topPublishers: tops }) };
-      }),
-    },
-    { publishers: 'distinct publishers that covered the story in the window' },
-  );
-}
-
-export async function B9(c: Ctx, { w }: Input): Promise<RunOut> {
-  const v = await V(c, w!);
-  if (v.status !== 'ready') return insuff(v.need);
-  const l = views.leadLag(v);
-  return { status: 'unsupported', reason: l.need, detail: l.checks };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -547,18 +468,6 @@ export async function C_timeline(c: Ctx, { p }: Input): Promise<RunOut> {
       timeline: top(devs, 15).map((d) => ({ at: t(d.at), title: cut(d.title, 140), source: d.source, support: d.support, publishers: d.publishers })),
     },
     { development: `a headline with cosine < ${s.thresholds.newBelow} to every earlier one`, support: 'later headlines closest to it' },
-  );
-}
-
-export async function C_similar_stories(c: Ctx, { p }: Input): Promise<RunOut> {
-  const s = await profile(c, p.story_id);
-  if (!s) return notFound(`story ${p.story_id}`);
-  return ready(
-    {
-      story: { id: s.id, title: cut(s.title) },
-      similar: top(s.similar, 8).map((x) => ({ id: x.id, title: cut(x.title), similarity: r(x.sim), relation: x.relation, firstAt: t(x.firstAt), lastAt: t(x.lastAt), headlines: x.headlines })),
-    },
-    { similarity: 'cosine of headline centroids', relation: 'earlier / concurrent / later than this story' },
   );
 }
 

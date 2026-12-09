@@ -118,7 +118,7 @@ export async function CHAIN_escalation(c: Ctx, inp: Input): Promise<RunOut> {
   );
 }
 
-/** A2 → B3 → C_story_chart (coverage + novelty) for the stories behind the top spikes. */
+/** Spikes → B3 → C_story_chart (coverage + novelty) for the stories behind the top spikes. */
 export async function CHAIN_unusual_today(c: Ctx, { w }: Input): Promise<RunOut> {
   const a = await analytics.anomalies(c.pool, c.projectId, w!);
   if (a.status !== 'ready') return { status: 'insufficient', need: a.need };
@@ -201,7 +201,7 @@ export async function CHAIN_story_default(c: Ctx, { p }: Input): Promise<RunOut>
   );
 }
 
-/** Coverage + acceleration → its lifespan vs the typical one (B5, B7 median). */
+/** Coverage + acceleration → its lifespan vs the typical one (B5 survival median). */
 export async function CHAIN_story_died(c: Ctx, { p }: Input): Promise<RunOut> {
   const s = await R.profile(c, p.story_id);
   if (!s) return { status: 'not_found', what: `story ${p.story_id}` };
@@ -231,7 +231,7 @@ export async function CHAIN_story_died(c: Ctx, { p }: Input): Promise<RunOut> {
   );
 }
 
-/** Publishers → B8 breadth → 5 headlines from different publishers. No credibility score. */
+/** Publishers → 5 headlines from different publishers. No credibility score. */
 export async function CHAIN_credible(c: Ctx, { p }: Input): Promise<RunOut> {
   const s = await R.profile(c, p.story_id);
   if (!s) return { status: 'not_found', what: `story ${p.story_id}` };
@@ -263,7 +263,7 @@ export async function CHAIN_credible(c: Ctx, { p }: Input): Promise<RunOut> {
   );
 }
 
-/** A10 → A9 on the same top publishers → example headlines per group. */
+/** Narrative mix → A9 on the same top publishers → busiest stories each covered → example headlines. */
 export async function CHAIN_sources_differ(c: Ctx, { w, p }: Input): Promise<RunOut> {
   const k = CHAIN.sourcesDiffer;
   const src = await analytics.sources(c.pool, c.projectId, w!);
@@ -279,10 +279,27 @@ export async function CHAIN_sources_differ(c: Ctx, { w, p }: Input): Promise<Run
   if (p.source && !pubs.some((x) => x.toLowerCase() === String(p.source).toLowerCase())) pubs = [...pubs.slice(0, k.publishers - 1), p.source];
   const countries = new Set(src.active.map((x) => R.countryOf(x.source)).filter(Boolean));
   const byRegion = countries.size > k.regionIfCountriesAbove;
-  const [nPub, nReg] = await Promise.all([
+  const [nPub, nReg, v] = await Promise.all([
     analytics.narrative(c.pool, c.projectId, w!, 'publisher', 'type'),
     byRegion ? analytics.narrative(c.pool, c.projectId, w!, 'region', 'type') : Promise.resolve(null),
+    story ? Promise.resolve(null) : views.loadViews(c.pool, c.projectId, w!),
   ]);
+  let busiestStories: unknown = null;
+  if (v && v.status === 'ready') {
+    const sc = views.sourceCoverage(v, { source: p.source });
+    busiestStories = sc.stories.slice(0, 6).map((r0) => ({
+      id: r0.id,
+      title: cut(r0.title, 80),
+      headlines: r0.headlines,
+      publishers: r0.publishers,
+      topPublishers: r0.byPublisher
+        .map((n, i) => [sc.publishers[i], n] as const)
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, n]) => `${name} ${n}`),
+    }));
+  }
   const set = new Set(pubs.map((x) => x.toLowerCase()));
   const timing = (xs: typeof src.earliest) => Object.fromEntries(xs.filter((x) => set.has(x.source.toLowerCase())).map((x) => [x.source, x]));
   const early = timing(src.earliest);
@@ -310,10 +327,12 @@ export async function CHAIN_sources_differ(c: Ctx, { w, p }: Input): Promise<Run
         };
       }),
       narrativeByPublisher: nPub.status === 'ready' ? R.narrativeOut(nPub, w!, (g) => set.has(g.toLowerCase())) : { insufficient: nPub.need },
+      busiestStories,
       narrativeByCountry: nReg ? (nReg.status === 'ready' ? R.narrativeOut(nReg, w!) : { insufficient: nReg.need }) : null,
     },
     {
       publishers: `top ${k.publishers} by headline volume${story ? ' in the story' : ''}, the same set for every part`,
+      busiestStories: 'without story_id: the busiest stories in the window and the publishers that covered each most',
       byCountry: `added when publishers span more than ${k.regionIfCountriesAbove} countries (by web domain)`,
       ...R.NARRATIVE_RULES,
     },

@@ -9,7 +9,7 @@
  *                 narrow differently, or go ahead without it). Nothing is silently dropped.
  *   insufficient  { label, need }       not enough data for this chart in this window
  *   not_found     { label, what }       a story / publisher / entity / place that is not there
- *   unsupported   { label, reason }     the label cannot be answered at all (B9)
+ *   unsupported   { label, reason }     the label cannot be answered at all
  *   error         { label, message }    unknown label, or the computation failed
  */
 import { optionsBlock, REGISTRY } from './registry';
