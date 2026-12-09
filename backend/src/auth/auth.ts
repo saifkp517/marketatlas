@@ -13,12 +13,20 @@ export const SEAT_LIMIT = 100;
 
 const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
 
+// Origins allowed to call the API with cookies: FRONTEND_URL plus the deployed Vercel app.
+export const allowedOrigins = [frontendUrl, 'https://marketatlas-d6yg.vercel.app'];
+const crossSite = frontendUrl.startsWith('https://');
+
 // Better Auth config. Its tables live in src/db/auth-schema.ts.
 // Sign-in is passwordless: a 6-digit email code (or Google). Signing in with a new email
 // creates the account; the first-run setup then collects name, role, org, etc.
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: 'pg', schema }),
-  trustedOrigins: [frontendUrl],
+  trustedOrigins: allowedOrigins,
+  // The app (Vercel) and the API (duckdns) are different sites: cookies must be SameSite=None.
+  ...(crossSite && {
+    advanced: { defaultCookieAttributes: { sameSite: 'none', secure: true } },
+  }),
   user: {
     // Dev only, so sign-up can be retested: removes the account, its sessions and the
     // workspaces it owns. Needs a fresh session (signed in within the last day).

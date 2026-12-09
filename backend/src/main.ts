@@ -7,7 +7,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { toNodeHandler } from 'better-auth/node';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
-import { auth } from './auth/auth';
+import { allowedOrigins, auth } from './auth/auth';
 import { shareReadMiddleware } from './shares/share-read';
 
 async function bootstrap() {
@@ -15,7 +15,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
 
   app.enableCors({
-    origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+    origin: allowedOrigins,
     credentials: true,
   });
   app.use('/api/auth', toNodeHandler(auth));
