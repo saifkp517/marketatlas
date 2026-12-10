@@ -32,6 +32,7 @@ import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
 import { WatchService } from '../watch/watch.service';
 import { ProjectsService } from './projects.service';
+import { visibleTo } from './visibility';
 
 export class CreateTokenBody {
   name!: string;
@@ -139,10 +140,7 @@ export class McpController {
       .select()
       .from(schema.project)
       .where(
-        and(
-          eq(schema.project.id, projectId),
-          eq(schema.project.organizationId, orgId),
-        ),
+        and(eq(schema.project.id, projectId), visibleTo(orgId)),
       );
     if (!p) throw new NotFoundException({ message: 'Project not found.' });
     return p;

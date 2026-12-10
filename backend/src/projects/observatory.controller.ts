@@ -20,6 +20,7 @@ import { db, pool, schema } from '../db/client';
 import { cached } from '../pipeline/analytics/cache';
 import { parseRange, resolveWindow } from '../pipeline/analytics/window';
 import * as obs from '../pipeline/observatory';
+import { visibleTo } from './visibility';
 
 const EMPTY = { status: 'empty' } as const;
 
@@ -119,10 +120,7 @@ export class ObservatoryController {
       .select({ id: schema.project.id })
       .from(schema.project)
       .where(
-        and(
-          eq(schema.project.id, projectId),
-          eq(schema.project.organizationId, orgId),
-        ),
+        and(eq(schema.project.id, projectId), visibleTo(orgId)),
       );
     if (!proj) throw new NotFoundException({ message: 'Project not found.' });
   }

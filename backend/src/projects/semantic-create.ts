@@ -31,6 +31,7 @@ import {
   similarProjects,
   type SimilarProject,
 } from './spec-preview';
+import { visibleTo } from './visibility';
 
 const C = SEMANTIC_CONFIG;
 
@@ -508,10 +509,7 @@ export async function getProjectSpec(
     .select()
     .from(schema.project)
     .where(
-      and(
-        eq(schema.project.id, projectId),
-        eq(schema.project.organizationId, orgId),
-      ),
+      and(eq(schema.project.id, projectId), visibleTo(orgId)),
     );
   if (!proj) throw new NotFoundException({ message: 'Project not found.' });
   const draft = (proj.draft as { semantic?: ProjectSpec } | null)?.semantic;

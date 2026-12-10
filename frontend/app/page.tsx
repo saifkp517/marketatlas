@@ -9,7 +9,7 @@ import { startProjectChat } from "@/components/agent-chat";
 import { Loading } from "@/components/intel";
 import { MenuItem, Popover } from "@/components/popover";
 import { authClient } from "@/lib/auth-client";
-import { deleteProject, setCollecting, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
+import { deleteProject, isSupplyChain, setCollecting, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
 import { solid } from "@/lib/ui";
 
 // Projects home: a call to action with templates when empty, a list otherwise.
@@ -19,7 +19,9 @@ export default function Home() {
 
 function Overview({ name }: { name: string }) {
   const { data: org } = authClient.useActiveOrganization();
-  const { orgId, projects } = useProjects();
+  const { orgId, projects: all } = useProjects();
+  // Supply chains have their own sidebar section; Overview lists news projects only.
+  const projects = all?.filter((p) => !isSupplyChain(p)) ?? null;
   const router = useRouter();
   const newProject = () => startProjectChat(router.push);
 

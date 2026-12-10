@@ -12,7 +12,8 @@ import { MenuDivider, MenuItem, Popover } from "@/components/popover";
 import { Splash } from "@/components/splash";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
-import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
+import { chainHref, useChains } from "@/lib/chains";
+import { isSupplyChain, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
 import { DOCK_WIDTH, setDock, useDock } from "@/components/chat-dock";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
@@ -41,7 +42,8 @@ type User = { id: string; name: string; email: string };
 // Frame for every signed-in page: top navbar (logo, workspace, bell) and sidebar (nav, profile).
 // Sends signed-out users to sign-in and first-time users to setup.
 // `bleed` drops the page padding and scroll so a page (the map editor) can fill the whole area.
-export function AppShell({ children, bleed }: { children: (user: User) => ReactNode; bleed?: boolean }) {
+// `wide` keeps the padding but lets the page grow past the reading width (supply-chain graph).
+export function AppShell({ children, bleed, wide }: { children: (user: User) => ReactNode; bleed?: boolean; wide?: boolean }) {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   // Next keeps pages alive, so the cached session can predate setup finishing.
@@ -68,7 +70,7 @@ export function AppShell({ children, bleed }: { children: (user: User) => ReactN
   if (isPending || !session || !user) return <Splash />;
 
   return (
-    <Frame user={user} bleed={bleed}>
+    <Frame user={user} bleed={bleed} wide={wide}>
       {children(user)}
     </Frame>
   );
@@ -76,7 +78,7 @@ export function AppShell({ children, bleed }: { children: (user: User) => ReactN
 
 // Fixed navbar on top, fixed sidebar on the left; only the content scrolls.
 // Below md the sidebar becomes a slide-over drawer opened from the navbar.
-function Frame({ user, children, bleed }: { user: User; children: ReactNode; bleed?: boolean }) {
+function Frame({ user, children, bleed, wide }: { user: User; children: ReactNode; bleed?: boolean; wide?: boolean }) {
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
   const [rail, setRail] = useState(readRail);
@@ -186,7 +188,7 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
           ) : (
             <main className="relative min-h-0 flex-1 overflow-y-auto">
               <div className="px-4 py-8 sm:px-8 md:px-10 md:py-9">
-                <div className="mx-auto max-w-[1120px]">{children}</div>
+                <div className={`mx-auto ${wide ? "max-w-[1440px]" : "max-w-[1120px]"}`}>{children}</div>
               </div>
             </main>
           )}
@@ -231,7 +233,10 @@ function SidebarTop({ rail, onToggle }: { rail: boolean; onToggle: () => void })
 function Crumbs({ pathname }: { pathname: string }) {
   const { projects } = useProjects();
   const pid = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
-  const project = pid ? projects?.find((p) => p.id === pid)?.name : undefined;
+  const found = pid ? projects?.find((p) => p.id === pid) : undefined;
+  const project = found?.name;
+  const chains = useChains();
+  const cid = /^\/chains\/([0-9a-f-]{36})/.exec(pathname)?.[1];
   const trail: string[] = pathname === "/"
     ? ["Overview"]
     : pathname.startsWith("/watches")
@@ -242,8 +247,10 @@ function Crumbs({ pathname }: { pathname: string }) {
           ? ["Settings", "Connect your agent"]
           : pathname.startsWith("/settings")
             ? ["Settings"]
-            : pid
-              ? ["Projects", project ?? "Project"]
+            : cid
+              ? ["Supply chains", chains?.chains.find((c) => c.id === cid)?.name ?? "Supply chain"]
+              : pid
+              ? [found && isSupplyChain(found) ? "Supply chains" : "Projects", project ?? "Project"]
               : [];
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 px-1 text-[13px]">
@@ -270,6 +277,8 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <nav aria-label="Main" className={`flex min-h-0 flex-col gap-0.5 overflow-y-auto py-4 ${rail ? "px-2" : "px-3"}`}>
         {/* Future items (Reports, Workers, Sources, Alerts) go here, above Settings. */}
+        <SidebarSupplyChains pathname={pathname} rail={rail} />
+        {rail ? <span aria-hidden className="mx-2 my-3 border-t border-line/60" /> : <span aria-hidden className="h-4" />}
         {NAV.map((item) => (
           <NavLink key={item.href} {...item} rail={rail} active={item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)} />
         ))}
@@ -369,19 +378,11 @@ function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }
       {rail ? (
         <span aria-hidden className="mx-2 my-3 border-t border-line/60" />
       ) : (
-        <p className="px-2.5 pt-5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">Projects</p>
+        <p className="px-2.5 pt-5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">News projects</p>
       )}
-      {projects?.map((p) => (
-        <NavLink
-          key={p.id}
-          href={`/projects/${p.id}`}
-          label={p.name}
-          active={pathname.startsWith(`/projects/${p.id}`)}
-          dot={STATUS_DOT[p.status]}
-          dotLabel={statusLabel(p)}
-          rail={rail}
-        />
-      ))}
+      {projects
+        ?.filter((p) => !isSupplyChain(p))
+        .map((p) => <ProjectLink key={p.id} p={p} pathname={pathname} rail={rail} />)}
       {orgId && (
         <button
           type="button"
@@ -395,6 +396,42 @@ function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }
         </button>
       )}
     </>
+  );
+}
+
+// Supply chains come first: the main product, shared with every user (not org projects).
+// The dot is lit when the chain had events on its graph in the last 24h.
+function SidebarSupplyChains({ pathname, rail }: { pathname: string; rail: boolean }) {
+  const data = useChains();
+  const chains = data?.chains ?? [];
+  return (
+    <>
+      {!rail && <p className="px-2.5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">Supply chains</p>}
+      {chains.map((c) => (
+        <NavLink
+          key={c.id}
+          href={chainHref(c.id)}
+          label={c.name}
+          active={pathname.startsWith(chainHref(c.id))}
+          dot={c.eventsToday ? "bg-amber" : undefined}
+          dotLabel={c.eventsToday ? `${c.eventsToday} events in the last 24h` : undefined}
+          rail={rail}
+        />
+      ))}
+    </>
+  );
+}
+
+function ProjectLink({ p, pathname, rail }: { p: Project; pathname: string; rail: boolean }) {
+  return (
+    <NavLink
+      href={`/projects/${p.id}`}
+      label={p.name}
+      active={pathname.startsWith(`/projects/${p.id}`)}
+      dot={STATUS_DOT[p.status]}
+      dotLabel={statusLabel(p)}
+      rail={rail}
+    />
   );
 }
 

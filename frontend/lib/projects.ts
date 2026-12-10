@@ -15,6 +15,10 @@ export type Project = {
   draft: Draft | null;
   /** Creation steps after save; the domain step is tracked here (backend project-domain-step.ts). */
   setup?: { domain?: { state: "running" | "ok" | "fallback" | "failed"; error?: string; attempts?: number; at: string } } | null;
+  /** supply_chain: the config has a metadata filter (GDELT themes + LNG graph); listed in its own section. */
+  kind?: "news" | "supply_chain";
+  /** null = a supply chain: shared with every user, owned by no workspace. */
+  organizationId?: string | null;
   status: ProjectStatus;
   progress: number;
   createdAt: string;
@@ -59,6 +63,9 @@ export type SpecPreview = {
   warnings: string[];
 };
 export const DEFAULT_BACKFILL_DAYS = 15;
+
+/** The list route sends `kind`; a single project says it by having no org. */
+export const isSupplyChain = (p: Pick<Project, "kind" | "organizationId">) => p.kind === "supply_chain" || p.organizationId === null;
 
 export const projectsPath = (orgId: string) => `/api/workspaces/${orgId}/projects`;
 

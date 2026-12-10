@@ -14,6 +14,7 @@ import { Registry } from './citations';
 import { runTool, ToolCtx } from '../research/tools';
 import { setSessionProject } from './sessions';
 import { runLabel } from '../labels/run';
+import { VISIBLE_SQL } from '../projects/visibility';
 
 export interface CallTrace {
   tool: string;
@@ -318,7 +319,7 @@ export const PROJECT_CAPABILITIES: Capability[] = [
       const { rows } = await t.tools.pool.query(
         `SELECT p.id, p.name, p.description, p.launched_at, p.fetch_paused
            FROM project p
-          WHERE p.archived_at IS NULL AND p.organization_id = $1
+          WHERE p.archived_at IS NULL AND ${VISIBLE_SQL('p', '$1')}
           ORDER BY p.created_at DESC`,
         [workspace(t).orgId],
       );
@@ -343,7 +344,7 @@ export const PROJECT_CAPABILITIES: Capability[] = [
       const id = String(a.projectId ?? '');
       const w = workspace(t);
       const { rows } = await t.tools.pool.query(
-        `SELECT id, name FROM project WHERE id::text = $1 AND archived_at IS NULL AND organization_id = $2`,
+        `SELECT id, name FROM project p WHERE id::text = $1 AND archived_at IS NULL AND ${VISIBLE_SQL('p', '$2')}`,
         [id, w.orgId],
       );
       if (!rows[0]) throw new Error('no such project in this workspace: call listProjects');

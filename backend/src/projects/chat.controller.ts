@@ -27,6 +27,7 @@ import { SessionBusy } from '../agent/steward';
 import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
 import { reportsEnabled } from '../pipeline/agent/report';
+import { visibleTo } from './visibility';
 
 /** Longest message a user can send in one turn. */
 export const CHAT_CONFIG = { maxMessage: 4000 };
@@ -117,7 +118,7 @@ abstract class ChatRoutes {
     const [p] = await db
       .select()
       .from(schema.project)
-      .where(and(eq(schema.project.id, projectId), eq(schema.project.organizationId, orgId)));
+      .where(and(eq(schema.project.id, projectId), visibleTo(orgId)));
     if (!p) throw new NotFoundException({ message: 'Project not found.' });
     return p;
   }

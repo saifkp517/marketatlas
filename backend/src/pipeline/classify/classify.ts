@@ -175,7 +175,7 @@ function phraseAlternation(names: string[]): string {
     .join('|');
 }
 
-function namePattern(names: string[]): RegExp | null {
+export function namePattern(names: string[]): RegExp | null {
   const ns = names.filter(Boolean);
   if (!ns.length) return null;
   return new RegExp(`${NB}(?:${phraseAlternation(ns)})${NA}`, 'iu');
@@ -255,7 +255,7 @@ const kwKey = (s: string) => normWs(s).toLowerCase().replaceAll('-', ' ');
 
 /** fnmatch.fnmatchcase: shell glob, case-sensitive, whole string. */
 const globCache = new Map<string, RegExp>();
-function fnmatchcase(name: string, pat: string): boolean {
+export function fnmatchcase(name: string, pat: string): boolean {
   let re = globCache.get(pat);
   if (!re) {
     let src = '';

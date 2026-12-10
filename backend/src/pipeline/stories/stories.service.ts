@@ -91,7 +91,7 @@ export class StoriesService implements OnModuleInit, OnModuleDestroy {
     try {
       const r = await cleanupRetention(pool, now);
       this.log.log(
-        `nightly cleanup: ${r.snapshots} snapshots, ${r.dropped} dropped samples, ${r.pending} pending ids, ${r.events} unlinked events`,
+        `nightly cleanup: ${r.snapshots} snapshots, ${r.dropped} dropped samples, ${r.pending} pending ids, ${r.events} unlinked events, ${r.chainArticles} chain articles, ${r.chainStories} chain stories`,
       );
     } catch (e) {
       this.log.error(`nightly cleanup failed: ${(e as Error).message}`);

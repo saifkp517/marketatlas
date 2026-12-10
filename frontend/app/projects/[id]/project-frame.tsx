@@ -10,7 +10,8 @@ import { MenuItem, Popover } from "@/components/popover";
 import { api, authClient } from "@/lib/auth-client";
 import { spanLabel, useIntel, type ProjectSummary } from "@/lib/intel";
 import { useProjectShare } from "@/lib/project-share";
-import { deleteProject, projectsPath, type Project } from "@/lib/projects";
+import { chainHref } from "@/lib/chains";
+import { deleteProject, isSupplyChain, projectsPath, type Project } from "@/lib/projects";
 import { ProjectDialog } from "@/components/new-project-dialog";
 import { ProjectShareButton } from "./share-dialog";
 import { SetupStatus } from "./setup-status";
@@ -68,6 +69,11 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
     };
   }, [orgId, id, token, reloadKey]);
 
+  // Supply chains have their own page; old /projects/ links land there.
+  useEffect(() => {
+    if (project && !token && isSupplyChain(project.p)) router.replace(chainHref(id));
+  }, [project, token, id, router]);
+
   async function remove() {
     if (!orgId || !project) return;
     if (!confirm(`Delete "${project.p.name}" and all its articles?`)) return;
@@ -109,8 +115,8 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
           </div>
           {!token && (
             <div className="flex items-center gap-2">
-              <ProjectShareButton orgId={project.orgId} project={project.p} />
-            <Popover
+              {!isSupplyChain(project.p) && <ProjectShareButton orgId={project.orgId} project={project.p} />}
+            {!isSupplyChain(project.p) && <Popover
               align="right"
               label="Project actions"
               trigger={({ toggle, open }) => (
@@ -148,11 +154,11 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
                   </MenuItem>
                 </>
               )}
-            </Popover>
+            </Popover>}
             </div>
           )}
         </div>
-        {project.p.launchedAt && <nav aria-label="Project" className="flex gap-1">
+        {project.p.launchedAt && !isSupplyChain(project.p) && <nav aria-label="Project" className="flex gap-1">
           {TABS.map((t) => (
             <Link
               key={t.label}
@@ -168,6 +174,7 @@ function Inner({ id, token, children }: { id: string; token: string | null; chil
         </nav>}
       </header>
       {!token &&
+        !isSupplyChain(project.p) &&
         (() => {
           const draft = !project.p.launchedAt;
           const close = () => {

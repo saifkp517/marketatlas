@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { db, pool, schema } from '../db/client';
 import { buildRules } from '../pipeline/classify/classify';
 import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
+import { buildMetadataRules } from '../pipeline/metadata/filter';
+import type { MetadataConfig } from '../pipeline/metadata/filter';
 import {
   FetchService,
   MAX_BACKFILL_DAYS,
@@ -29,7 +31,20 @@ export function checkDays(d: unknown): number | undefined {
 export function validateConfig(b: {
   zones?: Record<string, unknown>;
   markets?: Record<string, unknown>;
+  metadata?: Record<string, unknown> | null;
 }) {
+  if (b.metadata) {
+    // Metadata project: zones/markets are unused, an empty pair keeps readers working.
+    b.zones ??= { zone_groups: {}, zones: {} };
+    b.markets ??= { buckets: {} };
+    try {
+      buildMetadataRules(b.metadata as unknown as MetadataConfig);
+    } catch (e) {
+      throw new BadRequestException({
+        message: `Invalid metadata config: ${(e as Error).message}`,
+      });
+    }
+  }
   if (!b.zones || !b.markets)
     throw new BadRequestException({
       message: 'zones and markets are required.',
@@ -53,6 +68,8 @@ export interface NewProject {
   backfillDays?: number;
   zones: Record<string, unknown>;
   markets: Record<string, unknown>;
+  /** Set = metadata project (pipeline/metadata/filter.ts). zones/markets may then be left out. */
+  metadata?: Record<string, unknown> | null;
   /** Burst alerts go here. Null: the DISCORD_WEBHOOK_URL env fallback. */
   discordWebhookUrl?: string | null;
 }
@@ -95,6 +112,7 @@ export class ProjectsService implements OnModuleInit {
         version: 1,
         zones: body.zones,
         markets: body.markets,
+        metadata: body.metadata ?? null,
         createdBy: userId,
       });
       return p;

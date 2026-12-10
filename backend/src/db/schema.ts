@@ -68,9 +68,10 @@ export const project = pgTable(
   'project',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    organizationId: text('organization_id')
-      .notNull()
-      .references(() => organization.id, { onDelete: 'cascade' }),
+    // Null = a supply chain: shared with every signed-in user, owned by no org (projects/visibility.ts).
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
     name: text('name').notNull(),
     description: text('description'),
     // Archive instead of delete: hidden from the list, reports and spikes kept.
@@ -105,6 +106,9 @@ export const projectConfig = pgTable(
     // Same shape as backend/config/zones.yaml and markets.yaml, validated by buildRules.
     zones: jsonb('zones').notNull(),
     markets: jsonb('markets').notNull(),
+    // Set = metadata project (pipeline/metadata/filter.ts MetadataConfig): GDELT themes +
+    // locations/entities decide what is kept, ahead of semantic buckets and zones/markets.
+    metadata: jsonb('metadata'),
     createdBy: byUser('created_by'),
     createdAt: createdAt(),
   },
@@ -638,6 +642,40 @@ export const burstAlert = pgTable(
       sql`coalesce(${t.storyId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
       t.sliceTs,
     ),
+  ],
+);
+
+/**
+ * Supply-chain alert (supply-chain/alerts/): a story that passed the bouncer, its seed nodes,
+ * the traced graph path and the facts-only alert. One per story: the first time it qualifies.
+ */
+export const supplyChainAlert = pgTable(
+  'supply_chain_alert',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    // The story it came from. Set null when chain articles/stories expire (retention.ts):
+    // events are kept forever and carry their own sample, trace and summary in `payload`.
+    storyId: uuid('story_id').references(() => stories.id, {
+      onDelete: 'set null',
+    }),
+    // Median article time of the story when it was alerted: the event time.
+    eventAt: timestamp('event_at', { withTimezone: true }),
+    articleCount: integer('article_count').notNull(),
+    seedNodes: text('seed_nodes').array().notNull(),
+    title: text('title').notNull(),
+    // What the sampled headlines report happened (LLM, facts only): the alert as shown.
+    summary: text('summary').notNull(),
+    // { sample, seeds, trace, alert } as the pipeline returned them.
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    model: text('model'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('supply_chain_alert_story_uq').on(t.projectId, t.storyId),
+    index('supply_chain_alert_project_idx').on(t.projectId, t.createdAt),
   ],
 );
 
@@ -1178,8 +1216,12 @@ export const mcpToken = pgTable(
   'mcp_token',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),
-    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => project.id, {
+      onDelete: 'cascade',
+    }),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -1194,7 +1236,10 @@ export const mcpToken = pgTable(
     uniqueIndex('mcp_token_hash_idx').on(t.tokenHash),
     index('mcp_token_project_user_idx').on(t.projectId, t.userId, t.createdAt),
     index('mcp_token_org_user_idx').on(t.organizationId, t.userId, t.createdAt),
-    check('mcp_token_scope_chk', sql`(${t.projectId} IS NULL) <> (${t.organizationId} IS NULL)`),
+    check(
+      'mcp_token_scope_chk',
+      sql`(${t.projectId} IS NULL) <> (${t.organizationId} IS NULL)`,
+    ),
   ],
 );
 

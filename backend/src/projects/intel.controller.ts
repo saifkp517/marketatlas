@@ -45,6 +45,7 @@ import {
   projectOverview,
   projectSummary,
 } from '../pipeline/overview/overview';
+import { assertEditable, visibleTo } from './visibility';
 
 export class DomainBody {
   /** Short name, e.g. geopolitics, tech. */
@@ -91,7 +92,7 @@ export class IntelController {
     @Body() body: DomainBody,
   ) {
     const me = await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    assertEditable(await this.requireProject(orgId, projectId));
     try {
       return await saveDomain(pool, projectId, validateDomain(body), me.userId);
     } catch (e) {
@@ -115,7 +116,7 @@ export class IntelController {
     @Param('projectId') projectId: string,
   ) {
     await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    assertEditable(await this.requireProject(orgId, projectId));
     try {
       return await draftDomainSuggestion(pool, projectId);
     } catch (e) {
@@ -355,10 +356,7 @@ export class IntelController {
       .select()
       .from(schema.project)
       .where(
-        and(
-          eq(schema.project.id, projectId),
-          eq(schema.project.organizationId, orgId),
-        ),
+        and(eq(schema.project.id, projectId), visibleTo(orgId)),
       );
     if (!p) throw new NotFoundException({ message: 'Project not found.' });
     return p;

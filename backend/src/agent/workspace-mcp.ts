@@ -38,6 +38,7 @@ import {
   McpReply,
   RateLimit,
 } from './mcp-access';
+import { VISIBLE_SQL } from '../projects/visibility';
 
 type Q = Pick<Pool, 'query'>;
 
@@ -126,7 +127,7 @@ const uuid = (v: unknown, field: string) => {
 
 async function ownProject(c: Ctx, projectId: string): Promise<string> {
   const { rows } = await c.db.query<{ id: string }>(
-    `SELECT id FROM project WHERE id = $1 AND organization_id = $2 AND archived_at IS NULL`,
+    `SELECT id FROM project p WHERE id = $1 AND ${VISIBLE_SQL('p', '$2')} AND archived_at IS NULL`,
     [projectId, c.orgId],
   );
   if (!rows[0]) fail('project not found in this workspace (see list_projects)');
@@ -205,7 +206,7 @@ async function projectStatus(c: Ctx, projectId?: string) {
             (SELECT count(*)::int FROM ingest_log l WHERE l.project_id = p.id AND l.status IN ('ok','missing','error')
                AND l.file_time >= now() - make_interval(days => p.backfill_days)) AS files_done
        FROM project p
-      WHERE p.organization_id = $1 AND p.archived_at IS NULL AND ($2::uuid IS NULL OR p.id = $2)
+      WHERE ${VISIBLE_SQL('p', '$1')} AND p.archived_at IS NULL AND ($2::uuid IS NULL OR p.id = $2)
       ORDER BY p.created_at DESC`,
     [c.orgId, projectId ?? null],
   );

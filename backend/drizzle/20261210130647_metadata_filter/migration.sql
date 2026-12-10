@@ -1,0 +1,1 @@
+ALTER TABLE "project_config" ADD COLUMN "metadata" jsonb;

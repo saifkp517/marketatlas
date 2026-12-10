@@ -26,7 +26,9 @@
  *
  * Semantic projects (projects with buckets, see ../semantic/) skip the zone/theme rules: every
  * English headline of the file is embedded in one batch and kept if it lands in a bucket.
- * Everything after the save (dedup, stories, bursts, events) is the same for both kinds.
+ * Metadata projects (config.metadata set, see ../metadata/filter.ts) skip both: GDELT's own
+ * themes + locations/entities decide, deterministically. They win over buckets and zones.
+ * Everything after the save (dedup, stories, bursts, events) is the same for all kinds.
  */
 import {
   Injectable,
@@ -51,6 +53,7 @@ import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
 import { BurstsService } from '../bursts/bursts.service';
 import { IncidentsService } from '../incidents/incidents.service';
+import { SupplyAlertsService } from '../../supply-chain/alerts/alerts.service';
 import { StoriesService } from '../stories/stories.service';
 import { dropLine } from '../filters/filters';
 import { Extractor } from './extract';
@@ -74,6 +77,8 @@ import {
   matchFile,
   SemanticCollector,
 } from '../semantic/ingest';
+import { buildMetadataRules, MetadataCollector } from '../metadata/filter';
+import type { MetadataConfig, MetadataRules } from '../metadata/filter';
 
 const TICK_MS = 15 * 60 * 1000;
 const LATEST_REFRESH_MS = 60 * 1000;
@@ -87,7 +92,7 @@ export const filesFor = (days: number) => days * 96;
 
 interface ActiveProject {
   id: string;
-  organizationId: string;
+  organizationId: string | null; // null = supply chain
   backfillDays: number;
   launchedAt: Date;
   version: number;
@@ -95,6 +100,8 @@ interface ActiveProject {
   rules: Rules | null;
   /** Semantic projects only. */
   buckets: PreparedBucket[] | null;
+  /** Metadata projects only. */
+  meta: MetadataRules | null;
 }
 
 @Injectable()
@@ -105,6 +112,10 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
   private again = false;
   private latest: { stamp: string; at: number } | null = null;
   private rulesCache = new Map<string, { version: number; rules: Rules }>();
+  private metaCache = new Map<
+    string,
+    { version: number; rules: MetadataRules }
+  >();
   /** Buckets never change after creation, so a semantic project's are loaded once. */
   private bucketCache = new Map<string, PreparedBucket[]>();
   private embedder: Embedder = defaultEmbedder();
@@ -113,6 +124,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     private readonly stories: StoriesService,
     private readonly bursts: BurstsService,
     private readonly incidents: IncidentsService,
+    private readonly supplyAlerts: SupplyAlertsService,
   ) {}
 
   /** Collection is switched per project (play/pause), not by env. */
@@ -171,8 +183,11 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
             // pass).
             // Labeling waits for dedup: if dedup failed (embedder down), nothing is labeled.
             await this.dedupAndLabel(p.id);
-            if (await this.stories.attachPending(p.id))
+            if (await this.stories.attachPending(p.id)) {
               await this.bursts.afterAttach(p.id);
+              // Supply chains: stories that grew into events go through the graph alert pipeline.
+              if (p.meta) await this.supplyAlerts.afterAttach(p.id);
+            }
           }
           // Round-robin: each project's 1st file, then each one's 2nd, ... up to WORKERS.
           const jobs: [ActiveProject, string][] = [];
@@ -238,6 +253,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         version: schema.projectConfig.version,
         zones: schema.projectConfig.zones,
         markets: schema.projectConfig.markets,
+        metadata: schema.projectConfig.metadata,
       })
       .from(schema.project)
       .innerJoin(
@@ -264,9 +280,38 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     for (const r of rows) {
       if (seen.has(r.id)) continue; // first row per project = latest version
       seen.add(r.id);
+      if (r.metadata) {
+        const hit = this.metaCache.get(r.id);
+        let meta = hit?.version === r.version ? hit.rules : null;
+        if (!meta) {
+          try {
+            meta = buildMetadataRules(r.metadata as MetadataConfig);
+            this.metaCache.set(r.id, { version: r.version, rules: meta });
+          } catch (e) {
+            this.log.warn(
+              `project ${r.id}: bad metadata config: ${(e as Error).message}`,
+            );
+            continue;
+          }
+        }
+        out.push({
+          ...r,
+          launchedAt: r.launchedAt!,
+          rules: null,
+          buckets: null,
+          meta,
+        });
+        continue;
+      }
       const buckets = this.bucketCache.get(r.id);
       if (buckets) {
-        out.push({ ...r, launchedAt: r.launchedAt!, rules: null, buckets });
+        out.push({
+          ...r,
+          launchedAt: r.launchedAt!,
+          rules: null,
+          buckets,
+          meta: null,
+        });
         continue;
       }
       const cached = this.rulesCache.get(r.id);
@@ -283,7 +328,13 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
       }
-      out.push({ ...r, launchedAt: r.launchedAt!, rules, buckets: null });
+      out.push({
+        ...r,
+        launchedAt: r.launchedAt!,
+        rules,
+        buckets: null,
+        meta: null,
+      });
     }
     return out;
   }
@@ -333,6 +384,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         await this.mark(p.id, stamp, 'missing');
         return;
       }
+      if (p.meta) return await this.processMetadata(p, stamp, p.meta, lines);
       if (p.buckets)
         return await this.processSemantic(p, stamp, p.buckets, lines);
       // streamed line by line: only this slice's kept articles are held in memory
@@ -405,6 +457,29 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     await this.mark(p.id, stamp, 'ok', kept.articles.length);
     this.log.log(
       `project ${p.id} ${stamp}: ${col.lines} lines, ${col.rows.length} English headlines, ${kept.articles.length} kept (semantic)`,
+    );
+    await this.linkEvents(p.id, stamp);
+  }
+
+  /** Metadata project: keep what passes the theme + location/entity filter, nothing embedded here. */
+  private async processMetadata(
+    p: ActiveProject,
+    stamp: string,
+    rules: MetadataRules,
+    lines: AsyncIterable<string>,
+  ) {
+    const col = new MetadataCollector(p.id, stamp, rules);
+    for await (const line of lines) col.push(line);
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < col.articles.length; i += CHUNK)
+        await tx
+          .insert(schema.article)
+          .values(col.articles.slice(i, i + CHUNK))
+          .onConflictDoNothing();
+    });
+    await this.mark(p.id, stamp, 'ok', col.articles.length);
+    this.log.log(
+      `project ${p.id} ${stamp}: ${col.lines} lines, ${col.english} English, ${col.articles.length} kept (metadata)`,
     );
     await this.linkEvents(p.id, stamp);
   }

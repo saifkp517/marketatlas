@@ -17,9 +17,20 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { fromNodeHeaders } from 'better-auth/node';
-import { and, count, desc, eq, gte, inArray, isNull, max } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  max,
+  sql,
+} from 'drizzle-orm';
 import type { Request } from 'express';
 import { sharedReader } from '../shares/share-read';
+import { assertEditable, isSupplyChain, visibleTo } from './visibility';
 import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
 import { FetchService, filesFor } from '../pipeline/fetch/fetch.service';
@@ -36,6 +47,9 @@ export class ConfigBody {
   zones!: Record<string, unknown>;
   /** Same shape as markets.yaml: { buckets: { ... } } */
   markets!: Record<string, unknown>;
+  /** Set = metadata project: { themes: { include, exclude }, locations, entities }. See
+   * pipeline/metadata/filter.ts. zones and markets may then be left out. */
+  metadata?: Record<string, unknown> | null;
 }
 
 export class CreateProjectBody extends ConfigBody {
@@ -77,7 +91,8 @@ export class ProjectsController {
     private readonly projects: ProjectsService,
   ) {}
 
-  /** Projects with a status for the sidebar dot: draft | paused | backfilling | running. */
+  /** Projects with a status for the sidebar dot: draft | paused | backfilling | running, and a
+   * kind: 'supply_chain' for org-less projects, shared with every workspace (own sidebar section). */
   @Get()
   async list(@Req() req: Request, @Param('orgId') orgId: string) {
     await this.requireMember(req, orgId);
@@ -85,10 +100,7 @@ export class ProjectsController {
       .select()
       .from(schema.project)
       .where(
-        and(
-          eq(schema.project.organizationId, orgId),
-          isNull(schema.project.archivedAt),
-        ),
+        and(visibleTo(orgId), isNull(schema.project.archivedAt)),
       )
       .orderBy(desc(schema.project.createdAt));
     const live = projects.filter((p) => p.launchedAt);
@@ -113,6 +125,7 @@ export class ProjectsController {
           )
       : [];
     return projects.map((p) => {
+      const kind = isSupplyChain(p) ? 'supply_chain' : 'news';
       let status: 'draft' | 'paused' | 'backfilling' | 'running' = 'running';
       let progress = 1;
       if (!p.launchedAt) status = 'draft';
@@ -126,7 +139,7 @@ export class ProjectsController {
         // A couple of files of slack: the newest 15-min file is always "missing" for a moment.
         else if (done < filesFor(p.backfillDays) - 2) status = 'backfilling';
       }
-      return { ...p, status, progress };
+      return { ...p, kind, status, progress };
     });
   }
 
@@ -172,7 +185,7 @@ export class ProjectsController {
     @Body() body: DraftSaveBody,
   ) {
     await this.requireEditor(req, orgId);
-    const p = await this.requireProject(orgId, projectId);
+    const p = await this.requireProject(orgId, projectId, true);
     if (p.launchedAt)
       throw new BadRequestException({
         message: 'Project is already launched.',
@@ -200,7 +213,7 @@ export class ProjectsController {
     @Param('projectId') projectId: string,
   ) {
     const me = await this.requireEditor(req, orgId);
-    const p = await this.requireProject(orgId, projectId);
+    const p = await this.requireProject(orgId, projectId, true);
     if (p.launchedAt)
       throw new BadRequestException({
         message: 'Project is already launched.',
@@ -306,7 +319,7 @@ export class ProjectsController {
     @Body() body: { spec?: unknown; allowSimilar?: boolean; refetch?: boolean },
   ) {
     const me = await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    await this.requireProject(orgId, projectId, true);
     return this.projects.createFromSpec(orgId, me.userId, body?.spec, {
       projectId,
       allowSimilar: !!body?.allowSimilar,
@@ -323,7 +336,7 @@ export class ProjectsController {
     @Param('projectId') projectId: string,
   ) {
     await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    await this.requireProject(orgId, projectId, true);
     draftDomainLater(projectId);
     return { ok: true };
   }
@@ -366,7 +379,7 @@ export class ProjectsController {
     @Body() body: ConfigBody,
   ) {
     const me = await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    await this.requireProject(orgId, projectId, true);
     validateConfig(body);
     const [{ v }] = await db
       .select({ v: max(schema.projectConfig.version) })
@@ -379,6 +392,7 @@ export class ProjectsController {
         version: (v ?? 0) + 1,
         zones: body.zones,
         markets: body.markets,
+        metadata: body.metadata ?? null,
         createdBy: me.userId,
       })
       .returning();
@@ -395,7 +409,7 @@ export class ProjectsController {
     @Body() body: ProjectSettingsBody,
   ) {
     await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    await this.requireProject(orgId, projectId, true);
     const days = checkDays(body.backfillDays);
     if (!days) throw new BadRequestException({ message: 'Nothing to change.' });
     const [p] = await db
@@ -436,7 +450,7 @@ export class ProjectsController {
     paused: boolean,
   ) {
     await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    await this.requireProject(orgId, projectId, true);
     const [p] = await db
       .update(schema.project)
       .set({ fetchPaused: paused })
@@ -455,7 +469,7 @@ export class ProjectsController {
     @Param('projectId') projectId: string,
   ) {
     await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
+    await this.requireProject(orgId, projectId, true);
     await db.delete(schema.project).where(eq(schema.project.id, projectId));
   }
 
@@ -595,17 +609,14 @@ export class ProjectsController {
     };
   }
 
-  private async requireProject(orgId: string, projectId: string) {
+  /** The project if this workspace can see it (its own, or a supply chain). `edit`: refuse supply chains. */
+  private async requireProject(orgId: string, projectId: string, edit = false) {
     const [p] = await db
       .select()
       .from(schema.project)
-      .where(
-        and(
-          eq(schema.project.id, projectId),
-          eq(schema.project.organizationId, orgId),
-        ),
-      );
+      .where(and(eq(schema.project.id, projectId), visibleTo(orgId)));
     if (!p) throw new NotFoundException({ message: 'Project not found.' });
+    if (edit) assertEditable(p);
     return p;
   }
 

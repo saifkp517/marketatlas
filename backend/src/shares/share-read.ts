@@ -67,7 +67,8 @@ export async function shareReadMiddleware(
       .select({ orgId: schema.project.organizationId })
       .from(schema.project)
       .where(eq(schema.project.id, s.projectId));
-    if (!p) return fail(res, 404, 'This link does not exist.');
+    // Supply chains (no org) are open to every signed-in user and have no share links.
+    if (!p?.orgId) return fail(res, 404, 'This link does not exist.');
     let signedIn = false;
     let member = false;
     if (s.visibility === 'private' && !s.revokedAt) {
@@ -104,7 +105,7 @@ export async function shareReadMiddleware(
       );
     if (!ALLOWED.test(rest)) return fail(res, 404, 'Not part of this link.');
     (req as unknown as Record<symbol, Shared>)[KEY] = {
-      orgId: p.orgId,
+      orgId: p.orgId as string,
       projectId: s.projectId,
     };
     req.url = `/api/workspaces/${p.orgId}/projects/${s.projectId}${rest}${query}`;
