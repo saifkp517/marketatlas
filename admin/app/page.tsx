@@ -15,6 +15,10 @@ export default async function Page() {
           Ingestion, storage and bandwidth. Read-only. ·{" "}
           <Link href="/chat-log" className="text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg">
             Chat log
+          </Link>{" "}
+          ·{" "}
+          <Link href="/classifier-log" className="text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg">
+            Classifier log
           </Link>
         </p>
       </header>

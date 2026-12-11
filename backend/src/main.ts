@@ -8,9 +8,11 @@ import { toNodeHandler } from 'better-auth/node';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { allowedOrigins, auth } from './auth/auth';
+import { assertLlmKeys } from './llm/backend';
 import { shareReadMiddleware } from './shares/share-read';
 
 async function bootstrap() {
+  assertLlmKeys();
   // Body parser off: Better Auth reads the raw request itself.
   const app = await NestFactory.create(AppModule, { bodyParser: false });
 

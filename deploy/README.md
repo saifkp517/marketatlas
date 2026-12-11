@@ -16,15 +16,21 @@ Vercel env var for the waitlist project: `VITE_WAITLIST_URL=https://marketatlas.
    ```
    DATABASE_URL=postgres://marketatlas:CHANGE_ME@localhost:5432/marketatlas
    BETTER_AUTH_SECRET=<openssl rand -base64 32>
-   BETTER_AUTH_URL=https://marketatlas.duckdns.org
-   FRONTEND_URL=https://market-atlas-waitlist.vercel.app
+   BETTER_AUTH_URL=https://marketatlas-d6yg.vercel.app
+   FRONTEND_URL=https://marketatlas-d6yg.vercel.app
    PORT=4010
    MAIL_PROVIDER=gmail
    GMAIL_USER=...
    GMAIL_APP_PASSWORD=...
    EMAIL_FROM=MarketAtlas
    WAITLIST_REPLY_TO=...
+   ANTHROPIC_API_KEY=...
+   OPENROUTER_API_KEY=...
    ```
+   pm2 runs the backend with `NODE_ENV=production` (`deploy/ecosystem.config.cjs`): Jev
+   classifies headlines and the Anthropic API answers everything else, so the VPS needs no
+   claude CLI. The backend will not start without both keys. Development uses `claude -p` for
+   both and no keys.
 3. pm2 (if missing): `npm i -g pm2 && pm2 startup` (run the command it prints).
 4. nginx site, then HTTPS:
    ```bash
@@ -34,6 +40,24 @@ Vercel env var for the waitlist project: `VITE_WAITLIST_URL=https://marketatlas.
    sudo certbot --nginx -d marketatlas.duckdns.org
    ```
    (The first deploy creates `deploy/nginx.conf` on the VPS; run step 4 after it.)
+
+## App on Vercel: the API goes through the app's domain
+
+The browser never calls duckdns directly: Vercel rewrites `/api/*` to this server
+(`frontend/next.config.ts`), so auth cookies are first-party. (Cookies set for duckdns from the
+vercel.app page are third-party; browsers that block them broke Google sign-in with
+`state_mismatch`.) That is why `BETTER_AUTH_URL` above is the app's URL.
+
+Vercel env vars for the app:
+```
+API_ORIGIN=https://marketatlas.duckdns.org
+NEXT_PUBLIC_API_URL=https://marketatlas-d6yg.vercel.app
+NEXT_PUBLIC_APP_URL=https://marketatlas-d6yg.vercel.app
+```
+Google OAuth client, authorized redirect URI:
+`https://marketatlas-d6yg.vercel.app/api/auth/callback/google`.
+
+Vercel cuts a proxied request at 120 s; the live event stream reconnects on its own.
 
 ## GitHub repo secrets
 

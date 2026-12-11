@@ -508,9 +508,7 @@ export async function getProjectSpec(
   const [proj] = await db
     .select()
     .from(schema.project)
-    .where(
-      and(eq(schema.project.id, projectId), visibleTo(orgId)),
-    );
+    .where(and(eq(schema.project.id, projectId), visibleTo(orgId)));
   if (!proj) throw new NotFoundException({ message: 'Project not found.' });
   const draft = (proj.draft as { semantic?: ProjectSpec } | null)?.semantic;
   if (!proj.launchedAt && draft)

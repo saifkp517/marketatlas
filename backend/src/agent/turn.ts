@@ -9,6 +9,8 @@
  */
 import type { SearchEvent } from '../llm/claude-agent';
 import { AgentRunner, cliRunner } from '../llm/claude-agent';
+import { apiRunner } from '../llm/anthropic-api';
+import { isProduction } from '../llm/backend';
 import { LABEL_CONFIG } from '../pipeline/labels/config';
 import { datasetInfo } from '../research/researcher';
 import type { ToolCtx } from '../research/tools';
@@ -108,7 +110,7 @@ export function turnPrompt(message: string, history: ChatMessage[] = [], notes: 
 }
 
 export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions = {}): Promise<TurnResult> {
-  const runner = o.runner ?? cliRunner;
+  const runner = o.runner ?? (isProduction() ? apiRunner : cliRunner);
   const model = o.model ?? AGENT_CONFIG.model;
   const caps = o.capabilities ?? CAPABILITIES;
   const t: TurnCtx = {

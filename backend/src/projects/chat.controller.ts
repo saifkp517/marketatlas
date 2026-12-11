@@ -14,7 +14,6 @@ import {
   Query,
   Req,
   Res,
-  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { SearchEvent } from '../llm/claude-agent';
@@ -26,7 +25,6 @@ import { AgentChatService, ChatNotFound } from '../agent/agent-chat.service';
 import { SessionBusy } from '../agent/steward';
 import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
-import { reportsEnabled } from '../pipeline/agent/report';
 import { visibleTo } from './visibility';
 
 /** Longest message a user can send in one turn. */
@@ -87,10 +85,6 @@ abstract class ChatRoutes {
       throw new BadRequestException({
         message: `message is required (at most ${CHAT_CONFIG.maxMessage} characters).`,
       });
-    if (!reportsEnabled())
-      throw new ServiceUnavailableException({
-        message: 'Chat is off on this server (SUMMARIES=claude-cli).',
-      });
     return this.guard(async () => {
       try {
         return await this.chat.send(orgId, userId, sessionId, message, opts);
@@ -138,9 +132,7 @@ abstract class ChatRoutes {
 // Conversations with the agent (src/agent): the steward answers each message, and research it
 // hands off runs as background jobs. Sessions belong to the user who created them, inside one
 // workspace, and look at one project at a time (none at first; the agent's switchProject moves
-// them), so the agent can set up a first project in an empty workspace. Messages need the claude
-// CLI (SUMMARIES=claude-cli, like /research); reading sessions and jobs and cancelling a job work
-// everywhere. There is no stream yet: a client that wants to know a job finished polls GET jobs.
+// them), so the agent can set up a first project in an empty workspace. There is no stream yet: a client that wants to know a job finished polls GET jobs.
 @ApiTags('chat')
 @Controller('api/workspaces/:orgId/chat')
 export class WorkspaceChatController extends ChatRoutes {

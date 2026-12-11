@@ -15,7 +15,7 @@ const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
 
 // Origins allowed to call the API with cookies: FRONTEND_URL plus the deployed Vercel app.
 export const allowedOrigins = [frontendUrl, 'https://marketatlas-d6yg.vercel.app'];
-const crossSite = frontendUrl.startsWith('https://');
+const secure = frontendUrl.startsWith('https://');
 
 // Better Auth config. Its tables live in src/db/auth-schema.ts.
 // Sign-in is passwordless: a 6-digit email code (or Google). Signing in with a new email
@@ -23,10 +23,19 @@ const crossSite = frontendUrl.startsWith('https://');
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: 'pg', schema }),
   trustedOrigins: allowedOrigins,
-  // The app (Vercel) and the API (duckdns) are different sites: cookies must be SameSite=None.
-  ...(crossSite && {
-    advanced: { defaultCookieAttributes: { sameSite: 'none', secure: true } },
-  }),
+  // In production the browser reaches the API through the app's own domain: Vercel rewrites
+  // /api/* to this server (frontend/next.config.ts) and BETTER_AUTH_URL is the app's URL, so
+  // the auth cookies are first-party. A cookie set for the duckdns domain from the vercel.app
+  // page would be third-party, and browsers that block those dropped the OAuth state cookie
+  // (state_mismatch).
+  advanced: {
+    ...(secure && {
+      defaultCookieAttributes: { sameSite: 'lax', secure: true },
+    }),
+    // Behind Vercel + nginx, x-forwarded-for is "visitor, vercel" and Better Auth resolves no
+    // IP from a multi-hop chain; Vercel's x-real-ip is the visitor.
+    ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] },
+  },
   user: {
     // Dev only, so sign-up can be retested: removes the account, its sessions and the
     // workspaces it owns. Needs a fresh session (signed in within the last day).

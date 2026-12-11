@@ -1,9 +1,12 @@
 /**
- * Normal-LLM calls go through the `claude` CLI (print mode), not an API key.
+ * Normal-LLM calls in development go through the `claude` CLI (print mode), not an API key;
+ * in production (NODE_ENV=production) runClaude sends them to the Anthropic API instead (anthropic-api.ts).
  * One call = one `claude -p` process; the prompt goes on stdin, no tools unless asked for.
  * CLAUDE_BIN overrides the binary path.
  */
 import { spawn } from 'node:child_process';
+import { runClaudeApi } from './anthropic-api';
+import { isProduction } from './backend';
 
 export interface ClaudeCall {
   model: string;
@@ -21,7 +24,12 @@ export interface ClaudeReply {
   usage?: Record<string, number>;
 }
 
+/** One call through the configured transport (llm/backend.ts): the API in prod, the CLI in dev. */
 export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
+  return isProduction() ? runClaudeApi(c) : runClaudeCli(c);
+}
+
+export function runClaudeCli(c: ClaudeCall): Promise<ClaudeReply> {
   const args = [
     '-p',
     '--output-format',

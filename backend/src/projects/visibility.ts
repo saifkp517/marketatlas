@@ -23,6 +23,7 @@ export const isSupplyChain = (p: { organizationId: string | null }) =>
 export function assertEditable(p: { organizationId: string | null }) {
   if (isSupplyChain(p))
     throw new ForbiddenException({
-      message: 'Supply chains are maintained by MarketAtlas and can’t be changed.',
+      message:
+        'Supply chains are maintained by MarketAtlas and can’t be changed.',
     });
 }
