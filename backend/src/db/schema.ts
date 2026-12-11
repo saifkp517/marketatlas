@@ -964,6 +964,42 @@ export const articleLabel = pgTable(
   ],
 );
 
+// One row per headline sent to the incident/commentary classifier (Jev in prod, the claude CLI
+// in dev): what it was shown, what it answered, or why it failed. Read by the admin app only.
+export const classifierDecision = pgTable(
+  'classifier_decision',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    // The article labeled with this answer; repeats of the same headline reuse it.
+    gkgRecordId: text('gkg_record_id').notNull(),
+    articles: integer('articles').notNull(),
+    classifier: text('classifier').notNull(),
+    modelVersion: text('model_version'),
+    // The model the provider says served the reply (OpenRouter's body.model).
+    servedModel: text('served_model'),
+    domainVersion: integer('domain_version'),
+    headline: text('headline').notNull(),
+    // The user message the model was shown (describe() in labels/jev.ts).
+    prompt: text('prompt').notNull(),
+    label: storyLabelKind('label'),
+    reason: storyLabelReason('reason'),
+    confidence: doublePrecision('confidence'),
+    // The model's reply as returned; for a batch call, that item's answer.
+    reply: text('reply'),
+    error: text('error'),
+    // Time of the call that answered it; a batch call's time is shared by its items.
+    latencyMs: integer('latency_ms'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('classifier_decision_created_idx').on(t.createdAt),
+    index('classifier_decision_project_idx').on(t.projectId, t.createdAt),
+  ],
+);
+
 // ---------- Daily brief ----------
 
 /** One numbered headline an [n] marker stands for. */
@@ -1178,8 +1214,12 @@ export const mcpToken = pgTable(
   'mcp_token',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),
-    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => project.id, {
+      onDelete: 'cascade',
+    }),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -1194,7 +1234,10 @@ export const mcpToken = pgTable(
     uniqueIndex('mcp_token_hash_idx').on(t.tokenHash),
     index('mcp_token_project_user_idx').on(t.projectId, t.userId, t.createdAt),
     index('mcp_token_org_user_idx').on(t.organizationId, t.userId, t.createdAt),
-    check('mcp_token_scope_chk', sql`(${t.projectId} IS NULL) <> (${t.organizationId} IS NULL)`),
+    check(
+      'mcp_token_scope_chk',
+      sql`(${t.projectId} IS NULL) <> (${t.organizationId} IS NULL)`,
+    ),
   ],
 );
 
