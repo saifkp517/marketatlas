@@ -2,7 +2,7 @@
 export const LABEL_CONFIG = {
   /** Exact OpenRouter model id. Pinned: never a "latest" alias. */
   jevModel: 'typesafe/jev-1.14',
-  /** Development stand-in for Jev (CLASSIFIER=claude-cli) and the one-liner model; exact ids. */
+  /** Development stand-in for Jev (NODE_ENV other than production) and the one-liner model; exact ids. */
   claudeModel: 'claude-sonnet-5-5',
   summaryModel: 'claude-haiku-5-5',
   /**

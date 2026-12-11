@@ -15,7 +15,6 @@ import {
   Put,
   Query,
   Req,
-  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -25,7 +24,6 @@ import type { Request } from 'express';
 import { sharedReader } from '../shares/share-read';
 import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
-import { reportsEnabled } from '../pipeline/agent/report';
 import { research } from '../research/researcher';
 import { logAgentTurn } from '../llm/agent-log';
 import {
@@ -297,10 +295,6 @@ export class IntelController {
     if (!q || q.length > MAX_QUESTION)
       throw new BadRequestException({
         message: `question is required (at most ${MAX_QUESTION} characters).`,
-      });
-    if (!reportsEnabled())
-      throw new ServiceUnavailableException({
-        message: 'Research is off on this server (SUMMARIES=claude-cli).',
       });
     const t0 = Date.now();
     const history = Array.isArray(body.history)
