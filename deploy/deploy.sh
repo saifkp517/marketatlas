@@ -11,8 +11,9 @@ npm ci --no-audit --no-fund
 rm -rf dist && tar xzf dist.tgz && rm dist.tgz
 
 echo "[deploy] migrations"
-set -a; . ./.env; set +a
-npm run db:migrate
+# In a subshell: exported .env values would end up in pm2's saved environment, where they beat
+# later .env edits (the backend loads .env itself and never overrides a variable already set).
+(set -a; . ./.env; set +a; npm run db:migrate)
 
 echo "[deploy] restart"
 cd ..
