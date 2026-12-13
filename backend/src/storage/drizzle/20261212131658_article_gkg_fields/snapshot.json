@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "78c66c2f-bcc4-4a2c-958e-d8310313bf04",
+  "prevIds": [
+    "016d931b-768a-4822-9bc4-e40925ff31d0"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "gkg_record_id"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.gkg_record_id",
+        "n|col|public.corpus_article.gkg_record_id",
+        "e|col|public.corpus_article.gkg_record_id"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "orgs"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.orgs",
+        "n|col|public.corpus_article.orgs",
+        "e|col|public.corpus_article.orgs"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "persons"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.persons",
+        "n|col|public.corpus_article.persons",
+        "e|col|public.corpus_article.persons"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "tone"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.tone",
+        "n|col|public.corpus_article.tone",
+        "e|col|public.corpus_article.tone"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_article",
+        "name": "gkg_record_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_article",
+        "name": "orgs",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_article",
+        "name": "persons",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_article",
+        "name": "tone",
+        "type": "real",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

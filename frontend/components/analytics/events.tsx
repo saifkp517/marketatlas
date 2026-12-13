@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { axisTime, bucketLabel, num, useChart, type Events, type Stack } from "@/lib/analytics";
 import { CAT, GRID, Legend, NEUTRAL, Panel, Seg, TICK, TIP, refreshMs, useAx, useDrill } from "./kit";
 
-type Mode = "status" | "type" | "cameo";
+type Mode = "status" | "type";
 
 const STATUS_COLOR: Record<string, string> = {
   new: CAT[0],
@@ -49,7 +49,6 @@ export function EventsPanel() {
           options={[
             { id: "status", label: "Incident vs commentary" },
             { id: "type", label: "Classifier type" },
-            { id: "cameo", label: "GDELT event type" },
           ]}
         />
       }
@@ -58,7 +57,7 @@ export function EventsPanel() {
           Each unit is a story cluster, not a headline: forty outlets repeating one strike count once. Incident = at least one headline the
           classifier labeled incident (confidence 0.7+) (estimate). “New” clusters first appeared in the period; “continuing” are earlier
           incidents still reported; commentary has labels but none is an incident.
-          {mode !== "status" && " Types count new incidents only; GDELT event type is the most common CAMEO root among a cluster’s linked events."}
+          {mode !== "status" && " Types count new incidents only."}
         </>
       }
       below={drill.panel}
@@ -67,7 +66,7 @@ export function EventsPanel() {
         const series =
           mode === "status"
             ? d.byStatus.map((s) => ({ ...s, color: STATUS_COLOR[s.key] }))
-            : fold(mode === "type" ? d.byType : d.byCameo, d.timeline.length);
+            : fold(d.byType, d.timeline.length);
         const rows = d.timeline.map((t, i) => ({ t, i, ...Object.fromEntries(series.map((s) => [s.key, s.counts[i]])) , copies: d.copies[i] }));
         const span = d.meta.buckets * d.meta.bucketHours;
         const open = (i: number, s: (typeof series)[number]) => {
@@ -78,7 +77,6 @@ export function EventsPanel() {
             const label = s.key === "commentary" ? "commentary" : s.key === "unclassified" ? "unlabeled" : "incident";
             drill.open({ from, to, label }, `${s.label} · ${when}`);
           } else if (mode === "type" && s.key !== "_rest") drill.open({ from, to, reason: s.key, label: "incident" }, `${s.label} incidents · ${when}`);
-          else if (mode === "cameo" && s.key !== "_rest" && s.key !== "none") drill.open({ from, to, cameo: s.key }, `${s.label} events · ${when}`);
           else drill.open({ from, to, label: "incident" }, `incident headlines · ${when}`);
         };
         const t = d.totals;

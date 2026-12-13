@@ -22,7 +22,7 @@ export function GeographyPanel() {
   return (
     <Panel
       id="geography"
-      title="Geographic concentration · where it is reported and where it happens"
+      title="Geographic concentration · where the coverage points"
       basis={["measured", "inferred"]}
       chart={chart}
       height={360}
@@ -39,10 +39,9 @@ export function GeographyPanel() {
       }
       note={
         <>
-          <b className="font-normal text-fg-3">Mentioned</b> = share of headlines whose GDELT geocoding names the place (where coverage points).{" "}
-          <b className="font-normal text-fg-3">Event location</b> = share of the linked GDELT events whose action was geocoded there (where it is
-          said to have happened); the two differ, for example when a capital is named in coverage of events elsewhere. Hotspots (inferred) are
-          places whose share of headlines rose against the previous period (two-proportion z ≥ 2, 5+ headlines).
+          <b className="font-normal text-fg-3">Mentioned</b> = share of headlines whose GDELT geocoding names the place (where coverage points,
+          not always where it happened). Hotspots (inferred) are places whose share of headlines rose against the previous period
+          (two-proportion z ≥ 2, 5+ headlines).
         </>
       }
       below={drill.panel}
@@ -51,15 +50,15 @@ export function GeographyPanel() {
         const top = g.countries.slice(0, 10);
         const rows =
           mode === "countries"
-            ? top.map((c) => ({ key: c.cc, label: c.name, mentioned: c.share * 100, event: c.eventShare * 100, n: c.mentions, events: c.events }))
-            : g.places.slice(0, 10).map((p) => ({ key: p.name, label: p.name.split(",")[0], full: p.name, mentioned: p.share * 100, event: 0, n: p.mentions, events: 0 }));
+            ? top.map((c) => ({ key: c.cc, label: c.name, mentioned: c.share * 100, n: c.mentions }))
+            : g.places.slice(0, 10).map((p) => ({ key: p.name, label: p.name.split(",")[0], full: p.name, mentioned: p.share * 100, n: p.mentions }));
         const heat = g.heatmap;
         const span = g.meta.buckets;
         return (
           <>
             <div className="grid gap-x-8 gap-y-6 xl:grid-cols-2">
               <div>
-                <div role="img" aria-label="Share of headlines mentioning each place, and share of events located there" style={{ height: Math.max(200, rows.length * (mode === "countries" ? 40 : 28) + 30) }}>
+                <div role="img" aria-label="Share of headlines mentioning each place" style={{ height: Math.max(200, rows.length * (mode === "countries" ? 40 : 28) + 30) }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }} barCategoryGap="22%" barGap={2}>
                       <CartesianGrid stroke={GRID} horizontal={false} />
@@ -77,11 +76,6 @@ export function GeographyPanel() {
                               <p className="font-mono tabular-nums">
                                 Mentioned in {num(p.n)} headlines · {p.mentioned.toFixed(1)}%
                               </p>
-                              {mode === "countries" && (
-                                <p className="font-mono tabular-nums">
-                                  Event location of {num(p.events)} events · {p.event.toFixed(1)}%
-                                </p>
-                              )}
                               <p className="mt-1 text-fg-4">Click to see the headlines</p>
                             </div>
                           );
@@ -99,28 +93,14 @@ export function GeographyPanel() {
                           drill.open(mode === "countries" ? { from: g.meta.from, to: g.meta.to, country: r.key } : { from: g.meta.from, to: g.meta.to, place: r.key }, `mentioning ${r.full ?? r.label}`);
                         }}
                       />
-                      {mode === "countries" && (
-                        <Bar
-                          dataKey="event"
-                          name="Event location"
-                          fill={CAT[1]}
-                          radius={[0, 3, 3, 0]}
-                          isAnimationActive={false}
-                          cursor="pointer"
-                          onClick={(p) => {
-                            const r = p as unknown as { key: string; label: string };
-                            drill.open({ from: g.meta.from, to: g.meta.to, eventCountry: r.key }, `linked to events located in ${r.label}`);
-                          }}
-                        />
-                      )}
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
                 <div className="mt-1">
-                  <Legend items={mode === "countries" ? [{ label: "Mentioned in headlines", color: CAT[0] }, { label: "Event location (GDELT)", color: CAT[1] }] : [{ label: "Mentioned in headlines", color: CAT[0] }]} />
+                  <Legend items={[{ label: "Mentioned in headlines", color: CAT[0] }]} />
                 </div>
                 <p className="mt-2 text-[12px] text-fg-4">
-                  {num(g.headlines)} headlines; {num(g.locatedEvents)} located events in range.
+                  {num(g.headlines)} headlines in range.
                 </p>
               </div>
 

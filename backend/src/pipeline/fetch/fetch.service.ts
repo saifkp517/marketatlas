@@ -1,51 +1,31 @@
 /**
- * Per-project GDELT ingest. One loop does both backfill and the 15-minute fetch:
+ * Per-project ingest from the shared corpus (storage/). Projects no longer download GDELT: the
+ * corpus job is the only downloader, and this loop classifies its files for each project.
  *
- *   for each active project with a config:
- *     files it should have = the project's last `backfillDays` of 15-min files
+ *   for each active project:
+ *     files it should have = corpus files in the project's last `backfillDays`
  *     minus the ones its ingest_log already has
- *     -> process the NEWEST missing file, then go round again
+ *     -> process the NEWEST missing ones, round-robin across projects, then go round again
  *
- * Up to WORKERS (8) files are processed at once. Each round hands out files round-robin
- * (every project's newest missing file first, then its next one...), so one backfilling
- * project gets all 8 workers and many projects each get at least one file per round.
- * A new project sees today's news within seconds and older days fill in behind.
- * Each file's articles are saved as soon as it is done, so readers see them right away.
- * Files are streamed line by line (fetch/stream.ts), never held whole: the VPS has 512 MB.
- * After a slice's GKG file is saved, its GDELT Mentions and Events are linked to the kept
- * articles (fetch/events.ts) and a sample of what filter stages 2-4 dropped is stored; neither
- * can fail the slice.
+ * A file is read back as GKG records (storage/records.ts) and goes through the same keep/drop
+ * rules as before (fetch/extract.ts: classify + filter stages), or, for semantic projects
+ * (../semantic/), the bucket match. Kept articles carry the corpus title's vector cut to 384
+ * dims, so dedup and stories make no embedding calls. A file whose titles are not embedded yet
+ * waits (the corpus embeds right after ingest), unless it is over an hour old.
+ * GDELT Mentions/Events are no longer linked (article_event gets no new rows).
  *
- * Once a project has every file in its window, its new articles are embedded and attached
- * to stories (see ../stories/attach.ts), oldest first, so stories build in the order of the news.
- * Right after that the burst detectors run (../bursts/detect.ts): the first pass replays the
- * backfill to warm baselines and scores without alerting; later passes check each new slice.
- *
- * Users control each project (backfill days, pause/play). An unpaused project fills its
- * `backfillDays` before launch, then collects every new file; pausing is the only off switch.
- *
- * Semantic projects (projects with buckets, see ../semantic/) skip the zone/theme rules: every
- * English headline of the file is embedded in one batch and kept if it lands in a bucket.
- * Everything after the save (dedup, stories, bursts, events) is the same for both kinds.
+ * Once a project has every file in its window, its new articles are deduped, labeled, attached to
+ * stories (oldest first, ../stories/attach.ts), then the burst detectors run (../bursts/detect.ts).
+ * Users control each project (backfill days, pause/play); pausing is the only off switch.
  */
+import { OpeningService } from '../agent/opening.service';
 import {
   Injectable,
   Logger,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import {
-  and,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db, pool, schema } from '../../db/client';
 import { buildRules } from '../classify/classify';
 import type { MarketsConfig, Rules, ZonesConfig } from '../classify/classify';
@@ -53,34 +33,24 @@ import { BurstsService } from '../bursts/bursts.service';
 import { IncidentsService } from '../incidents/incidents.service';
 import { StoriesService } from '../stories/stories.service';
 import { dropLine } from '../filters/filters';
-import { Extractor } from './extract';
-import { MAX_BACKFILL_DAYS } from './limits';
-import { linkSlice } from './events';
-import {
-  LAST_UPDATE_URL,
-  gkgUrl,
-  parseLastUpdate,
-  dateToStamp,
-  recentStamps,
-  stampToDate,
-} from './gdelt';
-import { downloadedBytes, openLines } from './stream';
+import { Extractor, articleFromRecord } from './extract';
+import type { Article } from './extract';
+import { dateToStamp, stampToDate } from './gdelt';
 import { defaultEmbedder } from '../stories/embedder';
 import type { Embedder } from '../stories/embedder';
 import type { PreparedBucket } from '../semantic/match';
-import {
-  bucketRows,
-  loadBuckets,
-  matchFile,
-  SemanticCollector,
-} from '../semantic/ingest';
+import { bucketRows, loadBuckets, matchFile } from '../semantic/ingest';
+import { isLatinTitle } from '../classify/classify';
+import { corpusStamps, loadStamp, storyVectors } from '../../storage/records';
+import type { CorpusRecord } from '../../storage/records';
 
-const TICK_MS = 15 * 60 * 1000;
-const LATEST_REFRESH_MS = 60 * 1000;
-const MAX_ATTEMPTS = 3;
+/** How often the loop looks for new corpus files (the corpus itself runs every 15 min). */
+const TICK_MS = 2 * 60 * 1000;
 const CHUNK = 500;
+/** A file whose titles are still unembedded is processed anyway once this old. */
+const EMBED_WAIT_MS = 60 * 60 * 1000;
 /** Files processed at once across all projects (FETCH_WORKERS overrides). */
-const WORKERS = Math.max(1, Number(process.env.FETCH_WORKERS) || 8);
+const WORKERS = Math.max(1, Number(process.env.FETCH_WORKERS) || 4);
 
 export { MAX_BACKFILL_DAYS } from './limits';
 export const filesFor = (days: number) => days * 96;
@@ -103,19 +73,20 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private running = false;
   private again = false;
-  private latest: { stamp: string; at: number } | null = null;
   private rulesCache = new Map<string, { version: number; rules: Rules }>();
   /** Buckets never change after creation, so a semantic project's are loaded once. */
   private bucketCache = new Map<string, PreparedBucket[]>();
+  /** Only for titles the corpus has not embedded (old files). */
   private embedder: Embedder = defaultEmbedder();
 
   constructor(
     private readonly stories: StoriesService,
     private readonly bursts: BurstsService,
     private readonly incidents: IncidentsService,
+    private readonly opening: OpeningService,
   ) {}
 
-  /** Collection is switched per project (play/pause), not by env. */
+  /** Ingest runs everywhere but tests (the status route reports it). */
   get enabled() {
     return process.env.NODE_ENV !== 'test';
   }
@@ -123,10 +94,10 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     if (process.env.NODE_ENV === 'test') return;
     this.log.log(
-      'GDELT fetch on: unpaused projects backfill, then collect every 15 min',
+      'project ingest from the corpus: backfill, then new corpus files',
     );
     this.kick();
-    if (this.enabled) this.timer = setInterval(() => this.kick(), TICK_MS);
+    this.timer = setInterval(() => this.kick(), TICK_MS);
   }
 
   onModuleDestroy() {
@@ -151,28 +122,23 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         let worked = true;
         while (worked) {
           worked = false;
-          const latest = await this.latestStamp();
           const queues: { p: ActiveProject; stamps: string[] }[] = [];
           for (const p of await this.activeProjects()) {
-            const stamps = await this.nextFiles(p, latest, WORKERS);
+            const stamps = await this.nextFiles(p, WORKERS);
             if (stamps.length) {
               queues.push({ p, stamps });
               // Dedup + labeling don't depend on order, so they run beside the backfill.
-              this.labelInBackground(p.id);
+              void this.dedup(p.id).then(() => this.labelInBackground(p.id));
               continue;
             }
-            // Caught up: embed and attach what is still unattached, oldest first.
-            // (During backfill files arrive newest first, so attaching waits for the end;
-            // dedup + labeling already ran beside it, see labelInBackground.)
-            // Then the burst detectors run over the slices that are new since last time.
-            // If attaching failed (embedder down) they wait: story counts would be short.
-            // Kept (filtered) headlines are first deduped (near copies linked to their
-            // original), then the originals labeled incident / commentary (a capped batch per
-            // pass).
-            // Labeling waits for dedup: if dedup failed (embedder down), nothing is labeled.
-            await this.dedupAndLabel(p.id);
+            // Caught up: dedup, then attach what is still unattached (oldest first: files
+            // arrive newest first, so attaching waits for the end), then bursts. Labeling
+            // (an LLM call, minutes) runs beside it and never holds up ingest.
+            await this.dedup(p.id);
+            this.labelInBackground(p.id);
             if (await this.stories.attachPending(p.id))
               await this.bursts.afterAttach(p.id);
+            this.opening.refresh(p.id); // the chat's opening message, in the background when stale
           }
           // Round-robin: each project's 1st file, then each one's 2nd, ... up to WORKERS.
           const jobs: [ActiveProject, string][] = [];
@@ -183,8 +149,10 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
               if (jobs.length < WORKERS) jobs.push([q.p, q.stamps[i]]);
           }
           if (jobs.length) {
-            await Promise.all(jobs.map(([p, s]) => this.processFile(p, s)));
-            worked = true;
+            const done = await Promise.all(
+              jobs.map(([p, s]) => this.processFile(p, s)),
+            );
+            worked = done.some(Boolean);
           }
         }
       } while (this.again);
@@ -193,38 +161,6 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.running = false;
     }
-  }
-
-  /** Projects whose dedup + labeling pass is running; one pass per project at a time. */
-  private readonly labeling = new Map<string, Promise<void>>();
-
-  /** Dedup then label (a capped batch). Joins a pass already running for the project. */
-  private dedupAndLabel(projectId: string): Promise<void> {
-    const running = this.labeling.get(projectId);
-    if (running) return running;
-    const run = (async () => {
-      if (await this.stories.dedupPending(projectId))
-        await this.incidents.label(projectId);
-    })().finally(() => this.labeling.delete(projectId));
-    this.labeling.set(projectId, run);
-    return run;
-  }
-
-  /** Start a dedup + labeling pass without waiting, unless one is running. */
-  private labelInBackground(projectId: string): void {
-    if (!this.labeling.has(projectId)) void this.dedupAndLabel(projectId);
-  }
-
-  /** Newest GDELT file stamp, re-checked at most once a minute. */
-  private async latestStamp(): Promise<string> {
-    if (this.latest && Date.now() - this.latest.at < LATEST_REFRESH_MS)
-      return this.latest.stamp;
-    const res = await fetch(LAST_UPDATE_URL);
-    if (!res.ok) throw new Error(`lastupdate.txt: HTTP ${res.status}`);
-    const stamp = parseLastUpdate(await res.text());
-    if (!stamp) throw new Error('no GKG file in lastupdate.txt');
-    this.latest = { stamp, at: Date.now() };
-    return stamp;
   }
 
   /** Non-archived projects with their latest config turned into rules. */
@@ -288,13 +224,14 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     return out;
   }
 
-  /** Up to `n` newest files in the window this project hasn't finished yet. */
-  private async nextFiles(p: ActiveProject, latest: string, n: number) {
-    const atLaunch = dateToStamp(
-      new Date(Math.floor(p.launchedAt.getTime() / 900_000) * 900_000),
+  /** Up to `n` newest corpus files in the window this project hasn't finished yet. */
+  private async nextFiles(p: ActiveProject, n: number) {
+    const from = new Date(
+      Math.floor((Date.now() - p.backfillDays * 86_400_000) / 900_000) *
+        900_000,
     );
-    const end = this.enabled || atLaunch > latest ? latest : atLaunch;
-    const wanted = recentStamps(end, p.backfillDays * 24);
+    const wanted = await corpusStamps(pool, dateToStamp(from));
+    if (!wanted.length) return [];
     const done = await this.doneStamps(p.id, wanted);
     return wanted.filter((s) => !done.has(s)).slice(0, n);
   }
@@ -308,87 +245,94 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         and(
           eq(l.projectId, projectId),
           inArray(l.fileStamp, stamps),
-          or(
-            eq(l.status, 'ok'),
-            // GDELT sometimes publishes a file late: a 404 is retried every 10 min until the file is 3h old
-            and(
-              eq(l.status, 'missing'),
-              or(
-                lt(l.fileTime, sql`now() - interval '3 hours'`),
-                gte(l.updatedAt, sql`now() - interval '10 minutes'`),
-              ),
-            ),
-            and(eq(l.status, 'error'), gte(l.attempts, MAX_ATTEMPTS)),
-          ),
+          eq(l.status, 'ok'),
         ),
       );
     return new Set(rows.map((r) => r.s));
   }
 
-  private async processFile(p: ActiveProject, stamp: string) {
-    const startBytes = downloadedBytes();
+  /** One corpus file for one project. False when it has to wait for embeddings. */
+  private async processFile(p: ActiveProject, stamp: string): Promise<boolean> {
     try {
-      const lines = await openLines(gkgUrl(stamp));
-      if (!lines) {
-        await this.mark(p.id, stamp, 'missing');
-        return;
-      }
-      if (p.buckets)
-        return await this.processSemantic(p, stamp, p.buckets, lines);
-      // streamed line by line: only this slice's kept articles are held in memory
-      const ex = new Extractor(p.id, stamp, p.rules!);
-      for await (const line of lines) ex.push(line);
-      await db.transaction(async (tx) => {
-        for (let i = 0; i < ex.articles.length; i += CHUNK)
-          await tx
-            .insert(schema.article)
-            .values(ex.articles.slice(i, i + CHUNK))
-            .onConflictDoNothing();
-      });
-      await this.mark(p.id, stamp, 'ok', ex.articles.length);
-      this.log.log(
-        `project ${p.id} ${stamp}: ${ex.lines} lines, ${dropLine(ex.articles.length, ex.dropped)}`,
-      );
-      // Extras below never fail the slice: it is already saved and marked done.
-      await this.saveDropped(p.id, stamp, ex);
-      await this.linkEvents(p.id, stamp);
+      const recs = await loadStamp(pool, stamp);
+      const young = Date.now() - stampToDate(stamp).getTime() < EMBED_WAIT_MS;
+      if (young && recs.some((r) => !r.embedded)) return false;
+      const n = p.buckets
+        ? await this.processSemantic(p, stamp, p.buckets, recs)
+        : await this.processRules(p, stamp, p.rules!, recs);
+      await this.mark(p.id, stamp, 'ok', n);
+      return true;
     } catch (e) {
       const msg = (e as Error).message;
       this.log.warn(`project ${p.id} ${stamp}: ${msg}`);
       await this.mark(p.id, stamp, 'error', null, msg);
-    } finally {
-      await this.saveBytes(p.id, stamp, downloadedBytes() - startBytes);
+      return false;
     }
   }
 
-  /** Bandwidth this slice used (all three GDELT files); feeds the admin dashboard. */
-  private async saveBytes(projectId: string, stamp: string, bytes: number) {
-    const l = schema.ingestLog;
-    try {
-      await db
-        .update(l)
-        .set({ bytes: sql`coalesce(${l.bytes}, 0) + ${bytes}` })
-        .where(and(eq(l.projectId, projectId), eq(l.fileStamp, stamp)));
-    } catch (e) {
-      this.log.warn(
-        `project ${projectId} ${stamp}: bytes not saved: ${(e as Error).message}`,
-      );
-    }
+  private async processRules(
+    p: ActiveProject,
+    stamp: string,
+    rules: Rules,
+    recs: CorpusRecord[],
+  ): Promise<number> {
+    const ex = new Extractor(p.id, stamp, rules);
+    for (const r of recs) ex.pushRecord(r.rec);
+    const hashOf = new Map(recs.map((r) => [r.rec.gkg_record_id, r.titleHash]));
+    const vecs = await storyVectors(
+      pool,
+      ex.articles.map((a) => hashOf.get(a.gkgRecordId)!),
+    );
+    const articles = ex.articles.map((a) => ({
+      ...a,
+      embedding: vecs.get(hashOf.get(a.gkgRecordId)!) ?? null,
+    }));
+    await this.insert(articles);
+    this.log.log(
+      `project ${p.id} ${stamp}: ${recs.length} corpus rows, ${dropLine(articles.length, ex.dropped)}`,
+    );
+    await this.saveDropped(p.id, stamp, ex);
+    return articles.length;
   }
 
-  /**
-   * Semantic project: hold the file's English headlines (not the raw lines), embed them in one
-   * go, keep the matches with their buckets. Errors go to processFile's catch (slice retried).
-   */
+  /** Semantic project: bucket match on the corpus vectors (the embedder only for unembedded titles). */
   private async processSemantic(
     p: ActiveProject,
     stamp: string,
     buckets: PreparedBucket[],
-    lines: AsyncIterable<string>,
-  ) {
-    const col = new SemanticCollector(p.id, stamp);
-    for await (const line of lines) col.push(line);
-    const kept = await matchFile(col.rows, buckets, this.embedder);
+    recs: CorpusRecord[],
+  ): Promise<number> {
+    const seen = new Set<string>();
+    const pick = recs.filter(
+      (r) =>
+        r.rec.title.trim() &&
+        isLatinTitle(r.rec.title) &&
+        !seen.has(r.rec.gkg_record_id) &&
+        seen.add(r.rec.gkg_record_id),
+    );
+    const vecs = await storyVectors(
+      pool,
+      pick.map((r) => r.titleHash),
+    );
+    const byTitle = new Map<string, number[]>();
+    for (const r of pick) {
+      const v = vecs.get(r.titleHash);
+      if (v) byTitle.set(r.rec.title, v);
+    }
+    const embedder: Embedder = {
+      embed: async (titles) => {
+        const missing = titles.filter((t) => !byTitle.has(t));
+        if (missing.length) {
+          const got = await this.embedder.embed(missing);
+          missing.forEach((t, i) => byTitle.set(t, got[i]));
+        }
+        return titles.map((t) => byTitle.get(t)!);
+      },
+    };
+    const rows: Article[] = pick.map((r) =>
+      articleFromRecord(p.id, stamp, r.rec),
+    );
+    const kept = await matchFile(rows, buckets, embedder);
     const links = bucketRows(p.id, kept);
     await db.transaction(async (tx) => {
       for (let i = 0; i < kept.articles.length; i += CHUNK)
@@ -402,11 +346,52 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           .values(links.slice(i, i + CHUNK))
           .onConflictDoNothing();
     });
-    await this.mark(p.id, stamp, 'ok', kept.articles.length);
     this.log.log(
-      `project ${p.id} ${stamp}: ${col.lines} lines, ${col.rows.length} English headlines, ${kept.articles.length} kept (semantic)`,
+      `project ${p.id} ${stamp}: ${recs.length} corpus rows, ${pick.length} English headlines, ${kept.articles.length} kept (semantic)`,
     );
-    await this.linkEvents(p.id, stamp);
+    return kept.articles.length;
+  }
+
+  private async insert(articles: Article[]) {
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < articles.length; i += CHUNK)
+        await tx
+          .insert(schema.article)
+          .values(articles.slice(i, i + CHUNK))
+          .onConflictDoNothing();
+    });
+  }
+
+  /** Running dedup / labeling passes, one of each per project at a time. */
+  private readonly deduping = new Map<string, Promise<void>>();
+  private readonly labeling = new Map<string, Promise<void>>();
+
+  /** Dedup pending articles. Joins a pass already running for the project; never throws. */
+  private dedup(projectId: string): Promise<void> {
+    const running = this.deduping.get(projectId);
+    if (running) return running;
+    const run = this.stories
+      .dedupPending(projectId)
+      .then(() => undefined)
+      .catch((e: Error) =>
+        this.log.warn(`project ${projectId}: dedup failed: ${e.message}`),
+      )
+      .finally(() => this.deduping.delete(projectId));
+    this.deduping.set(projectId, run);
+    return run;
+  }
+
+  /** Label in capped batches without waiting, until a batch finds nothing new; one run per project. */
+  private labelInBackground(projectId: string): void {
+    if (this.labeling.has(projectId)) return;
+    const run = (async () => {
+      for (;;) {
+        const s = await this.incidents.label(projectId);
+        if (!s || !s.labeled || s.failed) break; // done, or retry on the next tick
+      }
+      this.opening.refresh(projectId); // labels change the brief's ranking
+    })().finally(() => this.labeling.delete(projectId));
+    this.labeling.set(projectId, run);
   }
 
   /** Samples of what filter stages 2-4 dropped (see dropped_article). */
@@ -426,26 +411,6 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.log.warn(
         `project ${projectId} ${stamp}: dropped samples not saved: ${(e as Error).message}`,
-      );
-    }
-  }
-
-  /** Link this slice's Mentions/Events to the project's articles (see ./events.ts). */
-  private async linkEvents(projectId: string, stamp: string) {
-    try {
-      const r = await linkSlice(pool, {
-        projectId,
-        stamp,
-        open: openLines,
-        warn: (m) => this.log.warn(`project ${projectId}: ${m}`),
-      });
-      if (r.links || r.eventsStored || r.mentions === 'missing')
-        this.log.log(
-          `project ${projectId} ${stamp}: mentions ${r.mentions} (${r.mentionRows} rows), ${r.links} links, events ${r.events}, ${r.eventsStored} stored (${r.pendingResolved} from pending), ${r.pendingAdded} pending`,
-        );
-    } catch (e) {
-      this.log.warn(
-        `project ${projectId} ${stamp}: event links failed: ${(e as Error).message}`,
       );
     }
   }

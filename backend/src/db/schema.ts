@@ -477,7 +477,7 @@ export const gdeltEvent = pgTable(
 // kept article <-> GDELT event, from the Mentions file (MentionIdentifier == article.url).
 // article_id is the article's gkg_record_id (the article primary key is project + gkg_record_id).
 // No FK to gdelt_event: the link is stored even while the event row is still missing
-// (see gdelt_event_pending and fetch/events.ts).
+// (see gdelt_event_pending). No longer filled: projects read the corpus, which has no Mentions/Events.
 export const articleEvent = pgTable(
   'article_event',
   {
@@ -1015,6 +1015,25 @@ export const brief = pgTable(
   (t) => [index('brief_project_day_idx').on(t.projectId, t.day, t.createdAt)],
 );
 
+// The opening message of a project's chat (pipeline/agent/opening.ts): the latest brief in plain
+// words, a line on why it matters to the user, and 3 suggested questions. One row per project,
+// rewritten after pipeline passes so the project page shows it at once.
+export const projectOpening = pgTable('project_opening', {
+  projectId: uuid('project_id')
+    .primaryKey()
+    .references(() => project.id, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  summary: text('summary').notNull(),
+  why: text('why').notNull(),
+  questions: text('questions').array().notNull(),
+  stories: jsonb('stories').$type<{ storyId: string; title: string; headlines: number }[]>().notNull(),
+  sources: jsonb('sources').$type<Source[]>().notNull(),
+  ok: boolean('ok').notNull(),
+  problems: text('problems').array().notNull(),
+  model: text('model').notNull(),
+  createdAt: createdAt(),
+});
+
 // ---------- Agent chat log ----------
 // One row per chat turn with an LLM agent (research, project setup): who asked, what was said,
 // what MarketAtlas handed the model (every tool call and its result), tokens and timing.
@@ -1115,6 +1134,8 @@ export const chatMessage = pgTable(
     attempts: integer('attempts'),
     // The steward's rule areas for the turn (agent/rules: insights, creation, alerts).
     areas: text('areas').array(),
+    /** Charts shown inline with an assistant reply (agent/capabilities.ts ChartSpec). */
+    charts: jsonb('charts').$type<Record<string, unknown>[]>(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1138,7 +1159,8 @@ export const researchJob = pgTable(
     projectId: uuid('project_id').references(() => project.id, {
       onDelete: 'set null',
     }),
-    // research: a report on `question`. project: a draft project config from `spec`
+    // plan_watcher: a watcher plan from the brief in `question` (result: plan, progress while running).
+    // research, project (from before): a report on `question`; a draft project config from `spec`
     // (name, region, topics, backfill days); `result` holds the draft's project id.
     kind: text('kind').notNull().default('research'),
     question: text('question').notNull(),
@@ -1161,7 +1183,7 @@ export const researchJob = pgTable(
   },
   (t) => [
     index('research_job_session_idx').on(t.sessionId, t.createdAt),
-    check('research_job_kind_check', sql`${t.kind} IN ('research', 'project')`),
+    check('research_job_kind_check', sql`${t.kind} IN ('research', 'project', 'plan_watcher')`),
     check(
       'research_job_status_check',
       sql`${t.status} IN ('queued', 'running', 'done', 'failed', 'cancelled')`,

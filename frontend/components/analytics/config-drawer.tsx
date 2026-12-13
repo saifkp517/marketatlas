@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, Pause, Play } from "lucide-react";
 import { api } from "@/lib/auth-client";
 import { useIntel, type BackfillProgress } from "@/lib/intel";
-import { projectsPath, refreshProjects, setCollecting, type Project, type Spec } from "@/lib/projects";
+import { projectsPath, refreshProjects, setCollecting, type Project } from "@/lib/projects";
 import { mono, outlined } from "@/lib/ui";
 
 // Every project setting that existed before the redesign, in one collapsed drawer: collection
@@ -33,8 +33,8 @@ export function ConfigDrawer({
 }) {
   const [open, setOpen] = useState(false);
   const { data: config, reload: reloadConfig } = useIntel<Config>(open ? orgId : undefined, open ? `/projects/${project.id}/config` : null);
-  const { data: spec } = useIntel<Spec>(open ? orgId : undefined, open ? `/projects/${project.id}/spec` : null);
-  const topics = spec?.buckets ?? [];
+  const { data: buckets } = useIntel<Topic[]>(open ? orgId : undefined, open ? `/projects/${project.id}/buckets` : null);
+  const topics = buckets ?? [];
   const { data: domain, reload: reloadDomain } = useIntel<Domain>(open ? orgId : undefined, open ? `/projects/${project.id}/domain` : null);
   const paused = progress?.state === "paused" || (!progress && project.fetchPaused);
   const zones = (config?.zones ?? {}) as Zones;
@@ -66,7 +66,7 @@ export function ConfigDrawer({
           <Collection orgId={orgId} project={project} paused={paused} onChange={reloadProgress} />
           <DomainForm key={domain ? domain.version : "none"} orgId={orgId} project={project} domain={domain} loaded={domain !== undefined} onSaved={reloadDomain} />
           {topics.length > 0 || (config && !nZones && !nBuckets) ? (
-            <Topics topics={topics} loaded={spec !== undefined} />
+            <Topics topics={topics} loaded={buckets !== undefined} />
           ) : (
             <Section title="Coverage (zones and keyword buckets)">
               <Coverage orgId={orgId} project={project} config={config} zones={zones} markets={markets} onSaved={reloadConfig} />
@@ -355,7 +355,10 @@ const TOPICS_SHOWN = 6;
 const CHIPS_SHOWN = 6;
 
 /** The project's semantic buckets as read-only cards: name, description, keyword chips. */
-function Topics({ topics, loaded }: { topics: Spec["buckets"]; loaded: boolean }) {
+/** One bucket as GET :id/buckets returns it (read-only here). */
+type Topic = { id: string; name: string; description: string | null; keywords: string[] };
+
+function Topics({ topics, loaded }: { topics: Topic[]; loaded: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? topics : topics.slice(0, TOPICS_SHOWN);
   return (
@@ -389,7 +392,7 @@ function Topics({ topics, loaded }: { topics: Spec["buckets"]; loaded: boolean }
   );
 }
 
-function TopicCard({ b }: { b: Spec["buckets"][number] }) {
+function TopicCard({ b }: { b: Topic }) {
   const [more, setMore] = useState(false);
   const [chips, setChips] = useState(false);
   const kws = b.keywords ?? [];

@@ -747,3 +747,20 @@ function AllHeadlines({ p }: { p: StoryProfile }) {
     </Panel>
   );
 }
+
+/** One story's coverage chart alone, for a chat reply (agent-chat.tsx). Links to the story page. */
+export function StoryInline({ orgId, projectId, storyId, base }: { orgId: string; projectId: string; storyId: string; base: string }) {
+  const { data, error } = useStoryProfile(orgId, projectId, storyId, null);
+  if (error && !data) return <p className="text-[12.5px] text-fg-4">Couldn&apos;t load this story&apos;s chart.</p>;
+  if (!data) return <Skeleton h={220} />;
+  if (data.status !== "ready") return <p className="text-[12.5px] text-fg-4">This story has no headlines yet.</p>;
+  return (
+    <div className="space-y-2">
+      <MaybeLink href={`${base}/stories/${storyId}`} className="text-[13px] font-medium text-fg hover:underline">
+        {data.title}
+      </MaybeLink>
+      <CoveragePanel p={data} onPick={() => {}} drawer={null} />
+    </div>
+  );
+}
+

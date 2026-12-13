@@ -1,19 +1,9 @@
 import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
-import { db, pool, schema } from '../db/client';
+import { pool } from '../db/client';
 import { buildRules } from '../pipeline/classify/classify';
 import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
-import {
-  FetchService,
-  MAX_BACKFILL_DAYS,
-} from '../pipeline/fetch/fetch.service';
+import { MAX_BACKFILL_DAYS } from '../pipeline/fetch/fetch.service';
 import { ensureDomain, ensureMissingDomains } from './project-domain-step';
-import {
-  createProjectFromSpec,
-  draftSpec,
-  getProjectSpec,
-  intentToProject,
-} from './semantic-create';
-import { previewSpec } from './spec-preview';
 
 export function checkDays(d: unknown): number | undefined {
   if (d === undefined || d === null) return undefined;
@@ -46,113 +36,12 @@ export function validateConfig(b: {
   }
 }
 
-export interface NewProject {
-  name: string;
-  description?: string;
-  /** Days of GDELT history to fill in, 1-30. Default 7. */
-  backfillDays?: number;
-  zones: Record<string, unknown>;
-  markets: Record<string, unknown>;
-  /** Burst alerts go here. Null: the DISCORD_WEBHOOK_URL env fallback. */
-  discordWebhookUrl?: string | null;
-}
-
-/** What POST /api/workspaces/:orgId/projects does. The seed script calls the same method. */
+/** Project upkeep at startup. Creation is switched off until it is rebuilt on the corpus search. */
 @Injectable()
 export class ProjectsService implements OnModuleInit {
-  constructor(private readonly fetcher: FetchService) {}
-
   /** Launched projects left without a domain (an older silent failure) get one now. */
   onModuleInit() {
     void ensureMissingDomains(pool);
-  }
-
-  /** Validate, save the project with config v1 already launched, and start the fetch loop. */
-  async createAndLaunch(
-    orgId: string,
-    userId: string | null,
-    body: NewProject,
-  ) {
-    if (!body.name?.trim())
-      throw new BadRequestException({ message: 'name is required.' });
-    validateConfig(body);
-    const days = checkDays(body.backfillDays);
-    const project = await db.transaction(async (tx) => {
-      const [p] = await tx
-        .insert(schema.project)
-        .values({
-          organizationId: orgId,
-          name: body.name.trim(),
-          description: body.description ?? null,
-          ...(days ? { backfillDays: days } : {}),
-          discordWebhookUrl: body.discordWebhookUrl ?? null,
-          launchedAt: new Date(),
-          createdBy: userId,
-        })
-        .returning();
-      await tx.insert(schema.projectConfig).values({
-        projectId: p.id,
-        version: 1,
-        zones: body.zones,
-        markets: body.markets,
-        createdBy: userId,
-      });
-      return p;
-    });
-    this.fetcher.kick();
-    draftDomainLater(project.id);
-    return project;
-  }
-
-  /** Starts the fetch loop now (a new project's backfill) instead of on its next tick. */
-  kick() {
-    this.fetcher.kick();
-  }
-
-  /** A semantic project from a spec (the manual dialog or an outside agent). See ./semantic-create.ts. */
-  createFromSpec(
-    orgId: string,
-    userId: string | null,
-    spec: unknown,
-    o: {
-      allowSimilar?: boolean;
-      projectId?: string;
-      refetch?: boolean;
-      source?: 'user' | 'web';
-    } = {},
-  ) {
-    return createProjectFromSpec(orgId, userId, spec, {
-      source: o.source ?? 'user',
-      allowSimilar: o.allowSimilar,
-      projectId: o.projectId,
-      refetch: o.refetch,
-      onCreated: () => this.kick(),
-    });
-  }
-
-  /** A semantic project from one plain-English intent (see ./semantic-create.ts). */
-  createFromIntent(
-    orgId: string,
-    userId: string | null,
-    intent: string,
-    backfillDays?: unknown,
-  ) {
-    return intentToProject(orgId, userId, intent, {
-      backfillDays: checkDays(backfillDays),
-      onCreated: () => this.fetcher.kick(),
-    });
-  }
-
-  draftSpec(intent: string, backfillDays?: unknown) {
-    return draftSpec(intent, checkDays(backfillDays));
-  }
-
-  preview(orgId: string, spec: unknown, projectId?: string) {
-    return previewSpec(orgId, spec, { skipProjectId: projectId });
-  }
-
-  getSpec(orgId: string, projectId: string) {
-    return getProjectSpec(orgId, projectId);
   }
 }
 

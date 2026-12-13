@@ -19,6 +19,7 @@ import {
   Capability,
   KitchenHandle,
   CAPABILITIES,
+  ChartSpec,
   mcpHandler,
   TurnCtx,
   usedEvidence,
@@ -56,6 +57,8 @@ export interface TurnResult {
   model: string;
   usage: Record<string, number>;
   costUsd: number;
+  /** Charts to show inline with the reply. */
+  charts: ChartSpec[];
   /** switchProject was called: the client moves the chat there. */
   switchTo?: { id: string; name: string };
 }
@@ -76,6 +79,8 @@ export interface TurnOptions {
   /** Streams the reply as it is written (see AgentTurn.onText). */
   onText?: (delta: string | null) => void;
   onSearch?: (e: SearchEvent) => void;
+  /** A chart tool returned: the chart can be drawn before the reply is done. */
+  onChart?: (c: ChartSpec) => void;
   /** The system prompt for the dataset line (default agentSystem). */
   system?: (datasetInfo: string) => string;
   /** Tool calls allowed in the turn (default AGENT_TOOL_CONFIG.maxCalls). */
@@ -89,25 +94,44 @@ export interface TurnOptions {
 }
 
 /** The user side of a turn: earlier messages (context) and the new one. */
-export function turnPrompt(message: string, history: ChatMessage[] = [], notes: string[] = []): string {
+export function turnPrompt(
+  message: string,
+  history: ChatMessage[] = [],
+  notes: string[] = [],
+): string {
   const recent = history.slice(-AGENT_CONFIG.historyMessages);
   const head = notes.length
-    ? ['RESEARCH UPDATES (from the system, not written by the user):', ...notes.map((n) => `- ${n}`), '']
+    ? [
+        'RESEARCH UPDATES (from the system, not written by the user):',
+        ...notes.map((n) => `- ${n}`),
+        '',
+      ]
     : [];
-  if (!recent.length) return head.length ? [...head, 'MESSAGE FROM THE USER:', message].join('\n') : message;
+  if (!recent.length)
+    return head.length
+      ? [...head, 'MESSAGE FROM THE USER:', message].join('\n')
+      : message;
   const clip = (s: string) =>
-    s.length > AGENT_CONFIG.historyChars ? s.slice(0, AGENT_CONFIG.historyChars) + ' …[cut]' : s;
+    s.length > AGENT_CONFIG.historyChars
+      ? s.slice(0, AGENT_CONFIG.historyChars) + ' …[cut]'
+      : s;
   return [
     ...head,
     'CONVERSATION SO FAR (oldest first; [n] in your earlier answers still refer to the same headlines):',
-    ...recent.map((m) => `${m.role === 'user' ? 'USER' : 'YOU'}: ${clip(m.text)}`),
+    ...recent.map(
+      (m) => `${m.role === 'user' ? 'USER' : 'YOU'}: ${clip(m.text)}`,
+    ),
     '',
     'NEW MESSAGE FROM THE USER:',
     message,
   ].join('\n');
 }
 
-export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions = {}): Promise<TurnResult> {
+export async function runAgentTurn(
+  c: ToolCtx,
+  message: string,
+  o: TurnOptions = {},
+): Promise<TurnResult> {
   const runner = o.runner ?? cliRunner;
   const model = o.model ?? AGENT_CONFIG.model;
   const caps = o.capabilities ?? CAPABILITIES;
@@ -118,10 +142,14 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
     maxResultChars: AGENT_TOOL_CONFIG.maxResultChars,
     trace: [],
     onCall: o.onCall,
+    charts: [],
+    onChart: o.onChart,
     kitchen: o.kitchen,
     workspace: o.workspace,
   };
-  const system = (o.system ?? agentSystem)(o.datasetInfo ?? (await datasetInfo(c)));
+  const system = (o.system ?? agentSystem)(
+    o.datasetInfo ?? (await datasetInfo(c)),
+  );
   const prompt = turnPrompt(message, o.history, o.notes);
   const usage: Record<string, number> = {};
   let costUsd = 0;
@@ -137,13 +165,19 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
       onSearch: o.onSearch,
       builtinTools: o.builtinTools,
     });
-    for (const [k, v] of Object.entries(r.usage)) usage[k] = (usage[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(r.usage))
+      usage[k] = (usage[k] ?? 0) + v;
     costUsd += r.costUsd ?? 0;
     return r;
   };
 
   let r = await run(prompt);
-  let check = checkAnswer({ text: r.text, reg: t.reg, evidence: usedEvidence(t, caps), question: message });
+  let check = checkAnswer({
+    text: r.text,
+    reg: t.reg,
+    evidence: usedEvidence(t, caps),
+    question: message,
+  });
   let attempts = 1;
   if (!check.ok) {
     t.maxCalls = t.trace.length + AGENT_CONFIG.retryCalls;
@@ -161,7 +195,12 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
           'this message, but the [n] numbers you were shown still exist.',
       ].join('\n'),
     );
-    check = checkAnswer({ text: r.text, reg: t.reg, evidence: usedEvidence(t, caps), question: message });
+    check = checkAnswer({
+      text: r.text,
+      reg: t.reg,
+      evidence: usedEvidence(t, caps),
+      question: message,
+    });
     attempts = 2;
   }
   const cited = new Set(check.cited);
@@ -175,6 +214,7 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
     model,
     usage,
     costUsd,
+    charts: t.charts ?? [],
     ...(t.switchTo ? { switchTo: t.switchTo } : {}),
   };
 }

@@ -1,6 +1,6 @@
 // Semantic projects: a project defined by texts (buckets of example headlines), not GDELT
 // theme codes. A project with at least one bucket is semantic; zones/markets projects have none.
-// Matching rule: pipeline/semantic/match.ts. Creation: projects/semantic-create.ts.
+// Matching rule: pipeline/semantic/match.ts. Creation is switched off until it is rebuilt on the corpus.
 import {
   boolean,
   index,

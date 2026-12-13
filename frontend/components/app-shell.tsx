@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Eye, LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plug, Plus, Users, X, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plug, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
-import { startProjectChat } from "@/components/agent-chat";
 import { InviteBell } from "@/components/invite-bell";
 import { Logo } from "@/components/logo";
 import { MenuDivider, MenuItem, Popover } from "@/components/popover";
@@ -13,11 +12,11 @@ import { Splash } from "@/components/splash";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
 import { STATUS_DOT, statusLabel, useProjects } from "@/lib/projects";
-import { DOCK_WIDTH, setDock, useDock } from "@/components/chat-dock";
+import { DOCK_ENABLED, DOCK_WIDTH, setDock, useDock } from "@/components/chat-dock";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/", label: "Overview", icon: LayoutGrid },
-  { href: "/watches", label: "Watches", icon: Eye },
+  { href: "/", label: "Chat", icon: MessageSquare },
+  { href: "/projects", label: "Projects", icon: LayoutGrid },
 ];
 const SETTINGS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/settings/members", label: "Members", icon: Users },
@@ -127,7 +126,7 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
             className="absolute inset-y-0 left-0 flex w-[260px] max-w-[85vw] flex-col bg-bg"
           >
             <div className="flex h-14 shrink-0 items-center gap-2 px-4">
-              <Link href="/" aria-label="MarketAtlas, Overview" className="inline-flex items-center gap-2 text-[15px] tracking-[-0.02em] text-fg">
+              <Link href="/" aria-label="MarketAtlas, Chat" className="inline-flex items-center gap-2 text-[15px] tracking-[-0.02em] text-fg">
                 <Logo size={18} />
                 MarketAtlas
               </Link>
@@ -170,7 +169,9 @@ function Frame({ user, children, bleed }: { user: User; children: ReactNode; ble
             <div className="ml-auto flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                onClick={() => (isDesktop() ? setDock() : router.push(dockProject ? `/chat?project=${dockProject}` : "/chat"))}
+                onClick={() =>
+                  DOCK_ENABLED && isDesktop() ? setDock() : router.push(dockProject ? `/?project=${dockProject}` : "/")
+                }
                 aria-label={docked ? "Close chat" : "Open chat"}
                 aria-pressed={docked}
                 title="Chat"
@@ -203,7 +204,7 @@ function SidebarTop({ rail, onToggle }: { rail: boolean; onToggle: () => void })
     <div className={`shrink-0 pt-3 ${rail ? "px-2" : "px-3"}`}>
       <div className={`flex h-9 items-center ${rail ? "justify-center" : "gap-2 px-2"}`}>
         {!rail && (
-          <Link href="/" aria-label="MarketAtlas, Overview" className="inline-flex min-w-0 items-center gap-2 text-[15px] tracking-[-0.02em] text-fg">
+          <Link href="/" aria-label="MarketAtlas, Chat" className="inline-flex min-w-0 items-center gap-2 text-[15px] tracking-[-0.02em] text-fg">
             <Logo size={18} />
             <span className="truncate">MarketAtlas</span>
           </Link>
@@ -233,10 +234,10 @@ function Crumbs({ pathname }: { pathname: string }) {
   const pid = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
   const project = pid ? projects?.find((p) => p.id === pid)?.name : undefined;
   const trail: string[] = pathname === "/"
-    ? ["Overview"]
-    : pathname.startsWith("/watches")
-      ? ["Watches"]
-      : pathname.startsWith("/chat")
+    ? ["Chat"]
+    : pathname === "/projects"
+      ? ["Projects"]
+    : pathname.startsWith("/chat")
         ? ["Chat"]
         : pathname.startsWith("/settings/agent")
           ? ["Settings", "Connect your agent"]
@@ -362,8 +363,7 @@ export function PageHeader({
 
 // One click to any project; the dot is its status (grey draft/paused, amber backfilling, green running).
 function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }) {
-  const { orgId, projects } = useProjects();
-  const router = useRouter();
+  const { projects } = useProjects();
   return (
     <>
       {rail ? (
@@ -382,18 +382,6 @@ function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }
           rail={rail}
         />
       ))}
-      {orgId && (
-        <button
-          type="button"
-          onClick={() => startProjectChat(router.push)}
-          aria-label="New project"
-          title={rail ? "New project" : undefined}
-          className={`flex h-8 items-center gap-2.5 rounded-md text-left text-[13.5px] text-fg-4 transition-colors hover:bg-surface-2 hover:text-fg ${rail ? "justify-center" : "px-2.5"}`}
-        >
-          <Plus size={14} strokeWidth={1.5} aria-hidden />
-          {!rail && "New project"}
-        </button>
-      )}
     </>
   );
 }

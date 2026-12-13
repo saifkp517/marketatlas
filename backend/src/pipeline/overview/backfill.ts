@@ -1,6 +1,6 @@
 /**
  * How far a project's backfill has got, per day, read from ingest_log (nothing is estimated
- * from a timer). The window is the one the fetch worker works through (fetch.service.ts
+ * from a timer). Only slots with a corpus file count (projects read the corpus). The window is the one the fetch worker works through (fetch.service.ts
  * nextFiles): the last `backfill_days` days of 15-minute files, ending now (incoming news is
  * always collected; pause/play is the only switch). A file is done once ingest_log has it as ok
  * or missing, or as an error that used up its attempts.
@@ -119,12 +119,19 @@ export async function backfillProgress(
       lastSyncedAt,
     };
 
-  const stamps = windowStamps(
+  // Only slots the corpus has a file for: GDELT skips some, and projects read the corpus.
+  const slots = windowStamps(
     p.launched_at,
     p.backfill_days,
     now,
     opts.incoming ?? false,
   );
+  const inCorpus = await pool.query<{ file_stamp: string }>(
+    `SELECT file_stamp FROM corpus_ingest_log WHERE file_stamp = ANY($1::text[])`,
+    [slots],
+  );
+  const have = new Set(inCorpus.rows.map((r) => r.file_stamp));
+  const stamps = slots.filter((s) => have.has(s));
   const logged = await pool.query<{ file_stamp: string; updated_at: Date }>(
     `SELECT file_stamp, updated_at FROM ingest_log
       WHERE project_id = $1 AND file_stamp = ANY($2::text[])
@@ -132,7 +139,16 @@ export async function backfillProgress(
     [projectId, stamps, MAX_ATTEMPTS],
   );
   const done = new Set(logged.rows.map((r) => r.file_stamp));
-  const days = backfillDays(stamps, done);
+  // "partial" = the window covers only part of the day (by slots, not by GDELT's gaps).
+  const slotsPerDay = new Map<string, number>();
+  for (const s of slots) {
+    const day = `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    slotsPerDay.set(day, (slotsPerDay.get(day) ?? 0) + 1);
+  }
+  const days = backfillDays(stamps, done).map((d) => ({
+    ...d,
+    partial: (slotsPerDay.get(d.day) ?? 0) < 96,
+  }));
   const filesDone = done.size;
   const remaining = stamps.length - filesDone;
 

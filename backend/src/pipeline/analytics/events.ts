@@ -8,14 +8,13 @@
  * none is an incident; unclassified when no headline has a label yet.
  *   new incident        the cluster's first headline is in this bucket
  *   continuing          an earlier incident still getting headlines
- * Category = the classifier's reason for the cluster's incident headlines, or the most common
- * GDELT CAMEO event type among its linked events.
+ * Category = the classifier's reason for the cluster's incident headlines.
  */
 import { backfillNote, readiness } from './readiness';
 import type { Pool } from 'pg';
 import { INCIDENT_CONFIDENCE } from '../overview/shapes';
 import { STORY_ROOTS } from '../stories/roots';
-import { cameoName, humanize } from './reference';
+import { humanize } from './reference';
 import {
   bucketIdx,
   bucketStarts,
@@ -34,7 +33,6 @@ export interface EventRow {
   b: number;
   status: Status;
   reason: string | null;
-  cameo: string | null;
   clusters: number;
   headlines: number;
   copies: number;
@@ -65,24 +63,16 @@ export async function eventRows(
        SELECT root, min(ts) AS first_ts, bool_or(inc) AS inc, bool_or(labeled) AS labeled,
               mode() WITHIN GROUP (ORDER BY reason) FILTER (WHERE inc) AS reason
          FROM lab GROUP BY root),
-     cm AS (
-       SELECT r.root, mode() WITHIN GROUP (ORDER BY e.event_root_code) AS cameo
-         FROM article a
-         JOIN story_root r ON r.id = a.story_id
-         JOIN article_event ae ON ae.project_id = a.project_id AND ae.article_id = a.gkg_record_id
-         JOIN gdelt_event e ON e.global_event_id = ae.global_event_id
-        WHERE a.project_id = $1 AND a.ts < $3 AND e.event_root_code IS NOT NULL
-        GROUP BY 1),
      b AS (
        SELECT root, ${idx} AS b, count(*) AS hl, count(*) FILTER (WHERE dup) AS copies
          FROM lab WHERE ts >= $2 GROUP BY 1, 2)
      SELECT b.b,
             CASE WHEN c.inc THEN CASE WHEN ${firstIdx} = b.b THEN 'new' ELSE 'continuing' END
                  WHEN c.labeled THEN 'commentary' ELSE 'unclassified' END AS status,
-            c.reason, cm.cameo,
+            c.reason,
             count(*)::int AS clusters, sum(b.hl)::int AS headlines, sum(b.copies)::int AS copies
-       FROM b JOIN c USING (root) LEFT JOIN cm USING (root)
-      GROUP BY 1, 2, 3, 4`,
+       FROM b JOIN c USING (root)
+      GROUP BY 1, 2, 3`,
     [projectId, from, to, sec],
   );
   return rows;
@@ -117,8 +107,6 @@ export interface EventsResult {
   byStatus: Stack[];
   /** New incident clusters per bucket by the classifier's reason. */
   byType: Stack[];
-  /** New incident clusters per bucket by GDELT CAMEO event type. */
-  byCameo: Stack[];
   /** Headlines that are near-copies of an earlier headline, per bucket. */
   copies: number[];
   totals: {
@@ -201,13 +189,6 @@ export async function events(
     timeline: bucketStarts(w),
     byStatus,
     byType: stacks(rows, n, (r) => r.reason ?? 'other', humanize, isNew),
-    byCameo: stacks(
-      rows,
-      n,
-      (r) => r.cameo ?? 'none',
-      (k) => (k === 'none' ? 'No GDELT event linked' : cameoName(k)),
-      isNew,
-    ),
     copies,
     totals: t,
   };

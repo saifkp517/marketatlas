@@ -1,10 +1,9 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/auth-client";
 import { projectsPath, type Project } from "@/lib/projects";
-import { outlined, solid, textLink } from "@/lib/ui";
+import { textLink } from "@/lib/ui";
 
 type Ingest = { filesTotal: number; byStatus: Record<string, number>; articles: number; paused: boolean };
 type Step = { label: string; state: "done" | "running" | "waiting" | "failed" | "warn"; detail?: string };
@@ -19,23 +18,15 @@ const DOT: Record<Step["state"], string> = {
 
 // Where a project's creation stands: saved, classifier domain, backfill, then stories and bursts
 // (both wait for the backfill). Shown until every step is done; a failed step says why and can
-// be retried. A draft (the chat agent's) shows a "review and launch" bar instead.
+// be retried. An unlaunched draft can't be launched while creation is being rebuilt; it says so.
 export function SetupStatus({
   orgId,
   project,
-  onReview,
   onChanged,
-  reviewing,
-  review,
 }: {
   orgId: string;
   project: Project;
-  onReview: () => void;
   onChanged: () => void;
-  /** A draft's review is open below the panel. */
-  reviewing?: boolean;
-  /** The draft's review form, shown inside the panel while reviewing. */
-  review?: ReactNode;
 }) {
   const [ingest, setIngest] = useState<Ingest | null>(null);
   const live = !!project.launchedAt;
@@ -64,14 +55,9 @@ export function SetupStatus({
         <div>
           <h2 className="text-[18px] tracking-[-0.01em] text-fg">Not collecting news yet</h2>
           <p className="mt-1.5 max-w-[58ch] text-[14px] text-fg-3">
-            Check what this project will watch and how much news it would catch today. Once you launch it, it starts collecting and the charts fill in here.
+            This draft was never launched, and launching is switched off while project creation is being rebuilt. You can delete it from the project menu.
           </p>
         </div>
-        <button type="button" className={`${reviewing ? outlined : solid} gap-1.5`} onClick={onReview} aria-expanded={!!reviewing}>
-          {reviewing ? "Hide review" : "Review and launch"}
-          <ChevronDown size={15} className={`transition-transform ${reviewing ? "rotate-180" : ""}`} aria-hidden />
-        </button>
-        {reviewing && <div className="w-full border-t border-line pt-6">{review}</div>}
       </div>
     );
 

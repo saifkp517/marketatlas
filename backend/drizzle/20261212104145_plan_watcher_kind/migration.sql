@@ -1,0 +1,1 @@
+ALTER TABLE "research_job" DROP CONSTRAINT "research_job_kind_check", ADD CONSTRAINT "research_job_kind_check" CHECK ("kind" IN ('research', 'project', 'plan_watcher'));

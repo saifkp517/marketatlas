@@ -24,12 +24,12 @@ const CLIENTS: { id: string; label: string; icon: LucideIcon }[] = [
 ];
 
 const PROMPTS = [
-  "Tell me the moment credible people confirm the RSA-break rumor was market manipulation.",
-  "Start a project on shipping disruption around the Strait of Hormuz.",
-  "What did my watches catch this week?",
+  "What's happening with tanker attacks in the last 3 days?",
+  "Which stories grew fastest in my Hormuz project this week?",
+  "Which of my projects are still backfilling?",
 ];
 
-// Your own Claude or Codex sets up projects and watches through our MCP endpoint. The page
+// Your own Claude or Codex reads your projects and searches the news through our MCP endpoint. The page
 // opens on a replay of what that looks like, then walks through connecting in three moves.
 function Agent() {
   const { data: org } = authClient.useActiveOrganization();
@@ -187,13 +187,9 @@ function Agent() {
 
         <aside className="grid h-fit gap-3 text-[13px] lg:sticky lg:top-2">
           <p className="text-[15px] text-fg">Once it&apos;s connected</p>
-          <Can title="Projects build themselves" body="It writes the topics and finds real example headlines. Backfill starts right away." />
-          <Can title="It finds the right voices" body="Searches Bluesky for credible accounts and checks what they posted lately." />
-          <Can title="Watches that don't cry wolf" body="An alert needs several independent accounts, then an LLM check. Then Discord." />
+          <Can title="It reads your projects" body="Stories, spikes, timelines and charts from every project in the workspace." />
+          <Can title="It searches the news" body="Looks across the last 15 days of English headlines worldwide, not just your projects." />
           <div className="mt-2 flex gap-4">
-            <Link href="/watches" className="inline-flex items-center gap-1.5 text-fg-2 transition-colors hover:text-amber">
-              Watches <ArrowRight size={13} aria-hidden />
-            </Link>
             <Link href="/" className="inline-flex items-center gap-1.5 text-fg-2 transition-colors hover:text-amber">
               Projects <ArrowRight size={13} aria-hidden />
             </Link>
@@ -204,14 +200,13 @@ function Agent() {
   );
 }
 
-// The opening: what talking to your agent looks like, replayed from a real setup.
+// The opening: what talking to your agent looks like.
 function Hero({ connected, lastUsed, hasToken }: { connected: boolean; lastUsed: string | null; hasToken: boolean }) {
   const lines: { kind: "you" | "tool" | "done"; text: string; meta?: string }[] = [
-    { kind: "you", text: "I hold some BTC. Tell me the moment credible people confirm the RSA-break rumor was market manipulation." },
-    { kind: "tool", text: "search_accounts", meta: "cryptographers · 15 found" },
-    { kind: "tool", text: "preview_watch", meta: "72h dry run · 41 posts checked" },
-    { kind: "tool", text: "create_watch", meta: "8 accounts · 2 must agree" },
-    { kind: "done", text: "Watching Matthew Green, Molly White, Nigel Smart and 5 more. You'll get a Discord ping when they confirm it." },
+    { kind: "you", text: "What's happening with tanker attacks around Hormuz this week?" },
+    { kind: "tool", text: "search_news", meta: "last 7 days · 30 headlines" },
+    { kind: "tool", text: "project_getStory", meta: "Hormuz project · top story" },
+    { kind: "done", text: "Attacks have spread from the strait to UAE anchorages, and owners are avoiding Fujairah. Here are the headlines behind it." },
   ];
   return (
     <section className="relative overflow-hidden rounded-2xl border border-line bg-surface-2">
@@ -226,11 +221,11 @@ function Hero({ connected, lastUsed, hasToken }: { connected: boolean; lastUsed:
           <h1 className="mt-5 text-[32px] leading-[1.1] tracking-[-0.03em] text-balance text-fg sm:text-[38px]">
             Talk to your agent.
             <br />
-            <span className="text-amber">It sets up MarketAtlas.</span>
+            <span className="text-amber">It reads MarketAtlas.</span>
           </h1>
           <p className="mt-4 max-w-[46ch] text-[14.5px] leading-[1.6] text-fg-2">
-            Connect Claude or Codex once. From then on you describe what you care about, and it builds the project or watch for you. No
-            forms, no thresholds.
+            Connect Claude or Codex once. From then on you ask about the news in plain words, and it answers from your projects
+            and the last 15 days of headlines.
           </p>
         </div>
 

@@ -12,6 +12,14 @@ export interface ClaudeCall {
   timeoutMs?: number;
   /** Built-in CLI tools this call may use without asking, e.g. ['WebSearch']. None by default. */
   tools?: string[];
+  /** Kills the CLI; the call then rejects with ClaudeCancelled. */
+  signal?: AbortSignal;
+}
+
+export class ClaudeCancelled extends Error {
+  constructor() {
+    super('cancelled');
+  }
 }
 
 export interface ClaudeReply {
@@ -37,12 +45,15 @@ export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
       : []),
   ];
   return new Promise((resolve, reject) => {
+    if (c.signal?.aborted) return reject(new ClaudeCancelled());
     const p = spawn(process.env.CLAUDE_BIN || 'claude', args, {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let out = '';
     let err = '';
     const t = setTimeout(() => p.kill('SIGKILL'), c.timeoutMs ?? 120_000);
+    const onAbort = () => p.kill('SIGKILL');
+    c.signal?.addEventListener('abort', onAbort, { once: true });
     p.stdout.on('data', (d: Buffer) => (out += d.toString()));
     p.stderr.on('data', (d: Buffer) => (err += d.toString()));
     p.on('error', (e) => {
@@ -51,6 +62,8 @@ export function runClaude(c: ClaudeCall): Promise<ClaudeReply> {
     });
     p.on('close', (code) => {
       clearTimeout(t);
+      c.signal?.removeEventListener('abort', onAbort);
+      if (c.signal?.aborted) return reject(new ClaudeCancelled());
       try {
         const j = JSON.parse(out) as {
           result?: string;

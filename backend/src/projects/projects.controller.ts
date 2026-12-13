@@ -22,12 +22,13 @@ import type { Request } from 'express';
 import { sharedReader } from '../shares/share-read';
 import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
-import { FetchService, filesFor } from '../pipeline/fetch/fetch.service';
+import { FetchService } from '../pipeline/fetch/fetch.service';
 import { StoriesService } from '../pipeline/stories/stories.service';
+import { corpusFileTimes } from '../storage/records';
+import { getOpening } from '../pipeline/agent/opening';
 import {
   checkDays,
   draftDomainLater,
-  ProjectsService,
   validateConfig,
 } from './projects.service';
 
@@ -36,29 +37,6 @@ export class ConfigBody {
   zones!: Record<string, unknown>;
   /** Same shape as markets.yaml: { buckets: { ... } } */
   markets!: Record<string, unknown>;
-}
-
-export class CreateProjectBody extends ConfigBody {
-  name!: string;
-  description?: string;
-  /** Days of GDELT history to fill in, 1-30. Default 7. */
-  backfillDays?: number;
-}
-
-export class DraftBody {
-  name!: string;
-  description?: string;
-}
-
-export class DraftSaveBody {
-  name?: string;
-  description?: string;
-  /** Whatever the editor has so far. Not validated until launch. */
-  draft?: {
-    zones?: Record<string, unknown>;
-    markets?: Record<string, unknown>;
-    backfillDays?: number;
-  } & Record<string, unknown>;
 }
 
 export class ProjectSettingsBody {
@@ -74,7 +52,6 @@ export class ProjectsController {
   constructor(
     private readonly fetcher: FetchService,
     private readonly stories: StoriesService,
-    private readonly projects: ProjectsService,
   ) {}
 
   /** Projects with a status for the sidebar dot: draft | paused | backfilling | running. */
@@ -112,6 +89,13 @@ export class ProjectsController {
             ),
           )
       : [];
+    // Files the corpus has: GDELT skips some slots, so calendar slots overstate the total.
+    const corpus = live.length
+      ? await corpusFileTimes(
+          pool,
+          new Date(Date.now() - maxDays * 24 * 3600e3),
+        )
+      : [];
     return projects.map((p) => {
       let status: 'draft' | 'paused' | 'backfilling' | 'running' = 'running';
       let progress = 1;
@@ -121,36 +105,14 @@ export class ProjectsController {
         const done = rows.filter(
           (r) => r.id === p.id && r.t.getTime() >= since,
         ).length;
-        progress = Math.min(1, done / filesFor(p.backfillDays));
+        const total = Math.max(1, corpus.filter((t) => t >= since).length);
+        progress = Math.min(1, done / total);
         if (p.fetchPaused) status = 'paused';
-        // A couple of files of slack: the newest 15-min file is always "missing" for a moment.
-        else if (done < filesFor(p.backfillDays) - 2) status = 'backfilling';
+        // One file of slack: the newest corpus file reaches projects a moment later.
+        else if (done < total - 1) status = 'backfilling';
       }
       return { ...p, status, progress };
     });
-  }
-
-  /** Start a draft: just a name. The editor autosaves into it; nothing is fetched. */
-  @Post('drafts')
-  async createDraft(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Body() body: DraftBody,
-  ) {
-    const me = await this.requireEditor(req, orgId);
-    if (!body.name?.trim())
-      throw new BadRequestException({ message: 'name is required.' });
-    const [p] = await db
-      .insert(schema.project)
-      .values({
-        organizationId: orgId,
-        name: body.name.trim(),
-        description: body.description ?? null,
-        draft: {},
-        createdBy: me.userId,
-      })
-      .returning();
-    return p;
   }
 
   @Get(':projectId')
@@ -161,157 +123,6 @@ export class ProjectsController {
   ) {
     await this.requireMember(req, orgId);
     return this.requireProject(orgId, projectId);
-  }
-
-  /** Autosave a draft. Accepts half-finished config. */
-  @Put(':projectId/draft')
-  async saveDraft(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Body() body: DraftSaveBody,
-  ) {
-    await this.requireEditor(req, orgId);
-    const p = await this.requireProject(orgId, projectId);
-    if (p.launchedAt)
-      throw new BadRequestException({
-        message: 'Project is already launched.',
-      });
-    const [out] = await db
-      .update(schema.project)
-      .set({
-        ...(body.name?.trim() ? { name: body.name.trim() } : {}),
-        ...(body.description !== undefined
-          ? { description: body.description }
-          : {}),
-        ...(body.draft !== undefined ? { draft: body.draft } : {}),
-      })
-      .where(eq(schema.project.id, projectId))
-      .returning();
-    return out;
-  }
-
-  /** Validate the draft, save it as config v1, and start the backfill. */
-  @Post(':projectId/launch')
-  @HttpCode(200)
-  async launch(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-  ) {
-    const me = await this.requireEditor(req, orgId);
-    const p = await this.requireProject(orgId, projectId);
-    if (p.launchedAt)
-      throw new BadRequestException({
-        message: 'Project is already launched.',
-      });
-    const d = (p.draft ?? {}) as DraftSaveBody['draft'] & object;
-    validateConfig(d);
-    const days = checkDays(d.backfillDays);
-    const out = await db.transaction(async (tx) => {
-      await tx.insert(schema.projectConfig).values({
-        projectId,
-        version: 1,
-        zones: d.zones!,
-        markets: d.markets!,
-        createdBy: me.userId,
-      });
-      const [u] = await tx
-        .update(schema.project)
-        .set({
-          launchedAt: new Date(),
-          ...(days ? { backfillDays: days } : {}),
-        })
-        .where(eq(schema.project.id, projectId))
-        .returning();
-      return u;
-    });
-    this.fetcher.kick();
-    draftDomainLater(projectId);
-    return out;
-  }
-
-  /** One plain-English intent -> a launched semantic project (buckets built by the server). */
-  @Post('from-intent')
-  async createFromIntent(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Body() body: { intent?: string; backfillDays?: number },
-  ) {
-    const me = await this.requireEditor(req, orgId);
-    if (!body?.intent?.trim())
-      throw new BadRequestException({ message: 'intent is required.' });
-    return this.projects.createFromIntent(
-      orgId,
-      me.userId,
-      body.intent,
-      body.backfillDays,
-    );
-  }
-
-  /** Sonnet with web search drafts a spec from one intent. Nothing is saved. */
-  @Post('draft-spec')
-  @HttpCode(200)
-  async draftSpec(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Body() body: { intent?: string; backfillDays?: number },
-  ) {
-    await this.requireEditor(req, orgId);
-    return this.projects.draftSpec(body?.intent ?? '', body?.backfillDays);
-  }
-
-  /** Dry run of a spec on the last day of GDELT + similar projects. Nothing is saved. */
-  @Post('preview')
-  @HttpCode(200)
-  async preview(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Body() body: { spec?: unknown; projectId?: string },
-  ) {
-    await this.requireEditor(req, orgId);
-    return this.projects.preview(orgId, body?.spec, body?.projectId);
-  }
-
-  /** Create a launched semantic project from a spec written by hand (409 if one this close exists). */
-  @Post('from-spec')
-  async createFromSpecRoute(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Body() body: { spec?: unknown; allowSimilar?: boolean },
-  ) {
-    const me = await this.requireEditor(req, orgId);
-    return this.projects.createFromSpec(orgId, me.userId, body?.spec, {
-      allowSimilar: !!body?.allowSimilar,
-    });
-  }
-
-  /** The project's spec for the edit dialog. */
-  @Get(':projectId/spec')
-  async getSpec(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-  ) {
-    await this.requireMember(req, orgId);
-    return this.projects.getSpec(orgId, projectId);
-  }
-
-  /** Save a spec into this project: launches a draft, or edits a running project's buckets. */
-  @Put(':projectId/spec')
-  async putSpec(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Param('projectId') projectId: string,
-    @Body() body: { spec?: unknown; allowSimilar?: boolean; refetch?: boolean },
-  ) {
-    const me = await this.requireEditor(req, orgId);
-    await this.requireProject(orgId, projectId);
-    return this.projects.createFromSpec(orgId, me.userId, body?.spec, {
-      projectId,
-      allowSimilar: !!body?.allowSimilar,
-      refetch: !!body?.refetch,
-    });
   }
 
   /** Run the classifier-domain step again (it also falls back on its own). */
@@ -326,18 +137,6 @@ export class ProjectsController {
     await this.requireProject(orgId, projectId);
     draftDomainLater(projectId);
     return { ok: true };
-  }
-
-  @Post()
-  async create(
-    @Req() req: Request,
-    @Param('orgId') orgId: string,
-    @Body() body: CreateProjectBody,
-  ) {
-    const me = await this.requireEditor(req, orgId);
-    if (!body.name?.trim())
-      throw new BadRequestException({ message: 'name is required.' });
-    return this.projects.createAndLaunch(orgId, me.userId, body);
   }
 
   @Get(':projectId/config')
@@ -544,6 +343,76 @@ export class ProjectsController {
     );
   }
 
+  /**
+   * The chat's opening message (pipeline/agent/opening.ts), pre-written after pipeline passes.
+   * opening is null until the first one is written; `stories` and `articles` say how far along.
+   */
+  @Get(':projectId/opening')
+  async opening(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
+    await this.requireMember(req, orgId);
+    const p = await this.requireProject(orgId, projectId);
+    const { rows } = await pool.query<{ articles: number; stories: number }>(
+      `SELECT (SELECT count(*)::int FROM article WHERE project_id = $1) AS articles,
+              (SELECT count(*)::int FROM stories WHERE project_id = $1) AS stories`,
+      [projectId],
+    );
+    return {
+      opening: await getOpening(pool, projectId),
+      name: p.name,
+      description: p.description,
+      articles: rows[0].articles,
+      stories: rows[0].stories,
+    };
+  }
+
+  /**
+   * Burst alerts fired in the last 24 hours (newest last), for the chat: each with its kinds and
+   * its story's newest headline. ?since=ISO keeps only those saved after it (polling).
+   */
+  @Get(':projectId/bursts')
+  async bursts(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+    @Query('since') since?: string,
+  ) {
+    await this.requireMember(req, orgId);
+    await this.requireProject(orgId, projectId);
+    const after =
+      since && !Number.isNaN(Date.parse(since))
+        ? new Date(since)
+        : new Date(Date.now() - 24 * 3600e3);
+    const { rows } = await pool.query<{
+      id: string;
+      story_id: string | null;
+      slice_ts: Date;
+      kinds: string[];
+      created_at: Date;
+      title: string | null;
+    }>(
+      `SELECT b.id, b.story_id, b.slice_ts, b.kinds, b.created_at,
+              (SELECT a.title FROM article a WHERE a.project_id = b.project_id AND a.story_id = b.story_id
+                ORDER BY a.ts DESC NULLS LAST LIMIT 1) AS title
+         FROM burst_alert b
+        WHERE b.project_id = $1 AND b.created_at > $2 AND b.created_at > now() - interval '24 hours'
+        ORDER BY b.created_at
+        LIMIT 20`,
+      [projectId, after],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      storyId: r.story_id,
+      sliceTs: r.slice_ts.toISOString(),
+      kinds: r.kinds,
+      createdAt: r.created_at.toISOString(),
+      title: r.title,
+    }));
+  }
+
   /** Backfill progress: how many of the window's 15-min files are done. */
   @Get(':projectId/ingest')
   async ingest(
@@ -588,7 +457,12 @@ export class ProjectsController {
       serverFetchOn: this.fetcher.enabled,
       paused: proj.fetchPaused,
       backfillDays: proj.backfillDays,
-      filesTotal: filesFor(proj.backfillDays),
+      filesTotal: (
+        await corpusFileTimes(
+          pool,
+          new Date(Date.now() - proj.backfillDays * 24 * 3600e3),
+        )
+      ).length,
       byStatus: Object.fromEntries(rows.map((r) => [r.status, r.files])),
       articles: n,
       files,

@@ -253,3 +253,9 @@
 .places-tip::before { display: none; }
 .places-tip-name { display: block; }
 .places-tip-meta { display: block; color: var(--fg-3); font-size: 12px; max-width: 260px; white-space: normal; }
+
+/* the chef card's step detail fades in as it changes (agent-chat.tsx ChefCard) */
+@keyframes fadein {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}

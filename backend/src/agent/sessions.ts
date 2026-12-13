@@ -23,7 +23,8 @@ export interface SessionRow {
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
-export type JobKind = 'research' | 'project';
+/** plan_watcher is the only kind run now; research and project rows are from before. */
+export type JobKind = 'plan_watcher' | 'research' | 'project';
 
 export interface JobRow {
   id: string;
@@ -48,7 +49,8 @@ export interface JobRow {
   deliveredAt: string | null;
 }
 
-const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : d == null ? null : String(d));
+const iso = (d: unknown) =>
+  d instanceof Date ? d.toISOString() : d == null ? null : String(d);
 
 const session = (r: any): SessionRow => ({
   id: r.id,
@@ -87,11 +89,21 @@ const job = (r: any): JobRow => ({
 
 export async function createSession(
   db: Q,
-  a: { organizationId: string; projectId?: string | null; createdBy?: string | null; title?: string | null },
+  a: {
+    organizationId: string;
+    projectId?: string | null;
+    createdBy?: string | null;
+    title?: string | null;
+  },
 ): Promise<SessionRow> {
   const { rows } = await db.query(
     `INSERT INTO chat_session (organization_id, project_id, created_by, title) VALUES ($1, $2, $3, $4) RETURNING *`,
-    [a.organizationId, a.projectId ?? null, a.createdBy ?? null, a.title ?? null],
+    [
+      a.organizationId,
+      a.projectId ?? null,
+      a.createdBy ?? null,
+      a.title ?? null,
+    ],
   );
   return session(rows[0]);
 }
@@ -101,22 +113,44 @@ export type ProjectRegistries = Map<string, Registry>;
 
 /** Stored as {projects: {<id>: snapshot}}; a session from before workspaces held one snapshot,
  * which belongs to its project. */
-function restoreRegistries(raw: any, projectId: string | null): ProjectRegistries {
+function restoreRegistries(
+  raw: any,
+  projectId: string | null,
+): ProjectRegistries {
   if (Array.isArray(raw?.sources))
-    return new Map(projectId ? [[projectId, Registry.restore(raw as RegistrySnapshot)]] : []);
-  return new Map(Object.entries((raw?.projects ?? {}) as Record<string, RegistrySnapshot>).map(([id, x]) => [id, Registry.restore(x)]));
+    return new Map(
+      projectId ? [[projectId, Registry.restore(raw as RegistrySnapshot)]] : [],
+    );
+  return new Map(
+    Object.entries(
+      (raw?.projects ?? {}) as Record<string, RegistrySnapshot>,
+    ).map(([id, x]) => [id, Registry.restore(x)]),
+  );
 }
 
-export async function getSession(db: Q, id: string): Promise<(SessionRow & { registries: ProjectRegistries }) | null> {
-  const { rows } = await db.query(`SELECT * FROM chat_session WHERE id = $1 AND archived_at IS NULL`, [id]);
+export async function getSession(
+  db: Q,
+  id: string,
+): Promise<(SessionRow & { registries: ProjectRegistries }) | null> {
+  const { rows } = await db.query(
+    `SELECT * FROM chat_session WHERE id = $1 AND archived_at IS NULL`,
+    [id],
+  );
   if (!rows[0]) return null;
-  return { ...session(rows[0]), registries: restoreRegistries(rows[0].registry, rows[0].project_id) };
+  return {
+    ...session(rows[0]),
+    registries: restoreRegistries(rows[0].registry, rows[0].project_id),
+  };
 }
 
 /** The user's sessions of a workspace, or only those looking at one project. */
 export async function listSessions(
   db: Q,
-  a: { organizationId: string; projectId?: string | null; createdBy?: string | null },
+  a: {
+    organizationId: string;
+    projectId?: string | null;
+    createdBy?: string | null;
+  },
 ): Promise<SessionRow[]> {
   const { rows } = await db.query(
     `SELECT * FROM chat_session
@@ -128,21 +162,41 @@ export async function listSessions(
   return rows.map(session);
 }
 
-export async function saveRegistries(db: Q, sessionId: string, regs: ProjectRegistries): Promise<void> {
-  const projects = Object.fromEntries([...regs].map(([id, r]) => [id, r.snapshot()]));
-  await db.query(`UPDATE chat_session SET registry = $2, updated_at = now() WHERE id = $1`, [
-    sessionId,
-    JSON.stringify({ projects }),
-  ]);
+export async function saveRegistries(
+  db: Q,
+  sessionId: string,
+  regs: ProjectRegistries,
+): Promise<void> {
+  const projects = Object.fromEntries(
+    [...regs].map(([id, r]) => [id, r.snapshot()]),
+  );
+  await db.query(
+    `UPDATE chat_session SET registry = $2, updated_at = now() WHERE id = $1`,
+    [sessionId, JSON.stringify({ projects })],
+  );
 }
 
 /** Points the session at a project (switchProject). */
-export async function setSessionProject(db: Q, sessionId: string, projectId: string): Promise<void> {
-  await db.query(`UPDATE chat_session SET project_id = $2, updated_at = now() WHERE id = $1`, [sessionId, projectId]);
+export async function setSessionProject(
+  db: Q,
+  sessionId: string,
+  projectId: string,
+): Promise<void> {
+  await db.query(
+    `UPDATE chat_session SET project_id = $2, updated_at = now() WHERE id = $1`,
+    [sessionId, projectId],
+  );
 }
 
-export async function setTitle(db: Q, sessionId: string, title: string): Promise<void> {
-  await db.query(`UPDATE chat_session SET title = $2 WHERE id = $1 AND title IS NULL`, [sessionId, title]);
+export async function setTitle(
+  db: Q,
+  sessionId: string,
+  title: string,
+): Promise<void> {
+  await db.query(
+    `UPDATE chat_session SET title = $2 WHERE id = $1 AND title IS NULL`,
+    [sessionId, title],
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -156,8 +210,8 @@ export async function appendMessage(
 ): Promise<number> {
   const t = m.turn;
   const { rows } = await db.query(
-    `INSERT INTO chat_message (session_id, seq, role, text, rendered, sources, trace, "check", model, usage, cost_usd, latency_ms, attempts, areas)
-     SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+    `INSERT INTO chat_message (session_id, seq, role, text, rendered, sources, trace, "check", model, usage, cost_usd, latency_ms, attempts, areas, charts)
+     SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
        FROM chat_message WHERE session_id = $1
      RETURNING seq`,
     [
@@ -174,9 +228,12 @@ export async function appendMessage(
       m.latencyMs ?? null,
       t?.attempts ?? null,
       m.areas ?? null,
+      t?.charts?.length ? JSON.stringify(t.charts) : null,
     ],
   );
-  await db.query(`UPDATE chat_session SET updated_at = now() WHERE id = $1`, [sessionId]);
+  await db.query(`UPDATE chat_session SET updated_at = now() WHERE id = $1`, [
+    sessionId,
+  ]);
   return rows[0].seq;
 }
 
@@ -186,11 +243,17 @@ export interface StoredMessage extends ChatMessage {
   sources: unknown[] | null;
   check: Record<string, unknown> | null;
   model: string | null;
+  /** Charts shown inline with the reply (agent/capabilities.ts ChartSpec). */
+  charts: unknown[] | null;
   createdAt: string;
 }
 
 /** The last `limit` messages, oldest first. */
-export async function loadMessages(db: Q, sessionId: string, limit = 200): Promise<StoredMessage[]> {
+export async function loadMessages(
+  db: Q,
+  sessionId: string,
+  limit = 200,
+): Promise<StoredMessage[]> {
   const { rows } = await db.query(
     `SELECT * FROM (SELECT * FROM chat_message WHERE session_id = $1 ORDER BY seq DESC LIMIT $2) m ORDER BY seq`,
     [sessionId, limit],
@@ -203,6 +266,7 @@ export async function loadMessages(db: Q, sessionId: string, limit = 200): Promi
     sources: r.sources,
     check: r.check,
     model: r.model,
+    charts: r.charts ?? null,
     createdAt: iso(r.created_at)!,
   }));
 }
@@ -223,18 +287,30 @@ export async function createJob(
 ): Promise<JobRow> {
   const { rows } = await db.query(
     `INSERT INTO research_job (session_id, project_id, question, model, kind, spec) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-    [a.sessionId, a.projectId ?? null, a.question, a.model, a.kind ?? 'research', a.spec ? JSON.stringify(a.spec) : null],
+    [
+      a.sessionId,
+      a.projectId ?? null,
+      a.question,
+      a.model,
+      a.kind ?? 'plan_watcher',
+      a.spec ? JSON.stringify(a.spec) : null,
+    ],
   );
   return job(rows[0]);
 }
 
 export async function getJob(db: Q, id: string): Promise<JobRow | null> {
-  const { rows } = await db.query(`SELECT * FROM research_job WHERE id = $1`, [id]);
+  const { rows } = await db.query(`SELECT * FROM research_job WHERE id = $1`, [
+    id,
+  ]);
   return rows[0] ? job(rows[0]) : null;
 }
 
 export async function listJobs(db: Q, sessionId: string): Promise<JobRow[]> {
-  const { rows } = await db.query(`SELECT * FROM research_job WHERE session_id = $1 ORDER BY created_at`, [sessionId]);
+  const { rows } = await db.query(
+    `SELECT * FROM research_job WHERE session_id = $1 ORDER BY created_at`,
+    [sessionId],
+  );
   return rows.map(job);
 }
 
@@ -251,45 +327,43 @@ export async function startJob(db: Q, id: string): Promise<boolean> {
 export async function finishJob(
   db: Q,
   id: string,
-  r: { turn: TurnResult } | { error: string },
+  r:
+    | {
+        text: string;
+        result: Record<string, unknown>;
+        usage: Record<string, number>;
+      }
+    | { error: string },
 ): Promise<boolean> {
   const params =
-    'turn' in r
+    'text' in r
       ? [
           id,
           'done',
-          r.turn.text,
-          r.turn.rendered,
-          JSON.stringify(r.turn.sources),
-          JSON.stringify(r.turn.trace),
-          JSON.stringify(r.turn.check),
-          JSON.stringify(r.turn.usage),
-          r.turn.costUsd,
+          r.text,
+          JSON.stringify(r.result),
+          JSON.stringify(r.usage),
           null,
         ]
-      : [id, 'failed', null, null, null, null, null, null, null, r.error];
+      : [id, 'failed', null, null, null, r.error];
   const { rowCount } = await db.query(
-    `UPDATE research_job
-        SET status = $2, text = $3, rendered = $4, sources = $5, trace = $6, "check" = $7,
-            usage = $8, cost_usd = $9, error = $10, finished_at = now()
+    `UPDATE research_job SET status = $2, text = $3, result = $4, usage = $5, error = $6, finished_at = now()
       WHERE id = $1 AND status = 'running'`,
     params,
   );
   return rowCount === 1;
 }
 
-/** A project job: running -> done with the draft's summary and id; false when cancelled meanwhile. */
-export async function finishProjectJob(
+/** A running job's live progress (result.progress), for the chat; finishJob replaces it. */
+export async function setProgress(
   db: Q,
   id: string,
-  r: { summary: string; result: Record<string, unknown>; usage: Record<string, number> },
-): Promise<boolean> {
-  const { rowCount } = await db.query(
-    `UPDATE research_job SET status = 'done', text = $2, result = $3, usage = $4, finished_at = now()
-      WHERE id = $1 AND status = 'running'`,
-    [id, r.summary, JSON.stringify(r.result), JSON.stringify(r.usage)],
+  progress: Record<string, unknown>,
+): Promise<void> {
+  await db.query(
+    `UPDATE research_job SET result = jsonb_build_object('progress', $2::jsonb) WHERE id = $1 AND status = 'running'`,
+    [id, JSON.stringify({ ...progress, at: new Date().toISOString() })],
   );
-  return rowCount === 1;
 }
 
 /** queued | running -> cancelled; false when the job had already ended. */
@@ -303,7 +377,10 @@ export async function cancelJob(db: Q, id: string): Promise<boolean> {
 }
 
 /** Ended jobs the front agent has not told the user about yet. */
-export async function undeliveredJobs(db: Q, sessionId: string): Promise<JobRow[]> {
+export async function undeliveredJobs(
+  db: Q,
+  sessionId: string,
+): Promise<JobRow[]> {
   const { rows } = await db.query(
     `SELECT * FROM research_job
       WHERE session_id = $1 AND status IN ('done', 'failed') AND delivered_at IS NULL
@@ -314,7 +391,11 @@ export async function undeliveredJobs(db: Q, sessionId: string): Promise<JobRow[
 }
 
 export async function markDelivered(db: Q, ids: string[]): Promise<void> {
-  if (ids.length) await db.query(`UPDATE research_job SET delivered_at = now() WHERE id = ANY($1::uuid[])`, [ids]);
+  if (ids.length)
+    await db.query(
+      `UPDATE research_job SET delivered_at = now() WHERE id = ANY($1::uuid[])`,
+      [ids],
+    );
 }
 
 /** Jobs left queued or running by a process that is gone: marked failed (call at startup). */

@@ -1,6 +1,6 @@
 /**
  * Development classifier: the Jev prompt answered through the claude CLI, many headlines per
- * call (one CLI call per headline would take hours). Selected with CLASSIFIER=claude-cli.
+ * call (one CLI call per headline would take hours). Used in development (NODE_ENV=dev).
  * All inputs of one call must share a domain.
  */
 import { runClaude } from '../../llm/claude-cli';

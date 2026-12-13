@@ -4,7 +4,7 @@ import { setDock } from "@/components/chat-dock";
 
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, ArrowUpRight, Check as CheckIcon, ChevronDown, Copy, FileText, FlaskConical, Globe, Loader2, SquarePen, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check as CheckIcon, ChevronDown, Circle, Copy, FileText, FlaskConical, Globe, Loader2, SquarePen, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { authClient } from "@/lib/auth-client";
 import { Markdown } from "@/components/chat";
@@ -17,6 +17,7 @@ import {
   store,
   workspaceChatApi,
   usd,
+  type ChartSpec,
   type Check,
   type Job,
   type JobReport,
@@ -25,11 +26,14 @@ import {
   type StoredMessage,
   type TurnMeta,
   type WebLink,
+  jobLabel,
+  type JobProgress,
 } from "@/lib/chat";
 import { mono } from "@/lib/ui";
 import { api } from "@/lib/auth-client";
 import { ShareButton } from "@/components/share-button";
 import { refreshProjects, useProjects } from "@/lib/projects";
+import { ChatChart } from "@/components/chat-chart";
 
 // The agent chat as a test bench: one conversation per session with the project's steward (fast
 // model) and the background research it starts (slower model). Replies are shown as rendered
@@ -48,34 +52,26 @@ type Msg = {
   meta?: TurnMeta;
   /** Still being written: no footer yet. */
   streaming?: boolean;
+  /** Charts shown under the text (the steward's chart tools). */
+  charts?: ChartSpec[] | null;
+  /** Written by the app, not a turn (the opening, burst alerts): no footer. */
+  system?: boolean;
+  /** Suggested questions shown as chips under it (the opening). */
+  questions?: string[];
+  /** A line kept apart from the cited facts (the opening's "why it matters"). */
+  why?: string;
 };
+
+/** Chat-wide context the messages need: where charts load from and where citations go. */
+const ChatCtx = createContext<{ orgId: string; projectId: string | null }>({ orgId: "", projectId: null });
 
 const SUGGESTIONS = ["What happened in the last 24 hours?", "Which stories are growing fastest?", "Research how tanker-attack coverage changed over two weeks."];
 
-/** Before any project is picked: the agent can list, switch to or set up projects. */
-const WORKSPACE_SUGGESTIONS = ["What projects do I have?", "Set up a new project for me.", "Switch to the Hormuz project."];
+/** Before any project is picked: the agent can list or switch to projects. */
+const WORKSPACE_SUGGESTIONS = ["What projects do I have?", "Switch to the Hormuz project."];
 
 /** The sidebar's conversation list (in AppShell) and this page talk through window events. */
 export const CHAT_OPEN = "ma-chat:open";
-/** Put text in the composer (focused, not sent): the project dialog's "ask the agent instead". */
-export const CHAT_PREFILL = "ma-chat:prefill";
-// Held until a composer takes it: opening a new chat can remount the composer after the event.
-let pendingPrefill: string | null = null;
-export function prefillChat(text: string) {
-  pendingPrefill = text;
-  window.dispatchEvent(new CustomEvent(CHAT_PREFILL, { detail: text }));
-}
-/** "New project": a fresh full-page conversation with a starter line to finish. */
-export function startProjectChat(push: (path: string) => void) {
-  window.dispatchEvent(new CustomEvent(CHAT_OPEN, { detail: null }));
-  prefillChat("Set up a new project to watch ");
-  push("/chat");
-}
-const takePrefill = () => {
-  const t = pendingPrefill;
-  pendingPrefill = null;
-  return t;
-};
 export const CHAT_CHANGED = "ma-chat:changed";
 export type ChatChanged = { sessions: Session[]; current: string | null };
 
@@ -95,6 +91,7 @@ const toMsg =(m: StoredMessage, meta: Record<number, TurnMeta>): Msg => ({
   model: m.model,
   createdAt: m.createdAt,
   meta: meta[m.seq],
+  charts: m.charts ?? null,
 });
 
 /** The workspace's chat. ?project= starts a new conversation on that project; without it the
@@ -112,7 +109,7 @@ export function ChatPage({ projectParam, docked }: { projectParam: string | null
   const start = live.some((p) => p.id === projectParam) ? projectParam : null;
   return (
     <ProjectNames.Provider value={names}>
-      <Bench key={orgId} orgId={orgId} startProject={start} projects={live} docked={docked} />
+      <Bench key={`${orgId}:${start ?? ""}`} orgId={orgId} startProject={start} projects={live} docked={docked} />
     </ProjectNames.Provider>
   );
 }
@@ -127,7 +124,7 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
   const [sessions, setSessions] = useState<Session[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [busy, setBusy] = useState<{ since: number; text?: string; query?: string; links?: WebLink[] } | null>(null);
+  const [busy, setBusy] = useState<{ since: number; text?: string; query?: string; links?: WebLink[]; charts?: ChartSpec[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -211,15 +208,25 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
           ...ended.map((j) => ({
             key: `e-${j.id}-${j.status}`,
             role: "event" as const,
-            text: `${j.kind === "project" ? "Project draft" : "Research"} ${j.status === "done" ? "finished" : j.status}: “${j.question}”.${j.status === "done" ? " Ask for it here, or open the report." : j.error ? ` ${j.error}` : ""}`,
+            text:
+              j.kind === "plan_watcher"
+                ? `Planning ${j.status === "done" ? "finished" : j.status}.${j.error ? ` ${j.error}` : ""}`
+                : `${jobLabel(j)} ${j.status === "done" ? "finished" : j.status}: “${j.question}”.${j.status === "done" ? " Ask for it here, or open the report." : j.error ? ` ${j.error}` : ""}`,
           })),
         ]);
       // a finished project draft is shown right away: the steward presents it and asks to launch
       if (ended.some((j) => j.kind === "project")) refreshProjects(); // the new draft joins the sidebar
       if (ended.some((j) => j.kind === "project" && j.status === "done")) void sendRef.current("Show me the draft.");
-    }, 3000);
+      // a finished plan is shown right away: the steward relays its message and asks to set it up
+      else if (ended.some((j) => j.kind === "plan_watcher" && j.status === "done")) void sendRef.current("Show me what you found.");
+    }, 1500);
     return () => clearInterval(t);
   }, [chat, session, running]);
+
+  // A project's chat opens with its pre-written brief (GET opening) and 3 suggested questions.
+  const opening = useOpening(orgId, projectId);
+  // Burst alerts arrive as messages: those of the last 24 hours on open, then each new one.
+  useBursts(orgId, projectId, (b) => setMsgs((m) => (m.some((x) => x.key === b.key) ? m : [...m, b])));
 
   const sendRef = useRef<(text: string) => Promise<void>>(async () => {});
   useEffect(() => {
@@ -251,19 +258,24 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
         const seen = new Set((b.links ?? []).map((l) => l.url));
         return { ...b, links: [...(b.links ?? []), ...e.links.filter((l) => !seen.has(l.url) && seen.add(l.url))] };
       }),
+      (c) => setBusy((b) => (b ? { ...b, charts: [...(b.charts ?? []), c] } : b)),
     );
     const ms = performance.now() - since;
     setBusy(null);
     if (!data) return setError(error?.message ?? "No reply. Try again.");
     const meta: TurnMeta = { ms, costUsd: data.costUsd, attempts: data.attempts, trace: data.trace };
-    setMsgs((m) => [...m, { key: `a-${Date.now()}`, role: "assistant", text: data.text, sources: data.sources, check: data.check, model: data.model, meta }]);
+    setMsgs((m) => [...m, { key: `a-${Date.now()}`, role: "assistant", text: data.text, sources: data.sources, check: data.check, model: data.model, meta, charts: data.charts ?? null }]);
     // line the reply up with its stored row, so the timing survives a reload
     const fresh = await chat.detail(id);
     if (fresh.data) {
       const last = [...fresh.data.messages].reverse().find((x) => x.role === "assistant");
       if (last) saveMeta(id, last.seq, meta);
       const metas = readMeta(id);
-      setMsgs((cur) => [...fresh.data!.messages.map((x) => toMsg(x, metas)), ...cur.filter((x) => x.role === "event")]);
+      setMsgs((cur) => [
+        // app-written messages (burst alerts) keep their place in time; job lines stay at the end
+        ...[...fresh.data!.messages.map((x) => toMsg(x, metas)), ...cur.filter((x) => x.system && x.createdAt)].sort((a, b) => Date.parse(a.createdAt!) - Date.parse(b.createdAt!)),
+        ...cur.filter((x) => x.role === "event" || (x.system && !x.createdAt)),
+      ]);
       setJobs(fresh.data.jobs);
       fresh.data.jobs.forEach((j) => !known.current.has(j.id) && known.current.set(j.id, j.status));
       // the agent's switchProject moves this same conversation; the session already points there
@@ -284,10 +296,10 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
   const sessionTitle = sessions.find((s) => s.id === session)?.title;
   const loadReport = useCallback<LoadReport>((jobId) => (session ? chat.job(session, jobId) : Promise.resolve({ data: null, error: { message: "No conversation." } })), [chat, session]);
 
-  const empty = !loading && !msgs.length && !busy;
+  const empty = !loading && !msgs.length && !busy && !projectId;
   const picker = <ProjectPill value={projectId} onChange={pickProject} options={projects} disabled={!!busy} />;
   const reportProject = jobs.find((j) => j.id === report)?.projectId ?? projectId;
-  const composer = <Composer busy={!!busy} onSend={send} picker={picker} autoFocus={empty} hint={projectName ? `Ask anything about ${projectName}` : "Ask about your projects, or describe a new one"} />;
+  const composer = <Composer busy={!!busy} onSend={send} picker={picker} autoFocus={empty} hint={projectName ? `Ask anything about ${projectName}` : "Ask about your projects"} />;
   // the sidebar opens a conversation (or a new one, null) through an event
   useEffect(() => {
     const on = (e: Event) => void open((e as CustomEvent<string | null>).detail);
@@ -349,7 +361,7 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
 
         {empty ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex min-h-full w-full max-w-[680px] flex-col justify-center px-4 pt-6 pb-[12vh] sm:px-6">
+            <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col justify-center px-4 pt-6 pb-[12vh] sm:px-6">
               <h2 className="rise mb-6 text-center text-[24px] leading-tight font-medium tracking-[-0.02em] text-fg">
                 {projectName ? `What do you want to know about ${projectName}?` : firstName ? `What are we watching, ${firstName}?` : "What are we watching?"}
               </h2>
@@ -374,9 +386,20 @@ function Bench({ orgId, startProject, projects, docked }: { orgId: string; start
           </div>
         ) : (
           <>
-            <Messages msgs={msgs} jobs={jobs} busy={busy} loading={loading} error={error} onOpenReport={setReport} onCancel={cancel} onChoose={(c) => void send(c)} />
+            <ChatCtx.Provider value={{ orgId, projectId }}>
+              <Messages
+                msgs={projectId ? [opening, ...msgs] : msgs}
+                jobs={jobs}
+                busy={busy}
+                loading={loading}
+                error={error}
+                onOpenReport={setReport}
+                onCancel={cancel}
+                onChoose={(c) => void send(c)}
+              />
+            </ChatCtx.Provider>
             <div className="shrink-0 px-4 pb-4 sm:px-6">
-              <div className="mx-auto max-w-[760px]">{composer}</div>
+              <div className="mx-auto max-w-[920px]">{composer}</div>
             </div>
           </>
         )}
@@ -467,7 +490,7 @@ function Messages({
 }: {
   msgs: Msg[];
   jobs: Job[];
-  busy: { since: number; text?: string; query?: string; links?: WebLink[] } | null;
+  busy: { since: number; text?: string; query?: string; links?: WebLink[]; charts?: ChartSpec[] } | null;
   loading: boolean;
   error: string | null;
   onOpenReport: (id: string) => void;
@@ -476,9 +499,11 @@ function Messages({
   onChoose: (choice: string) => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
+  // follow the conversation once it has started; a project's opening is read from the top
+  const started = !!busy || msgs.some((m) => m.role === "user");
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [msgs.length, busy?.since, busy?.text, jobs.length]);
+    if (started) end.current?.scrollIntoView({ block: "end" });
+  }, [started, msgs.length, busy?.since, busy?.text, busy?.charts?.length, jobs.length]);
   const now = useNow(jobs.some(isRunning));
   // each job card sits after the last message written before the job started
   const after = (m: Msg, next?: Msg) =>
@@ -491,11 +516,11 @@ function Messages({
   const placed = new Set<string>();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-[760px] flex-col gap-8 px-4 pt-6 pb-10 sm:px-6">
+      <div className="mx-auto flex max-w-[920px] flex-col gap-8 px-4 pt-6 pb-10 sm:px-6">
         {loading && <p className="animate-pulse text-[13px] text-fg-4">Loading conversation…</p>}
         {msgs.map((m, i) => (
           <div key={m.key} className="contents">
-            <Message m={m} onChoose={!busy && i === msgs.length - 1 ? onChoose : undefined} />
+            <Message m={m} onChoose={!busy && (i === msgs.length - 1 || m.questions?.length) ? onChoose : undefined} />
             {m.role === "assistant" &&
               after(m, msgs.slice(i + 1).find((x) => x.role === "assistant" && x.createdAt)).map((j) => {
                 placed.add(j.id);
@@ -509,7 +534,7 @@ function Messages({
             <JobCard key={j.id} j={j} now={now} onOpen={onOpenReport} onCancel={onCancel} />
           ))}
         {busy?.links?.length ? <WebTrail links={busy.links} searching={!busy.text} /> : null}
-        {busy && (busy.text ? <Message m={{ key: "streaming", role: "assistant", text: busy.text, streaming: true }} /> : <Waiting since={busy.since} status={busy.query ? `Searching the web: ${busy.query}` : undefined} />)}
+        {busy && (busy.text || busy.charts?.length ? <Message m={{ key: "streaming", role: "assistant", text: busy.text ?? "", streaming: true, charts: busy.charts }} /> : <Waiting since={busy.since} status={busy.query ? `Searching the web: ${busy.query}` : undefined} />)}
         {error && (
           <p role="alert" className="rounded-lg border border-danger/40 px-4 py-3 text-[13px] text-danger">
             {error}
@@ -542,6 +567,7 @@ function Waiting({ since, status }: { since: number; status?: string }) {
 
 function Message({ m, onChoose }: { m: Msg; onChoose?: (choice: string) => void }) {
   const [copied, setCopied] = useState(false);
+  const ctx = useContext(ChatCtx);
   const { body, choices } = splitChoices(m.text);
   if (m.role === "event")
     return (
@@ -552,15 +578,22 @@ function Message({ m, onChoose }: { m: Msg; onChoose?: (choice: string) => void 
     );
   if (m.role === "user")
     return <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md border border-amber/15 bg-[color-mix(in_oklab,var(--surface-4)_88%,var(--amber))] px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap text-fg sm:max-w-[75%]">{m.text}</div>;
-  const cite = (n: number) => m.sources?.find((s) => s.n === n)?.url;
+  // a citation opens the story it rests on (the article itself when it has no story)
+  const cite = (n: number) => {
+    const src = m.sources?.find((s) => s.n === n);
+    return src?.storyId && ctx.projectId ? `/projects/${ctx.projectId}/stories/${src.storyId}` : src?.url;
+  };
   return (
     <div className="flex min-w-0 gap-3">
     <Mark />
     <article className="group/msg min-w-0 flex-1 text-[15px] leading-[1.7] [&_a]:text-amber/90 [&_a]:decoration-amber/40 hover:[&_a]:text-amber">
       <Markdown text={body} cite={cite} />
+      {m.why && <p className="mt-3 border-l-2 border-amber/40 pl-3 text-[14px] leading-relaxed text-fg-3">{m.why}</p>}
+      {ctx.projectId && m.charts?.map((c, i) => <ChatChart key={`${c.panel}-${c.range ?? c.storyId ?? i}`} c={c} orgId={ctx.orgId} projectId={ctx.projectId!} />)}
       {onChoose && choices.length > 0 && <Choices choices={choices} onChoose={onChoose} />}
-      {!m.streaming && <Details m={m} />}
-      {!m.streaming && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg-4 opacity-60 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
+      {m.questions?.length ? <Questions questions={m.questions} onAsk={onChoose} /> : null}
+      {!m.streaming && !m.system && <Details m={m} />}
+      {!m.streaming && !m.system && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg-4 opacity-60 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
         <span className="font-mono text-fg-3">{m.model ?? "model not recorded"}</span>
         {m.meta ? <span className="font-mono tabular-nums">{seconds(m.meta.ms)}</span> : <span title="Timing is measured in this browser when the reply arrives">time not recorded</span>}
         {m.meta && <span className="font-mono tabular-nums">{usd(m.meta.costUsd)}</span>}
@@ -602,6 +635,111 @@ function splitChoices(text: string): { body: string; choices: string[] } {
     .slice(0, 5);
   const after = block?.[2] ? text.slice(at + block.index + block[0].length).trim() : "";
   return { body: [text.slice(0, at).trimEnd(), after].filter(Boolean).join("\n\n"), choices };
+}
+
+/** The opening's suggested questions: a click asks it. */
+function Questions({ questions, onAsk }: { questions: string[]; onAsk?: (q: string) => void }) {
+  return (
+    <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Suggested questions">
+      {questions.map((q) => (
+        <button
+          key={q}
+          type="button"
+          disabled={!onAsk}
+          onClick={() => onAsk?.(q)}
+          className="rounded-full border border-line px-3.5 py-1.5 text-left text-[13.5px] leading-snug text-fg-2 transition-colors hover:border-amber/50 hover:text-fg disabled:opacity-50"
+        >
+          {q}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type OpeningResp = {
+  opening: { day: string; summary: string; why: string; questions: string[]; sources: { n: number; storyId: string; url: string; title: string; date: string }[]; createdAt: string } | null;
+  name: string;
+  description: string | null;
+  articles: number;
+  stories: number;
+};
+
+/** The project's opening as a message: the pre-written brief, or what it is collecting until then. */
+function useOpening(orgId: string, projectId: string | null): Msg {
+  const [r, setR] = useState<{ id: string; data: OpeningResp | null } | null>(null);
+  useEffect(() => {
+    if (!projectId) return;
+    let stop = false;
+    const get = async () => {
+      const { data } = await api<OpeningResp>(`/api/workspaces/${orgId}/projects/${projectId}/opening`);
+      if (!stop) setR({ id: projectId, data });
+      return data;
+    };
+    // until the first one is written, look again every 30 s
+    void get();
+    const t = setInterval(async () => {
+      const d = await get();
+      if (d?.opening) clearInterval(t);
+    }, 30_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [orgId, projectId]);
+  const d = r?.id === projectId ? r.data : null;
+  if (!d) return { key: "opening", role: "assistant", text: "Loading the latest brief…", system: true, streaming: true };
+  if (!d.opening)
+    return {
+      key: "opening",
+      role: "assistant",
+      system: true,
+      text: d.articles
+        ? `**${d.name}** is collecting news: ${d.articles.toLocaleString()} headlines so far, grouped into ${d.stories.toLocaleString()} stories. The first summary is being written and will show up here in a few minutes.`
+        : `**${d.name}** is collecting its first headlines. The first summary will show up here once stories have formed.`,
+      questions: d.stories ? ["What are the biggest stories so far?", "What happened in the last 24 hours?", "Which stories are growing fastest?"] : undefined,
+    };
+  const o = d.opening;
+  return {
+    key: "opening",
+    role: "assistant",
+    system: true,
+    text: `**Latest brief · ${o.day}**\n\n${o.summary}`,
+    sources: o.sources.map((x) => ({ ...x, outlet: null })),
+    why: o.why,
+    questions: o.questions,
+    createdAt: o.createdAt,
+  };
+}
+
+type BurstResp = { id: string; storyId: string | null; sliceTs: string; kinds: string[]; createdAt: string; title: string | null }[];
+
+/** Polls the project's burst alerts; each one becomes a message with its chart. */
+function useBursts(orgId: string, projectId: string | null, add: (m: Msg) => void) {
+  const addRef = useRef(add);
+  useEffect(() => {
+    addRef.current = add;
+  });
+  useEffect(() => {
+    if (!projectId) return;
+    let since = "";
+    const get = async () => {
+      const { data } = await api<BurstResp>(`/api/workspaces/${orgId}/projects/${projectId}/bursts${since ? `?since=${encodeURIComponent(since)}` : ""}`);
+      for (const b of data ?? []) {
+        since = b.createdAt;
+        addRef.current({
+          key: `burst-${b.id}`,
+          role: "assistant",
+          system: true,
+          createdAt: b.createdAt,
+          text: `**Something just spiked:** ${b.title ?? "coverage of this project"} (${b.kinds.map((k) => k.toLowerCase().replace(/_/g, " ")).join(", ")}, ${new Date(b.sliceTs).toUTCString().slice(5, 22)} UTC).`,
+          charts: [b.storyId ? { panel: "story", storyId: b.storyId } : { panel: "anomaly", range: "24h" }],
+        });
+      }
+    };
+    void get();
+    const t = setInterval(get, 60_000);
+    return () => clearInterval(t);
+  }, [orgId, projectId]);
 }
 
 /** The steward's options as buttons; a click answers with that option. "Something else" goes to the composer. */
@@ -769,22 +907,8 @@ function Details({ m }: { m: Msg }) {
 }
 
 function Composer({ busy, onSend, picker, autoFocus, hint }: { busy: boolean; hint: string; onSend: (text: string) => void; picker: ReactNode; autoFocus?: boolean }) {
-  const [draft, setDraft] = useState(() => takePrefill() ?? "");
+  const [draft, setDraft] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const on = () => {
-      const t = takePrefill();
-      if (t === null) return;
-      setDraft(t);
-      requestAnimationFrame(() => {
-        const el = ref.current;
-        el?.focus();
-        el?.setSelectionRange(el.value.length, el.value.length);
-      });
-    };
-    window.addEventListener(CHAT_PREFILL, on);
-    return () => window.removeEventListener(CHAT_PREFILL, on);
-  }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -860,6 +984,7 @@ const elapsed = (j: Job, now: number) => {
 
 /** A background job as a card in the conversation stream. */
 function JobCard({ j, now, onOpen, onCancel }: { j: Job; now: number; onOpen: (id: string) => void; onCancel: (id: string) => void }) {
+  if (j.kind === "plan_watcher") return <ChefCard j={j} now={now} onCancel={onCancel} />;
   return (
     <div className="flex items-start gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
       <span className="mt-0.5 shrink-0">
@@ -868,7 +993,7 @@ function JobCard({ j, now, onOpen, onCancel }: { j: Job; now: number; onOpen: (i
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-fg-4">
           <span className={STATUS_TONE[j.status]}>
-            {j.kind === "project" ? "Project draft" : "Research"} · {j.status}
+            {jobLabel(j)} · {j.status}
           </span>
           <span className="font-mono tabular-nums">{elapsed(j, now)}</span>
           {j.costUsd !== null && <span className="font-mono">{usd(j.costUsd)}</span>}
@@ -887,6 +1012,80 @@ function JobCard({ j, now, onOpen, onCancel }: { j: Job; now: number; onOpen: (i
           <FileText size={12} /> Report
         </button>
       )}
+    </div>
+  );
+}
+
+const CHEF_STEPS: { stage: JobProgress["stage"]; label: string }[] = [
+  { stage: "angles", label: "Working out which angles to watch" },
+  { stage: "headlines", label: "Reading the last 15 days of headlines" },
+  { stage: "rewrite", label: "Rephrasing angles the news barely covers" },
+  { stage: "writing", label: "Writing up what it found" },
+];
+
+/** A planning job, live: the chef's steps with the current one animated; the plan when done. */
+function ChefCard({ j, now, onCancel }: { j: Job; now: number; onCancel: (id: string) => void }) {
+  const p = j.result?.progress;
+  const live = isRunning(j);
+  const done = j.status === "done";
+  const at = live ? (p ? CHEF_STEPS.findIndex((s) => s.stage === p.stage) : 0) : done ? CHEF_STEPS.length : -1;
+  // the rewrite step only shows while the job is in it
+  const steps = CHEF_STEPS.filter((s) => s.stage !== "rewrite" || (live && p?.stage === "rewrite"));
+  const plan = j.result?.plan;
+  return (
+    <div className="rounded-xl border border-line bg-surface-2 px-4 py-3.5" aria-live="polite">
+      <p className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-fg-4">
+        <span className={STATUS_TONE[j.status]}>
+          {live ? "Planning your watch" : done ? "Plan ready" : `Planning ${j.status}`}
+        </span>
+        <span className="font-mono tabular-nums">{elapsed(j, now)}</span>
+        {live && (
+          <button type="button" onClick={() => onCancel(j.id)} className="ml-auto inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[11.5px] text-fg-3 hover:border-line-strong hover:text-fg">
+            <X size={11} /> Cancel
+          </button>
+        )}
+      </p>
+      <ol className="mt-3 flex flex-col gap-2">
+        {steps.map((s) => {
+          const i = CHEF_STEPS.indexOf(s);
+          const state = i < at ? "done" : i === at && live ? "now" : "todo";
+          return (
+            <li key={s.stage} className="flex items-start gap-2.5">
+              <span className="mt-[3px] grid h-3.5 w-3.5 shrink-0 place-items-center">
+                {state === "done" ? (
+                  <CheckIcon size={13} className="text-fg-3" />
+                ) : state === "now" ? (
+                  <Loader2 size={13} className="animate-spin text-amber" />
+                ) : (
+                  <Circle size={9} className="text-fg-4/60" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className={`text-[13px] leading-snug ${state === "now" ? "text-fg" : state === "done" ? "text-fg-3" : "text-fg-4"}`}>{s.label}</p>
+                {state === "now" && p && p.stage === s.stage && (
+                  <div className="mt-1">
+                    <p key={p.detail} className="truncate text-[12px] text-fg-3 motion-safe:animate-[fadein_300ms_ease-out]">
+                      {p.stage === "headlines" && p.total ? `${(p.done ?? 0) + 1} of ${p.total}: ` : ""}
+                      {p.detail}
+                    </p>
+                    {p.stage === "headlines" && p.total ? (
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-3">
+                        <div className="h-full rounded-full bg-amber transition-[width] duration-700 ease-out" style={{ width: `${Math.round((((p.done ?? 0) + 0.5) / p.total) * 100)}%` }} />
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {done && plan && (
+        <p className="mt-3 border-t border-line pt-2.5 text-[12px] text-fg-3">
+          <span className="text-fg-2">{plan.name}</span> · watching {plan.prompts.length} angles
+        </p>
+      )}
+      {j.error && <p className="mt-2 text-[12px] text-danger">{j.error}</p>}
     </div>
   );
 }
@@ -944,7 +1143,7 @@ function JobsPanel({
               <li key={j.id} className={`px-4 py-3 ${report === j.id ? "bg-surface-3" : ""}`}>
                 <p className="flex items-center justify-between gap-2">
                   <span className={`${mono} ${STATUS_TONE[j.status]}`}>
-                    {j.kind === "project" ? "project draft" : "research"} · {j.status}
+                    {jobLabel(j).toLowerCase()} · {j.status}
                   </span>
                   <span className="font-mono text-[11.5px] text-fg-4 tabular-nums">{elapsed(j, now)}</span>
                 </p>

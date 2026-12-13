@@ -9,7 +9,7 @@ import { InvitesModule } from './invites/invites.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
-import { WatchModule } from './watch/watch.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -21,7 +21,7 @@ import { WatchModule } from './watch/watch.module';
     WorkspacesModule,
     RealtimeModule,
     WaitlistModule,
-    WatchModule,
+    StorageModule,
   ],
   controllers: [AppController],
   providers: [AppService],

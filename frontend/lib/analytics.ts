@@ -10,8 +10,6 @@ export const RANGES = [
   { id: "24h", label: "24h" },
   { id: "3d", label: "3d" },
   { id: "7d", label: "7d" },
-  { id: "14d", label: "14d" },
-  { id: "30d", label: "30d" },
   { id: "all", label: "All" },
 ] as const;
 export type RangeId = (typeof RANGES)[number]["id"];
@@ -92,7 +90,6 @@ export type Events = {
   timeline: string[];
   byStatus: Stack[];
   byType: Stack[];
-  byCameo: Stack[];
   copies: number[];
   totals: { newIncidents: number; continuing: number; commentary: number; unclassified: number; headlines: number; copies: number };
 };
@@ -109,8 +106,7 @@ export type Entities = {
 export type Geography = {
   meta: Meta;
   headlines: number;
-  locatedEvents: number;
-  countries: { cc: string; name: string; mentions: number; share: number; events: number; eventShare: number }[];
+  countries: { cc: string; name: string; mentions: number; share: number }[];
   places: { name: string; mentions: number; share: number }[];
   heatmap: { timeline: string[]; rows: { cc: string; name: string; counts: number[] }[] };
   hotspots:
@@ -181,7 +177,6 @@ export type DrillFilter = Partial<{
   from: string;
   to: string;
   country: string;
-  eventCountry: string;
   place: string;
   entity: string;
   etype: EntityType;
@@ -190,7 +185,6 @@ export type DrillFilter = Partial<{
   reason: string;
   label: "incident" | "commentary" | "unlabeled";
   theme: string;
-  cameo: string;
   copies: "1";
 }>;
 

@@ -1,10 +1,8 @@
 /**
  * System prompts. One set of evidence rules (the researcher's, research/researcher.ts, restated
- * for prose answers; check.ts holds evidence answers to them in code), and three roles:
+ * for prose answers; check.ts holds evidence answers to them in code), and two roles:
  *   - agent:   one model does everything (runAgentTurn's default; tests, simple scripts)
  *   - steward: the fast front agent (Haiku); its prompt is assembled per turn from agent/rules/
- *   - chef:    the researcher (Sonnet) running a background job; nobody to talk to, so it never
- *              asks questions, it reads widely and writes a complete report
  */
 
 export const GAPS_HEADING = 'Gaps:';
@@ -50,18 +48,6 @@ export const agentSystem = (datasetInfo: string) =>
     '',
     ...CONVERSATION,
     '- A question about the data: use the tools, then answer. For "list" or "what happened" questions be complete: page listIncidents until you have seen "total".',
-    '',
-    ...TOOL_GUIDE,
-    '',
-    ...EVIDENCE_RULES,
-  ].join('\n');
-
-export const chefSystem = (datasetInfo: string) =>
-  [
-    `You are the researcher of the MarketAtlas analyst team, working on one news dataset: ${datasetInfo}`,
-    'A colleague handed you a research question. You work in the background: nobody can answer questions from you, so never ask any. Read widely, then write one complete report that answers the question.',
-    '- Be complete, not selective: for lists, timelines and "what happened", page listIncidents until you have seen "total", open the stories that matter with getStory, merge only reports of the same event. A long report is fine; one short line per event beats dropping events.',
-    '- If the question is vague, choose the most useful reading and state it in the opening line.',
     '',
     ...TOOL_GUIDE,
     '',

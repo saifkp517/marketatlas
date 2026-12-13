@@ -64,7 +64,6 @@ export async function A4(c: Ctx, { w, cmp }: Input): Promise<RunOut> {
       headlines: tot('headlines'),
       copies: tot('copies'),
       newIncidentsByType: stack(a.byType, b.status === 'ready' ? b.byType : null),
-      newIncidentsByCameo: stack(a.byCameo, b.status === 'ready' ? b.byCameo : null),
     },
     { counts: 'story clusters, not headlines (except headlines/copies)', flag: TREND_RULE },
   );
@@ -149,13 +148,12 @@ export async function A7(c: Ctx, { w, p }: Input): Promise<RunOut> {
     {
       window: windowOut(w!),
       headlines: a.headlines,
-      locatedEvents: a.locatedEvents,
-      countries: countries.map((x) => ({ name: x.name, mentions: x.mentions, share: r(x.share), events: x.events, eventShare: r(x.eventShare) })),
+      countries: countries.map((x) => ({ name: x.name, mentions: x.mentions, share: r(x.share) })),
       places: places.map((x) => ({ name: x.name, mentions: x.mentions, share: r(x.share) })),
       rising: a.hotspots ? top(a.hotspots.filter((h) => !loc || has(h.name, loc)), 5).map((h) => ({ name: h.name, kind: h.kind, now: h.current, before: h.previous, z: r(h.z, 1), new: h.isNew })) : null,
       risingNote: a.hotspotsNote,
     },
-    { mentions: 'headlines naming the place', events: 'GDELT events located there', rising: 'share up vs the equal window before, z >= 2' },
+    { mentions: 'headlines naming the place', rising: 'share up vs the equal window before, z >= 2' },
   );
 }
 

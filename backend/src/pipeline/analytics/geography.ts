@@ -1,10 +1,8 @@
 /**
  * Geographic concentration.
  *
- *   mentioned   countries (GDELT FIPS) and named places in the headline's GKG locations: where the
- *               coverage points, which is not always where the event happened
- *   event       the action location GDELT geocoded for the events the headlines are linked to
- *               (article_event -> gdelt_event.action_geo_*): where the event is said to have happened
+ * Countries (GDELT FIPS) and named places in the headline's GKG locations: where the coverage
+ * points, which is not always where the event happened.
  * Hotspot = a share that rose against the previous window of the same length (two-proportion
  * z >= 2 with 5+ headlines); needs a previous window with data.
  */
@@ -30,9 +28,6 @@ export interface CountryRow {
   name: string;
   mentions: number;
   share: number;
-  /** Distinct linked events GDELT located here. */
-  events: number;
-  eventShare: number;
 }
 export interface Hotspot {
   kind: 'country' | 'place';
@@ -49,8 +44,6 @@ export interface GeoResult {
   status: 'ready';
   meta: Meta;
   headlines: number;
-  /** Distinct events with a located action in the window. */
-  locatedEvents: number;
   countries: CountryRow[];
   places: { name: string; mentions: number; share: number }[];
   heatmap: { timeline: string[]; rows: { cc: string; name: string; counts: number[] }[] };
@@ -81,17 +74,6 @@ export async function geography(
       WHERE a.project_id = $1 AND a.ts >= $4 AND a.ts < $3 GROUP BY 1`,
     [projectId, from, to, pFrom],
   );
-  const ev = await pool.query<{ cc: string; cur: number; prev: number }>(
-    `SELECT e.action_geo_country AS cc,
-            count(DISTINCT e.global_event_id) FILTER (WHERE a.ts >= $2)::int AS cur,
-            count(DISTINCT e.global_event_id) FILTER (WHERE a.ts < $2)::int AS prev
-       FROM article a
-       JOIN article_event ae ON ae.project_id = a.project_id AND ae.article_id = a.gkg_record_id
-       JOIN gdelt_event e ON e.global_event_id = ae.global_event_id
-      WHERE a.project_id = $1 AND a.ts >= $4 AND a.ts < $3 AND e.action_geo_country IS NOT NULL
-      GROUP BY 1`,
-    [projectId, from, to, pFrom],
-  );
   const places = await pool.query<{ p: string; cur: number; prev: number }>(
     `SELECT p, count(*) FILTER (WHERE a.ts >= $2)::int AS cur, count(*) FILTER (WHERE a.ts < $2)::int AS prev
        FROM article a, unnest(a.places) p
@@ -101,8 +83,6 @@ export async function geography(
     [projectId, from, to, pFrom],
   );
 
-  const evMap = new Map(ev.rows.map((r) => [r.cc, r]));
-  const locatedEvents = ev.rows.reduce((s, r) => s + r.cur, 0);
   const countries: CountryRow[] = ment.rows
     .filter((r) => r.cur > 0)
     .sort((a, b) => b.cur - a.cur || a.cc.localeCompare(b.cc))
@@ -112,22 +92,7 @@ export async function geography(
       name: countryName(r.cc),
       mentions: r.cur,
       share: r.cur / nCur,
-      events: evMap.get(r.cc)?.cur ?? 0,
-      eventShare: locatedEvents ? (evMap.get(r.cc)?.cur ?? 0) / locatedEvents : 0,
     }));
-  // Countries that host many events but are mentioned rarely still belong in the comparison.
-  for (const r of [...ev.rows].sort((a, b) => b.cur - a.cur).slice(0, 5)) {
-    if (!countries.some((c) => c.cc === r.cc) && r.cur > 0)
-      countries.push({
-        cc: r.cc,
-        name: countryName(r.cc),
-        mentions: ment.rows.find((m) => m.cc === r.cc)?.cur ?? 0,
-        share: (ment.rows.find((m) => m.cc === r.cc)?.cur ?? 0) / nCur,
-        events: r.cur,
-        eventShare: r.cur / locatedEvents,
-      });
-  }
-
   // Heatmap: the top countries by mentions, per bucket.
   const topCc = countries.slice(0, GEO.heatmapRows).map((c) => c.cc);
   const heat = await pool.query<{ cc: string; b: number; n: number }>(
@@ -168,7 +133,6 @@ export async function geography(
     status: 'ready',
     meta: meta(w),
     headlines: nCur,
-    locatedEvents,
     countries,
     places: places.rows.slice(0, GEO.topPlaces).map((r) => ({ name: r.p, mentions: r.cur, share: r.cur / nCur })),
     heatmap,

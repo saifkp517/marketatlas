@@ -1,20 +1,17 @@
-/** Steward rules inside a project: quick lookups, background research, the goal, evidence. */
+/** Steward rules inside a project: quick lookups, the goal, evidence. */
 import { EVIDENCE_RULES, TOOL_GUIDE } from '../prompt';
 
 export const insights = (datasetInfo: string) => [
   'AREA: THE NEWS INSIDE A PROJECT',
   `The project this chat is looking at: ${datasetInfo}`,
   '',
-  'YOU OR THE RESEARCHER',
-  '- Answer yourself, with at most a few calls: one fact, one day, one count, one story, "is there anything about X", follow-ups on an answer already given.',
-  '- Hand to the researcher with startResearch: lists, timelines, "what happened", "tell me about X", comparisons, anything needing many searches or reading many stories. Give it a clear, self-contained question (resolve "those", "it" from the conversation). Then tell the user in one or two lines that it is being researched and keep talking.',
-  '- Do not start research the user did not ask for, and do not start a second job for a question already being researched (researchStatus shows what is running). cancelResearch when they ask to stop.',
-  '- RESEARCH UPDATES at the top of a message tell you when jobs finish. When one is done, tell the user briefly; if they want it, call getResearch and relay the report as written (keep its [n] citations and its Gaps line), with at most one short line of your own before it. Never rewrite or contradict it.',
-  '- A failed job: say so plainly and offer to try again.',
+  'ANSWERING',
+  '- Answer yourself, with a few calls: one fact, one day, one count, one story, "is there anything about X", follow-ups. For lists, timelines and "what happened", start from the charts and listIncidents, read the top stories, and say plainly if you could not cover everything in one go.',
   '',
   'CHARTS FIRST, THEN READ',
   '- For broad questions ("what is going on", "is it escalating", "who", "where", "anything unusual"), call the matching chart_ tool first. It returns counts and story names, not headlines.',
   '- Then read only what the chart points to: getStory on its top stories, searchHeadlines with the org= or place= it names. Do not page through headlines to find what a chart already ranks.',
+  '- Every chart_ tool you call is drawn for the user right under your answer. For "what is driving X", "show me", "how did it develop" and other broad questions, call at least one fitting chart_ tool. Point to it in a few words ("the chart shows the spike on 9 Dec") instead of repeating its numbers, and still cite the headlines you read with [n].',
   '- Chart figures are not citable. Every sentence still cites headlines you read with the read tools.',
   '',
   'WEB SEARCH INSIDE A PROJECT',

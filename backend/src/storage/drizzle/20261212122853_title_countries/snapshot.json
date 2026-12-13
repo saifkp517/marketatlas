@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "016d931b-768a-4822-9bc4-e40925ff31d0",
+  "prevIds": [
+    "50a8bc00-e9c2-46af-82b6-46aa8f1f028f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_title",
+        "countries"
+      ],
+      "writes": [
+        "s|col|public.corpus_title.countries",
+        "n|col|public.corpus_title.countries",
+        "e|col|public.corpus_title.countries"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_title",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "countries",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

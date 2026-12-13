@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "50a8bc00-e9c2-46af-82b6-46aa8f1f028f",
+  "prevIds": [
+    "63bc23c1-d734-4015-8968-8f50cbb83306"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_query",
+        "organization_id"
+      ],
+      "writes": [
+        "s|col|public.corpus_query.organization_id",
+        "n|col|public.corpus_query.organization_id",
+        "e|col|public.corpus_query.organization_id"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_query",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_query",
+        "source"
+      ],
+      "writes": [
+        "s|col|public.corpus_query.source",
+        "n|col|public.corpus_query.source",
+        "e|col|public.corpus_query.source"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_query",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_query",
+        "name": "organization_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_query",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

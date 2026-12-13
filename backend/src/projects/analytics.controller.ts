@@ -96,8 +96,8 @@ export class AnalyticsController {
 
   /**
    * The headlines behind a chart point, at most 30: ?from= &to= (ISO, required) plus any of
-   * country, eventCountry, place, entity (+ etype org|person|location), source, story, reason,
-   * label (incident|commentary|unlabeled), theme, cameo, copies=1, limit.
+   * country, place, entity (+ etype org|person|location), source, story, reason,
+   * label (incident|commentary|unlabeled), theme, copies=1, limit.
    */
   @Get('headlines')
   async headlines(@Req() r: Request, @Param('orgId') o: string, @Param('projectId') p: string, @Query() q: Record<string, string>) {

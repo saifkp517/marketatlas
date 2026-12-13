@@ -30,8 +30,6 @@ import {
 import { WorkspaceMcp } from '../agent/workspace-mcp';
 import { auth } from '../auth/auth';
 import { db, pool, schema } from '../db/client';
-import { WatchService } from '../watch/watch.service';
-import { ProjectsService } from './projects.service';
 
 export class CreateTokenBody {
   name!: string;
@@ -171,19 +169,15 @@ export class McpController {
   }
 }
 
-// The workspace MCP gateway (src/agent/workspace-mcp.ts): an outside agent sets up projects and
-// watches with a workspace-scoped token. Same token routes as above, one level up.
+// The workspace MCP gateway (src/agent/workspace-mcp.ts): an outside agent reads the workspace's
+// projects and the news corpus with a workspace-scoped token. Same token routes as above, one level up.
 @ApiTags('mcp')
 @Controller('api/workspaces/:orgId/mcp')
 export class WorkspaceMcpController {
   private readonly gateway: WorkspaceMcp;
 
-  constructor(watches: WatchService, projects: ProjectsService) {
-    this.gateway = new WorkspaceMcp({
-      db: pool,
-      watches,
-      kick: () => projects.kick(),
-    });
+  constructor() {
+    this.gateway = new WorkspaceMcp({ db: pool });
   }
 
   @Post()

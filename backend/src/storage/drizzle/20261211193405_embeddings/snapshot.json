@@ -1,0 +1,132 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a0106bf5-9c31-434f-b798-33c3afe96bd1",
+  "prevIds": ["25852e88-d5f5-4df8-8d10-95b771c9dee6"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "corpus_title", "embedding"],
+      "writes": [
+        "s|col|public.corpus_title.embedding",
+        "n|col|public.corpus_title.embedding",
+        "e|col|public.corpus_title.embedding"
+      ],
+      "reads": ["n|tbl|public.corpus_title", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "corpus_title", "emb_bits"],
+      "writes": [
+        "s|col|public.corpus_title.emb_bits",
+        "n|col|public.corpus_title.emb_bits",
+        "e|col|public.corpus_title.emb_bits"
+      ],
+      "reads": ["n|tbl|public.corpus_title", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "corpus_title", "embedded_at"],
+      "writes": [
+        "s|col|public.corpus_title.embedded_at",
+        "n|col|public.corpus_title.embedded_at",
+        "e|col|public.corpus_title.embedded_at"
+      ],
+      "reads": ["n|tbl|public.corpus_title", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_title",
+        "corpus_title_pending_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_title_pending_idx",
+        "n|idx|public.corpus_title_pending_idx",
+        "e|idx|public.corpus_title_pending_idx",
+        "n|rel|public.corpus_title_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_title",
+        "n|sch|public",
+        "n|col|public.corpus_title.first_seen"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "embedding",
+        "type": "halfvec(512)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "emb_bits",
+        "type": "bit(512)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "embedded_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "corpus_title_pending_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "first_seen",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"embedding\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

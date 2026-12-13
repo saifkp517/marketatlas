@@ -24,6 +24,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { AgentChatService, ChatNotFound } from '../agent/agent-chat.service';
 import { SessionBusy } from '../agent/steward';
+import type { ChartSpec } from '../agent/capabilities';
 import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
 import { reportsEnabled } from '../pipeline/agent/report';
@@ -46,16 +47,30 @@ abstract class ChatRoutes {
 
   /**
    * One turn as JSON, or with ?stream=1 as NDJSON lines: {"type":"text","delta"} while the reply
-   * is written, {"type":"search","query"} / {"type":"search","links"} during a web search ({"type":"reset"} when the model starts a new message), then {"type":"done","turn"}
+   * is written, {"type":"search","query"} / {"type":"search","links"} during a web search, {"type":"chart","chart"} when a chart tool returns ({"type":"reset"} when the model starts a new message), then {"type":"done","turn"}
    * or {"type":"error","message"}. Errors before the first line are plain HTTP errors.
    */
-  protected async reply(res: Response, stream: string | undefined, orgId: string, userId: string, sessionId: string, body: ChatMessageBody) {
-    if (stream !== '1') return res.json(await this.turn(orgId, userId, sessionId, body));
+  protected async reply(
+    res: Response,
+    stream: string | undefined,
+    orgId: string,
+    userId: string,
+    sessionId: string,
+    body: ChatMessageBody,
+  ) {
+    if (stream !== '1')
+      return res.json(await this.turn(orgId, userId, sessionId, body));
     const abort = new AbortController();
     res.on('close', () => !res.writableEnded && abort.abort());
     const line = (o: object) => {
       if (!res.headersSent) {
-        res.status(200).set({ 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+        res
+          .status(200)
+          .set({
+            'Content-Type': 'application/x-ndjson',
+            'Cache-Control': 'no-cache',
+            'X-Accel-Buffering': 'no',
+          });
         res.flushHeaders();
       }
       res.write(JSON.stringify(o) + '\n');
@@ -63,13 +78,20 @@ abstract class ChatRoutes {
     try {
       const turn = await this.turn(orgId, userId, sessionId, body, {
         signal: abort.signal,
-        onText: (delta) => line(delta === null ? { type: 'reset' } : { type: 'text', delta }),
+        onText: (delta) =>
+          line(delta === null ? { type: 'reset' } : { type: 'text', delta }),
         onSearch: (e) => line({ type: 'search', ...e }),
+        onChart: (chart) => line({ type: 'chart', chart }),
       });
       line({ type: 'done', turn });
     } catch (e) {
       if (!res.headersSent) throw e;
-      line({ type: 'error', message: (e as { response?: { message?: string } }).response?.message ?? (e as Error).message });
+      line({
+        type: 'error',
+        message:
+          (e as { response?: { message?: string } }).response?.message ??
+          (e as Error).message,
+      });
     }
     res.end();
   }
@@ -79,9 +101,15 @@ abstract class ChatRoutes {
     userId: string,
     sessionId: string,
     body: ChatMessageBody,
-    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onSearch?: (e: SearchEvent) => void } = {},
+    opts: {
+      signal?: AbortSignal;
+      onText?: (delta: string | null) => void;
+      onSearch?: (e: SearchEvent) => void;
+      onChart?: (c: ChartSpec) => void;
+    } = {},
   ) {
-    const message = typeof body?.message === 'string' ? body.message.trim() : '';
+    const message =
+      typeof body?.message === 'string' ? body.message.trim() : '';
     if (!message || message.length > CHAT_CONFIG.maxMessage)
       throw new BadRequestException({
         message: `message is required (at most ${CHAT_CONFIG.maxMessage} characters).`,
@@ -94,7 +122,8 @@ abstract class ChatRoutes {
       try {
         return await this.chat.send(orgId, userId, sessionId, message, opts);
       } catch (e) {
-        if (e instanceof SessionBusy) throw new ConflictException({ message: e.message });
+        if (e instanceof SessionBusy)
+          throw new ConflictException({ message: e.message });
         if (e instanceof ChatNotFound) throw e;
         throw new BadGatewayException({
           message: `The answer could not be written: ${(e as Error).message}`,
@@ -108,7 +137,8 @@ abstract class ChatRoutes {
     try {
       return await f();
     } catch (e) {
-      if (e instanceof ChatNotFound) throw new NotFoundException({ message: e.message });
+      if (e instanceof ChatNotFound)
+        throw new NotFoundException({ message: e.message });
       throw e;
     }
   }
@@ -117,19 +147,35 @@ abstract class ChatRoutes {
     const [p] = await db
       .select()
       .from(schema.project)
-      .where(and(eq(schema.project.id, projectId), eq(schema.project.organizationId, orgId)));
+      .where(
+        and(
+          eq(schema.project.id, projectId),
+          eq(schema.project.organizationId, orgId),
+        ),
+      );
     if (!p) throw new NotFoundException({ message: 'Project not found.' });
     return p;
   }
 
   protected async requireMember(req: Request, orgId: string) {
-    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-    if (!session) throw new UnauthorizedException({ message: 'Sign in first.' });
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+    if (!session)
+      throw new UnauthorizedException({ message: 'Sign in first.' });
     const [m] = await db
       .select()
       .from(schema.member)
-      .where(and(eq(schema.member.organizationId, orgId), eq(schema.member.userId, session.user.id)));
-    if (!m) throw new ForbiddenException({ message: "You're not in this workspace." });
+      .where(
+        and(
+          eq(schema.member.organizationId, orgId),
+          eq(schema.member.userId, session.user.id),
+        ),
+      );
+    if (!m)
+      throw new ForbiddenException({
+        message: "You're not in this workspace.",
+      });
     return m;
   }
 }
@@ -149,11 +195,19 @@ export class WorkspaceChatController extends ChatRoutes {
 
   /** A new session; body.projectId (optional) is the project it starts on. */
   @Post('sessions')
-  async newSession(@Req() req: Request, @Param('orgId') orgId: string, @Body() body: NewSessionBody) {
+  async newSession(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Body() body: NewSessionBody,
+  ) {
     const me = await this.requireMember(req, orgId);
-    const projectId = typeof body?.projectId === 'string' && body.projectId ? body.projectId : null;
+    const projectId =
+      typeof body?.projectId === 'string' && body.projectId
+        ? body.projectId
+        : null;
     if (projectId) {
-      if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new BadRequestException({ message: 'projectId must be a UUID.' });
+      if (!/^[0-9a-f-]{36}$/i.test(projectId))
+        throw new BadRequestException({ message: 'projectId must be a UUID.' });
       await this.requireProject(orgId, projectId);
     }
     return this.chat.newSession(orgId, me.userId, projectId);
@@ -224,7 +278,9 @@ export class WorkspaceChatController extends ChatRoutes {
     @Param('jobId', new ParseUUIDPipe()) jobId: string,
   ) {
     const me = await this.requireMember(req, orgId);
-    return this.guard(() => this.chat.cancel(orgId, me.userId, sessionId, jobId));
+    return this.guard(() =>
+      this.chat.cancel(orgId, me.userId, sessionId, jobId),
+    );
   }
 }
 
@@ -239,7 +295,11 @@ export class ChatController extends ChatRoutes {
   }
 
   @Post('sessions')
-  async newSession(@Req() req: Request, @Param('orgId') orgId: string, @Param('projectId') projectId: string) {
+  async newSession(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
     const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
     return this.chat.newSession(orgId, me.userId, projectId);
@@ -247,7 +307,11 @@ export class ChatController extends ChatRoutes {
 
   /** The user's own sessions looking at this project, newest activity first. */
   @Get('sessions')
-  async sessions(@Req() req: Request, @Param('orgId') orgId: string, @Param('projectId') projectId: string) {
+  async sessions(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('projectId') projectId: string,
+  ) {
     const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
     return this.chat.listSessions(orgId, me.userId, projectId);
@@ -317,6 +381,8 @@ export class ChatController extends ChatRoutes {
   ) {
     const me = await this.requireMember(req, orgId);
     await this.requireProject(orgId, projectId);
-    return this.guard(() => this.chat.cancel(orgId, me.userId, sessionId, jobId));
+    return this.guard(() =>
+      this.chat.cancel(orgId, me.userId, sessionId, jobId),
+    );
   }
 }

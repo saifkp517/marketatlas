@@ -9,6 +9,8 @@ import { authClient, needsSetup } from "@/lib/auth-client";
 // (each page builds its own AppShell). Open by default: the agent is the way in for people who
 // would rather not use the UI. The choice is remembered per browser.
 const KEY = "ma.chat.dock";
+/** Off for now: the chat is the home page instead. Flip to bring the docked slider back. */
+export const DOCK_ENABLED = false;
 const listeners = new Set<() => void>();
 let open: boolean | null = null;
 
@@ -46,7 +48,7 @@ export function dockRoute(pathname: string) {
 export function useDock() {
   const pathname = usePathname();
   const isOpen = useSyncExternalStore(subscribe, read, () => false);
-  return isOpen && dockRoute(pathname);
+  return DOCK_ENABLED && isOpen && dockRoute(pathname);
 }
 
 export const DOCK_WIDTH = 400;

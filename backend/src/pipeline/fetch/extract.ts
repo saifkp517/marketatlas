@@ -1,7 +1,7 @@
 /** Turn a GKG file's lines into the articles one project keeps. Pure, no I/O. */
 import type { schema } from '../../db/client';
 import { classify, parseLine, prefilter } from '../classify/classify';
-import type { Location, Rules } from '../classify/classify';
+import type { GkgRecord, Location, Rules } from '../classify/classify';
 import type { ArticleLocation } from '../../db/schema';
 import { failedStage, noDrops } from '../filters/filters';
 import type { DropCounts } from '../filters/filters';
@@ -48,7 +48,12 @@ export class Extractor {
     this.lines++;
     if (!prefilter(line, this.rules)) return;
     const rec = parseLine(line);
-    if (!rec?.gkg_record_id || this.seen.has(rec.gkg_record_id)) return;
+    if (rec) this.pushRecord(rec);
+  }
+
+  /** One parsed record (from a GKG line, or rebuilt from a corpus row). */
+  pushRecord(rec: GkgRecord): void {
+    if (!rec.gkg_record_id || this.seen.has(rec.gkg_record_id)) return;
     const rows = classify(rec, this.rules);
     if (!rows.length) {
       this.dropped.location++;
@@ -74,23 +79,32 @@ export class Extractor {
       return;
     }
     this.seen.add(rec.gkg_record_id);
-    this.articles.push({
-      projectId: this.projectId,
-      gkgRecordId: rec.gkg_record_id,
-      fileStamp: this.fileStamp,
-      ts: rec.ts,
-      source: rec.source,
-      url: rec.url,
-      title: rec.title,
-      countries: uniq(rec.locations.map((l) => l.cc)),
-      places: uniq(rec.locations.map((l) => l.name)),
-      locations: articleLocations(rec.locations),
-      themes: uniq(rec.themes),
-      orgs: uniq(rec.orgs),
-      persons: uniq(rec.persons),
-      tone: rec.tone,
-    });
+    this.articles.push(articleFromRecord(this.projectId, this.fileStamp, rec));
   }
+}
+
+/** The article row a project stores for a kept record. */
+export function articleFromRecord(
+  projectId: string,
+  fileStamp: string,
+  rec: GkgRecord,
+): Article {
+  return {
+    projectId,
+    gkgRecordId: rec.gkg_record_id,
+    fileStamp,
+    ts: rec.ts,
+    source: rec.source,
+    url: rec.url,
+    title: rec.title,
+    countries: uniq(rec.locations.map((l) => l.cc)),
+    places: uniq(rec.locations.map((l) => l.name)),
+    locations: articleLocations(rec.locations),
+    themes: uniq(rec.themes),
+    orgs: uniq(rec.orgs),
+    persons: uniq(rec.persons),
+    tone: rec.tone,
+  };
 }
 
 /** Whole-text convenience over Extractor (tests, scripts). */

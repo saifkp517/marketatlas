@@ -41,24 +41,6 @@ export type SpecBucket = {
 };
 export type Spec = { name: string; description?: string; backfillDays?: number; buckets: SpecBucket[] };
 
-export type BucketPreview = {
-  name: string;
-  threshold: number;
-  suggestedThreshold: number;
-  perDay: number;
-  top: string[];
-  borderline: string[];
-  nearMisses: string[];
-};
-export type SimilarProject = { projectId: string; name: string; similarity: number; launched: boolean };
-export type SpecPreview = {
-  sample: { files: number; headlines: number; hours: number };
-  perDay: number;
-  buckets: BucketPreview[];
-  similar: SimilarProject[];
-  warnings: string[];
-};
-export const DEFAULT_BACKFILL_DAYS = 15;
 
 export const projectsPath = (orgId: string) => `/api/workspaces/${orgId}/projects`;
 

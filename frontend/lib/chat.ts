@@ -7,7 +7,13 @@ import { api, apiUrl } from "@/lib/auth-client";
 // it hands off runs as background jobs. A session belongs to the workspace and looks at one
 // project at a time (projectId null: none yet).
 
-export type Source = { n: number; url: string; title: string; outlet: string | null; date: string };
+export type Source = { n: number; url: string; title: string; outlet: string | null; date: string; storyId?: string | null };
+/** A chart a reply shows inline (backend agent/capabilities.ts ChartSpec). */
+export type ChartSpec = {
+  panel: "momentum" | "anomaly" | "events" | "entities" | "geography" | "sources" | "lifecycle" | "story";
+  range?: string;
+  storyId?: string;
+};
 export type Check = { checked: boolean; ok: boolean; numbersOk: boolean; linksOk: boolean; problems: string[]; cited: number[] };
 export type Trace = { tool: string; ms: number; error?: string };
 
@@ -20,6 +26,7 @@ export type StoredMessage = {
   sources: Source[] | null;
   check: Check | null;
   model: string | null;
+  charts?: ChartSpec[] | null;
   createdAt: string;
 };
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
@@ -27,7 +34,8 @@ export type Job = {
   id: string;
   /** The project a research job reads; null for project jobs. */
   projectId: string | null;
-  kind: "research" | "project";
+  /** plan_watcher: a watcher plan from the steward's brief. research, project: from before. */
+  kind: "plan_watcher" | "research" | "project";
   question: string;
   status: JobStatus;
   model: string;
@@ -37,9 +45,18 @@ export type Job = {
   startedAt: string | null;
   finishedAt: string | null;
   deliveredAt: string | null;
-  /** A done project job: the draft's id (opens at /projects/<id>). */
-  result?: { projectId?: string } | null;
+  /** A done project job: the draft's id (opens at /projects/<id>). A running plan_watcher job:
+   * where it is (progress). A done one: the plan. */
+  result?: { projectId?: string; progress?: JobProgress; plan?: { name: string; prompts: string[] } } | null;
 };
+/** A running planning job's step (backend agent/planner.ts PlanProgress). */
+export type JobProgress = {
+  stage: "angles" | "headlines" | "rewrite" | "writing";
+  detail: string;
+  done?: number;
+  total?: number;
+};
+export const jobLabel = (j: Pick<Job, "kind">) => (j.kind === "plan_watcher" ? "Planning" : j.kind === "project" ? "Project draft" : "Research");
 export type JobReport = Job & { text: string | null; rendered: string | null; sources: Source[] | null; check: Check | null };
 export type Turn = {
   text: string;
@@ -50,6 +67,7 @@ export type Turn = {
   attempts: number;
   model: string;
   costUsd: number;
+  charts?: ChartSpec[];
   switchTo?: { id: string; name: string };
 };
 
@@ -76,8 +94,8 @@ function routes(base: string) {
     detail: (id: string) => api<{ session: Session; messages: StoredMessage[]; jobs: Job[] }>(`${base}/sessions/${id}`),
     send: (id: string, message: string) => api<Turn>(`${base}/sessions/${id}/messages`, { method: "POST", body: { message } }),
     /** The same turn, streamed: `onText` gets the reply so far as it is written. */
-    sendStream: (id: string, message: string, onText: (soFar: string) => void, onSearch?: (e: SearchEvent) => void) =>
-      streamTurn(`${base}/sessions/${id}/messages?stream=1`, message, onText, onSearch),
+    sendStream: (id: string, message: string, onText: (soFar: string) => void, onSearch?: (e: SearchEvent) => void, onChart?: (c: ChartSpec) => void) =>
+      streamTurn(`${base}/sessions/${id}/messages?stream=1`, message, onText, onSearch, onChart),
     jobs: (id: string) => api<Job[]>(`${base}/sessions/${id}/jobs`),
     job: (id: string, jobId: string) => api<JobReport>(`${base}/sessions/${id}/jobs/${jobId}`),
     cancel: (id: string, jobId: string) => api<{ cancelled: boolean; job: Job }>(`${base}/sessions/${id}/jobs/${jobId}/cancel`, { method: "POST" }),
@@ -128,7 +146,7 @@ export type SearchEvent = { query: string } | { links: WebLink[] };
 type TurnResult = { data: Turn; error: null } | { data: null; error: { message: string; status: number } };
 
 /** Reads the NDJSON turn stream (chat.controller.ts reply()): text deltas, resets, then done or error. */
-async function streamTurn(path: string, message: string, onText: (soFar: string) => void, onSearch?: (e: SearchEvent) => void): Promise<TurnResult> {
+async function streamTurn(path: string, message: string, onText: (soFar: string) => void, onSearch?: (e: SearchEvent) => void, onChart?: (c: ChartSpec) => void): Promise<TurnResult> {
   const fail = (message: string, status = 0): TurnResult => ({ data: null, error: { message, status } });
   let res: Response;
   try {
@@ -157,10 +175,11 @@ async function streamTurn(path: string, message: string, onText: (soFar: string)
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      const e = JSON.parse(line) as { type: "text"; delta: string } | { type: "reset" } | ({ type: "search" } & SearchEvent) | { type: "done"; turn: Turn } | { type: "error"; message: string };
+      const e = JSON.parse(line) as { type: "text"; delta: string } | { type: "reset" } | ({ type: "search" } & SearchEvent) | { type: "chart"; chart: ChartSpec } | { type: "done"; turn: Turn } | { type: "error"; message: string };
       if (e.type === "text") onText((text += e.delta));
       else if (e.type === "reset") onText((text = ""));
       else if (e.type === "search") onSearch?.("query" in e ? { query: e.query } : { links: e.links });
+      else if (e.type === "chart") onChart?.(e.chart);
       else if (e.type === "done") return { data: e.turn, error: null };
       else return fail(e.message, 502);
     }

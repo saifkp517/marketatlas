@@ -1,0 +1,491 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "25852e88-d5f5-4df8-8d10-95b771c9dee6",
+  "prevIds": ["00000000-0000-0000-0000-000000000000"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "corpus_article"],
+      "writes": [
+        "s|tbl|public.corpus_article",
+        "n|tbl|public.corpus_article",
+        "e|tbl|public.corpus_article",
+        "n|rel|public.corpus_article",
+        "n|type|public.corpus_article",
+        "n|rel|public.corpus_article_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "corpus_ingest_log"],
+      "writes": [
+        "s|tbl|public.corpus_ingest_log",
+        "n|tbl|public.corpus_ingest_log",
+        "e|tbl|public.corpus_ingest_log",
+        "n|rel|public.corpus_ingest_log",
+        "n|type|public.corpus_ingest_log",
+        "n|rel|public.corpus_ingest_log_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "corpus_title"],
+      "writes": [
+        "s|tbl|public.corpus_title",
+        "n|tbl|public.corpus_title",
+        "e|tbl|public.corpus_title",
+        "n|rel|public.corpus_title",
+        "n|type|public.corpus_title",
+        "n|rel|public.corpus_title_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_article",
+        "corpus_article_published_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_article_published_at_idx",
+        "n|idx|public.corpus_article_published_at_idx",
+        "e|idx|public.corpus_article_published_at_idx",
+        "n|rel|public.corpus_article_published_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public",
+        "n|col|public.corpus_article.published_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_article",
+        "corpus_article_title_hash_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_article_title_hash_idx",
+        "n|idx|public.corpus_article_title_hash_idx",
+        "e|idx|public.corpus_article_title_hash_idx",
+        "n|rel|public.corpus_article_title_hash_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public",
+        "n|col|public.corpus_article.title_hash"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_title",
+        "corpus_title_last_seen_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_title_last_seen_idx",
+        "n|idx|public.corpus_title_last_seen_idx",
+        "e|idx|public.corpus_title_last_seen_idx",
+        "n|rel|public.corpus_title_last_seen_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_title",
+        "n|sch|public",
+        "n|col|public.corpus_title.last_seen"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "corpus_article"],
+      "writes": [
+        "s|fk|public.corpus_article.corpus_article_title_hash_corpus_title_title_hash_fkey",
+        "n|fk|public.corpus_article.corpus_article_title_hash_corpus_title_title_hash_fkey",
+        "e|fk|public.corpus_article.corpus_article_title_hash_corpus_title_title_hash_fkey",
+        "n|con|public.corpus_article.corpus_article_title_hash_corpus_title_title_hash_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public",
+        "n|tbl|public.corpus_title",
+        "n|sch|public",
+        "n|col|public.corpus_article.title_hash",
+        "n|col|public.corpus_title.title_hash",
+        "e|uniqueness|public.corpus_title.title_hash"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "schema": "public",
+      "name": "corpus_article",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "corpus_ingest_log",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "name": "corpus_title",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "url_hash",
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "title_hash",
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "source",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "published_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "locations",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "themes",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 1,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "file_stamp",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "rows_read",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "english",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "articles_new",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "urls_repeated",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "titles_new",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "titles_repeated",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "finished_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_title",
+      "name": "title_hash",
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_title",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_title",
+      "name": "first_seen",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_title",
+      "name": "last_seen",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "corpus_article_published_at_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "published_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "corpus_article_title_hash_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "title_hash",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_title",
+      "name": "corpus_title_last_seen_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "last_seen",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "corpus_article_title_hash_corpus_title_title_hash_fkey",
+      "nameExplicit": false,
+      "columns": ["title_hash"],
+      "schemaTo": "public",
+      "tableTo": "corpus_title",
+      "columnsTo": ["title_hash"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_article",
+      "name": "corpus_article_pkey",
+      "columns": ["url_hash"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_ingest_log",
+      "name": "corpus_ingest_log_pkey",
+      "columns": ["file_stamp"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "public",
+      "table": "corpus_title",
+      "name": "corpus_title_pkey",
+      "columns": ["title_hash"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9992ccc9-1f55-462a-95ed-b61223521ce8",
+  "prevIds": [
+    "786949c9-d22f-45e3-9412-b4819e7f5fa2"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "research_job"
+      ],
+      "writes": [
+        "s|ck|public.research_job.research_job_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.research_job",
+        "n|sch|public",
+        "n|col|public.research_job.kind",
+        "e|col|public.research_job.kind"
+      ],
+      "sqlHash": "8cf99c855a505c37"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"research_job\",\"research_job_kind_check\"]",
+      "set": {
+        "value": "\"kind\" IN ('research', 'project', 'plan_watcher')"
+      }
+    }
+  ]
+}

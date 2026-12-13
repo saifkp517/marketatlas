@@ -1,0 +1,570 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "786949c9-d22f-45e3-9412-b4819e7f5fa2",
+  "prevIds": [
+    "7f6584f0-414b-433e-b349-89c7ea9cebc6"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_account"
+      ],
+      "writes": [
+        "s|fk|public.watch_account.watch_account_watch_id_watch_id_fkey",
+        "n|fk|public.watch_account.watch_account_watch_id_watch_id_fkey",
+        "e|fk|public.watch_account.watch_account_watch_id_watch_id_fkey",
+        "n|con|public.watch_account.watch_account_watch_id_watch_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.watch_account",
+        "n|sch|public",
+        "e|col|public.watch_account.watch_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_alert"
+      ],
+      "writes": [
+        "s|fk|public.watch_alert.watch_alert_watch_id_watch_id_fkey",
+        "n|fk|public.watch_alert.watch_alert_watch_id_watch_id_fkey",
+        "e|fk|public.watch_alert.watch_alert_watch_id_watch_id_fkey",
+        "n|con|public.watch_alert.watch_alert_watch_id_watch_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.watch_alert",
+        "n|sch|public",
+        "e|col|public.watch_alert.watch_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_cluster"
+      ],
+      "writes": [
+        "s|fk|public.watch_cluster.watch_cluster_watch_id_watch_id_fkey",
+        "n|fk|public.watch_cluster.watch_cluster_watch_id_watch_id_fkey",
+        "e|fk|public.watch_cluster.watch_cluster_watch_id_watch_id_fkey",
+        "n|con|public.watch_cluster.watch_cluster_watch_id_watch_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.watch_cluster",
+        "n|sch|public",
+        "e|col|public.watch_cluster.watch_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_example"
+      ],
+      "writes": [
+        "s|fk|public.watch_example.watch_example_watch_id_watch_id_fkey",
+        "n|fk|public.watch_example.watch_example_watch_id_watch_id_fkey",
+        "e|fk|public.watch_example.watch_example_watch_id_watch_id_fkey",
+        "n|con|public.watch_example.watch_example_watch_id_watch_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.watch_example",
+        "n|sch|public",
+        "e|col|public.watch_example.watch_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_post"
+      ],
+      "writes": [
+        "s|fk|public.watch_post.watch_post_watch_id_watch_id_fkey",
+        "n|fk|public.watch_post.watch_post_watch_id_watch_id_fkey",
+        "e|fk|public.watch_post.watch_post_watch_id_watch_id_fkey",
+        "n|con|public.watch_post.watch_post_watch_id_watch_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.watch_post",
+        "n|sch|public",
+        "e|col|public.watch_post.watch_id"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch"
+      ],
+      "writes": [
+        "s|tbl|public.watch",
+        "n|tbl|public.watch",
+        "e|tbl|public.watch",
+        "n|rel|public.watch",
+        "n|type|public.watch"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_account"
+      ],
+      "writes": [
+        "s|tbl|public.watch_account",
+        "n|tbl|public.watch_account",
+        "e|tbl|public.watch_account",
+        "n|rel|public.watch_account",
+        "n|type|public.watch_account"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_alert"
+      ],
+      "writes": [
+        "s|tbl|public.watch_alert",
+        "n|tbl|public.watch_alert",
+        "e|tbl|public.watch_alert",
+        "n|rel|public.watch_alert",
+        "n|type|public.watch_alert"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_cluster"
+      ],
+      "writes": [
+        "s|tbl|public.watch_cluster",
+        "n|tbl|public.watch_cluster",
+        "e|tbl|public.watch_cluster",
+        "n|rel|public.watch_cluster",
+        "n|type|public.watch_cluster"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_cursor"
+      ],
+      "writes": [
+        "s|tbl|public.watch_cursor",
+        "n|tbl|public.watch_cursor",
+        "e|tbl|public.watch_cursor",
+        "n|rel|public.watch_cursor",
+        "n|type|public.watch_cursor"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_example"
+      ],
+      "writes": [
+        "s|tbl|public.watch_example",
+        "n|tbl|public.watch_example",
+        "e|tbl|public.watch_example",
+        "n|rel|public.watch_example",
+        "n|type|public.watch_example"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "watch_post"
+      ],
+      "writes": [
+        "s|tbl|public.watch_post",
+        "n|tbl|public.watch_post",
+        "e|tbl|public.watch_post",
+        "n|rel|public.watch_post",
+        "n|type|public.watch_post"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"watch\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"watch_account\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"watch_alert\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"watch_cluster\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"watch_cursor\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"watch_example\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"watch_post\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"organization_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"condition\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"keywords\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"examples\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"negatives\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"min_accounts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"window_minutes\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"threshold\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"discord_webhook\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"created_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_account\",\"watch_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_account\",\"did\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_account\",\"handle\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_account\",\"reason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_account\",\"followers\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_account\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"watch_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"cluster_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"level\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"summary\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"evidence\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"llm_reason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_alert\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"watch_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"centroid\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"size\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"first_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"last_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"checked_size\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cluster\",\"alerted_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cursor\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cursor\",\"time_us\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_cursor\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_example\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_example\",\"watch_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_example\",\"kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_example\",\"text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_example\",\"embedding\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"watch_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"did\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"handle\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"uri\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"score\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"cluster_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"copy_of\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"watch_post\",\"embedding\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"watch_org_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"watch_account_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"watch_alert_cluster_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"watch_cluster_watch_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"watch_example_watch_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"watch_post_uq\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"watch_post_watch_time_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch\",\"watch_organization_id_organization_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch\",\"watch_project_id_project_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch\",\"watch_created_by_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch_account\",\"watch_account_watch_id_watch_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch_alert\",\"watch_alert_watch_id_watch_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch_cluster\",\"watch_cluster_watch_id_watch_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch_example\",\"watch_example_watch_id_watch_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"watch_post\",\"watch_post_watch_id_watch_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"watch\",\"watch_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"watch_alert\",\"watch_alert_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"watch_cluster\",\"watch_cluster_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"watch_cursor\",\"watch_cursor_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"watch_example\",\"watch_example_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"watch_post\",\"watch_post_pkey\"]"
+    }
+  ]
+}

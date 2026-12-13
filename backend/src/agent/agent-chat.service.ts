@@ -1,8 +1,17 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import type { ChartSpec } from './capabilities';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import type { SearchEvent } from '../llm/claude-agent';
 import type { Pool } from 'pg';
 import { pool as appPool } from '../db/client';
 import type { AgentRunner } from '../llm/claude-agent';
+import { FetchService } from '../pipeline/fetch/fetch.service';
 import { Kitchen } from './kitchen';
 import {
   getJob,
@@ -33,7 +42,11 @@ export interface AgentChatOptions {
 /** The session or job does not exist, is in another workspace, or is not the user's. */
 export class ChatNotFound extends Error {
   constructor(what: 'session' | 'job') {
-    super(what === 'session' ? 'Chat session not found.' : 'Research job not found.');
+    super(
+      what === 'session'
+        ? 'Chat session not found.'
+        : 'Research job not found.',
+    );
   }
 }
 
@@ -48,23 +61,34 @@ export interface TurnSummary {
   attempts: number;
   model: string;
   costUsd: number;
+  charts: ChartSpec[];
   switchTo?: { id: string; name: string };
 }
 
 /** A job without its report (the report is fetched by itself: GET jobs/:jobId). */
 export type JobSummary = Omit<JobRow, 'text' | 'rendered' | 'sources'>;
 
-export const jobSummary = ({ text, rendered, sources, ...rest }: JobRow): JobSummary => rest;
+export const jobSummary = ({
+  text,
+  rendered,
+  sources,
+  ...rest
+}: JobRow): JobSummary => rest;
 
 export const turnSummary = (t: TurnResult): TurnSummary => ({
   text: t.text,
   rendered: t.rendered,
   sources: t.sources,
   check: t.check,
-  trace: t.trace.map((c) => ({ tool: c.tool, ms: c.ms, ...(c.error ? { error: c.error } : {}) })),
+  trace: t.trace.map((c) => ({
+    tool: c.tool,
+    ms: c.ms,
+    ...(c.error ? { error: c.error } : {}),
+  })),
   attempts: t.attempts,
   model: t.model,
   costUsd: t.costUsd,
+  charts: t.charts,
   ...(t.switchTo ? { switchTo: t.switchTo } : {}),
 });
 
@@ -83,9 +107,15 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(AgentChatService.name);
   private readonly pool: Pool;
   private readonly regs: SessionRegistries;
-  private readonly rooms = new Map<string, { kitchen: Kitchen; steward: Steward }>();
+  private readonly rooms = new Map<
+    string,
+    { kitchen: Kitchen; steward: Steward }
+  >();
 
-  constructor(@Optional() @Inject(AGENT_CHAT_OPTIONS) private o: AgentChatOptions = {}) {
+  constructor(
+    @Optional() @Inject(AGENT_CHAT_OPTIONS) private o: AgentChatOptions = {},
+    @Optional() private fetcher?: FetchService,
+  ) {
     this.pool = o.pool ?? appPool;
     this.regs = new SessionRegistries(this.pool);
   }
@@ -93,22 +123,29 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
   /** Jobs a dead process left running can never finish: fail them. */
   async onModuleInit() {
     const n = await recoverJobs(this.pool);
-    if (n) this.log.warn(`${n} research jobs from an earlier run were marked failed`);
+    if (n)
+      this.log.warn(
+        `${n} research jobs from an earlier run were marked failed`,
+      );
   }
 
   /** Cancels every running job so none outlives the server. */
   async onModuleDestroy() {
-    await Promise.all([...this.rooms.values()].map((r) => r.kitchen.shutdown()));
+    await Promise.all(
+      [...this.rooms.values()].map((r) => r.kitchen.shutdown()),
+    );
   }
 
   /** The workspace's kitchen and steward, created the first time the workspace is used. */
   room(orgId: string) {
     let r = this.rooms.get(orgId);
     if (!r) {
-      const kitchen = new Kitchen(this.pool, orgId, this.regs, {
-        runner: this.o.runner,
-        datasetInfo: this.o.datasetInfo,
-        onFinished: (j) => this.log.log(`research job ${j.id} ${j.status}`),
+      const kitchen = new Kitchen(this.pool, orgId, {
+        onFinished: (j) => this.log.log(`${j.kind} job ${j.id} ${j.status}`),
+        onCreated: (id) => {
+          this.log.log(`watcher project ${id} created`);
+          this.fetcher?.kick();
+        },
       });
       const steward = new Steward(this.pool, orgId, this.regs, kitchen, {
         runner: this.o.runner,
@@ -121,19 +158,37 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** A new session, looking at `projectId` if given (a project of this workspace: the caller checks). */
-  newSession(orgId: string, userId: string, projectId?: string | null): Promise<SessionRow> {
+  newSession(
+    orgId: string,
+    userId: string,
+    projectId?: string | null,
+  ): Promise<SessionRow> {
     return this.room(orgId).steward.newSession(userId, projectId);
   }
 
   /** The user's sessions in the workspace, or only those looking at `projectId`. */
-  listSessions(orgId: string, userId: string, projectId?: string | null): Promise<SessionRow[]> {
-    return listSessions(this.pool, { organizationId: orgId, projectId, createdBy: userId });
+  listSessions(
+    orgId: string,
+    userId: string,
+    projectId?: string | null,
+  ): Promise<SessionRow[]> {
+    return listSessions(this.pool, {
+      organizationId: orgId,
+      projectId,
+      createdBy: userId,
+    });
   }
 
   /** The session, if it is this workspace's and this user's. */
-  async session(orgId: string, userId: string, sessionId: string): Promise<SessionRow> {
-    const { registries, ...s } = (await getSession(this.pool, sessionId)) ?? ({} as any);
-    if (!s.id || s.organizationId !== orgId || s.createdBy !== userId) throw new ChatNotFound('session');
+  async session(
+    orgId: string,
+    userId: string,
+    sessionId: string,
+  ): Promise<SessionRow> {
+    const { registries, ...s } =
+      (await getSession(this.pool, sessionId)) ?? ({} as any);
+    if (!s.id || s.organizationId !== orgId || s.createdBy !== userId)
+      throw new ChatNotFound('session');
     return s as SessionRow;
   }
 
@@ -141,9 +196,16 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
     orgId: string,
     userId: string,
     sessionId: string,
-  ): Promise<{ session: SessionRow; messages: StoredMessage[]; jobs: JobSummary[] }> {
+  ): Promise<{
+    session: SessionRow;
+    messages: StoredMessage[];
+    jobs: JobSummary[];
+  }> {
     const session = await this.session(orgId, userId, sessionId);
-    const [messages, jobs] = await Promise.all([loadMessages(this.pool, sessionId), listJobs(this.pool, sessionId)]);
+    const [messages, jobs] = await Promise.all([
+      loadMessages(this.pool, sessionId),
+      listJobs(this.pool, sessionId),
+    ]);
     return { session, messages, jobs: jobs.map(jobSummary) };
   }
 
@@ -153,19 +215,35 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
     userId: string,
     sessionId: string,
     message: string,
-    opts: { signal?: AbortSignal; onText?: (delta: string | null) => void; onSearch?: (e: SearchEvent) => void } = {},
+    opts: {
+      signal?: AbortSignal;
+      onText?: (delta: string | null) => void;
+      onSearch?: (e: SearchEvent) => void;
+      onChart?: (c: ChartSpec) => void;
+    } = {},
   ): Promise<TurnSummary> {
     await this.session(orgId, userId, sessionId);
-    return turnSummary(await this.room(orgId).steward.send(sessionId, message, opts));
+    return turnSummary(
+      await this.room(orgId).steward.send(sessionId, message, opts),
+    );
   }
 
-  async jobs(orgId: string, userId: string, sessionId: string): Promise<JobSummary[]> {
+  async jobs(
+    orgId: string,
+    userId: string,
+    sessionId: string,
+  ): Promise<JobSummary[]> {
     await this.session(orgId, userId, sessionId);
     return (await listJobs(this.pool, sessionId)).map(jobSummary);
   }
 
   /** One job with its report. */
-  async job(orgId: string, userId: string, sessionId: string, jobId: string): Promise<JobRow> {
+  async job(
+    orgId: string,
+    userId: string,
+    sessionId: string,
+    jobId: string,
+  ): Promise<JobRow> {
     await this.session(orgId, userId, sessionId);
     const j = await getJob(this.pool, jobId);
     if (!j || j.sessionId !== sessionId) throw new ChatNotFound('job');
@@ -173,7 +251,12 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Cancels a queued or running job; cancelled is false when it had already ended. */
-  async cancel(orgId: string, userId: string, sessionId: string, jobId: string) {
+  async cancel(
+    orgId: string,
+    userId: string,
+    sessionId: string,
+    jobId: string,
+  ) {
     await this.job(orgId, userId, sessionId, jobId);
     const cancelled = await this.room(orgId).kitchen.cancel(sessionId, jobId);
     return { cancelled, job: jobSummary((await getJob(this.pool, jobId))!) };

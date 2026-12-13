@@ -16,8 +16,6 @@ export interface DrillFilter {
   to: Date;
   /** GDELT FIPS code the headline mentions. */
   country?: string;
-  /** FIPS code of the GDELT action location of a linked event. */
-  eventCountry?: string;
   place?: string;
   entity?: string;
   etype?: 'org' | 'person' | 'location';
@@ -27,8 +25,6 @@ export interface DrillFilter {
   reason?: string;
   label?: 'incident' | 'commentary' | 'unlabeled';
   theme?: string;
-  /** CAMEO root code of a linked event. */
-  cameo?: string;
   copies?: boolean;
   limit?: number;
 }
@@ -59,7 +55,6 @@ export function parseDrill(
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from >= to) return null;
   const f: DrillFilter = { from, to };
   f.country = clean(q.country);
-  f.eventCountry = clean(q.eventCountry);
   f.place = clean(q.place);
   f.entity = clean(q.entity);
   if (q.etype === 'org' || q.etype === 'person' || q.etype === 'location')
@@ -73,7 +68,6 @@ export function parseDrill(
   if (q.label === 'incident' || q.label === 'commentary' || q.label === 'unlabeled')
     f.label = q.label;
   f.theme = clean(q.theme);
-  f.cameo = clean(q.cameo);
   f.copies = q.copies === '1';
   const n = Number(q.limit);
   f.limit = Number.isInteger(n) && n > 0 ? Math.min(n, MAX_ROWS) : 12;
@@ -107,15 +101,6 @@ export async function headlines(
   if (f.label === 'commentary') where.push(`l.id IS NOT NULL AND NOT (${COUNTS})`);
   if (f.label === 'unlabeled') where.push('l.id IS NULL');
   if (f.copies) where.push('a.duplicate_of IS NOT NULL');
-  if (f.cameo || f.eventCountry) {
-    const e: string[] = [];
-    if (f.cameo) e.push(`e.event_root_code = ${add(f.cameo)}`);
-    if (f.eventCountry) e.push(`e.action_geo_country = ${add(f.eventCountry)}`);
-    where.push(
-      `EXISTS (SELECT 1 FROM article_event ae JOIN gdelt_event e ON e.global_event_id = ae.global_event_id
-                WHERE ae.project_id = a.project_id AND ae.article_id = a.gkg_record_id AND ${e.join(' AND ')})`,
-    );
-  }
   const limit = add(f.limit ?? 12);
   const { rows } = await pool.query<{
     title: string;
