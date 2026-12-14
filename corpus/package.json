@@ -1,0 +1,30 @@
+{
+  "name": "gdelt-corpus",
+  "version": "0.1.0",
+  "description": "Standalone GDELT headline corpus: ingest GKG, embed titles, search by meaning",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "corpus": "dist/cli.js"
+  },
+  "scripts": {
+    "corpus": "node src/cli.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "he": "^1.2.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/he": "^1.2.3",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.7.3"
+  }
+}
