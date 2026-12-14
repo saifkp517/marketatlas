@@ -1,0 +1,2 @@
+ALTER TABLE "supply_chain_alert" ALTER COLUMN "story_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "supply_chain_alert" DROP CONSTRAINT "supply_chain_alert_story_id_stories_id_fkey", ADD CONSTRAINT "supply_chain_alert_story_id_stories_id_fkey" FOREIGN KEY ("story_id") REFERENCES "stories"("id") ON DELETE SET NULL;

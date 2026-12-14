@@ -24,6 +24,7 @@ import {
   resolveWindow,
   type Window,
 } from '../pipeline/analytics/window';
+import { visibleTo } from './visibility';
 
 /** What a chart returns when the project has no dated headline yet. */
 const EMPTY = { status: 'empty' } as const;
@@ -137,10 +138,7 @@ export class AnalyticsController {
       .select({ id: schema.project.id })
       .from(schema.project)
       .where(
-        and(
-          eq(schema.project.id, projectId),
-          eq(schema.project.organizationId, orgId),
-        ),
+        and(eq(schema.project.id, projectId), visibleTo(orgId)),
       );
     if (!p) throw new NotFoundException({ message: 'Project not found.' });
   }

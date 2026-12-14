@@ -10,7 +10,14 @@
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { LABEL_CONFIG, LabelConfig } from './config';
-import type { ClassifierInput, DomainDef, HeadlineClassifier } from './types';
+import { describe } from './jev';
+import type {
+  CallTrace,
+  ClassifierInput,
+  ClassifierOutput,
+  DomainDef,
+  HeadlineClassifier,
+} from './types';
 
 export async function currentDomain(
   pool: Pick<Pool, 'query'>,
@@ -151,7 +158,20 @@ export async function labelArticles(
       })),
       domain,
     }));
+    const started = Date.now();
     const outs = await classifier.classify(inputs);
+    const ms = Date.now() - started;
+    for (let k = 0; k < batch.length; k++)
+      await logDecision(
+        pool,
+        projectId,
+        classifier,
+        domain,
+        batch[k],
+        inputs[k],
+        outs[k],
+        ms,
+      );
     for (let k = 0; k < batch.length; k++) {
       const out = outs[k];
       if (out instanceof Error) {
@@ -206,4 +226,51 @@ async function insert(
       r.input_hash,
     ],
   );
+}
+
+/**
+ * The decision log (classifier_decision), one row per headline sent. Never throws: a failed
+ * log write must not stop labeling.
+ */
+async function logDecision(
+  pool: Pick<Pool, 'query'>,
+  projectId: string,
+  classifier: HeadlineClassifier,
+  domain: DomainDef,
+  articles: DueArticle[],
+  input: ClassifierInput,
+  out: ClassifierOutput | (Error & CallTrace) | undefined,
+  ms: number,
+) {
+  const ok = out && !(out instanceof Error) ? out : null;
+  const err: (Error & CallTrace) | null =
+    out instanceof Error ? out : out ? null : new Error('no result');
+  const trace: CallTrace = ok ?? err ?? {};
+  try {
+    await pool.query(
+      `INSERT INTO classifier_decision (project_id, gkg_record_id, articles, classifier, model_version,
+                                        served_model, domain_version, headline, prompt, label, reason,
+                                        confidence, reply, error, latency_ms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+      [
+        projectId,
+        articles[0].gkg_record_id,
+        articles.length,
+        classifier.name,
+        classifier.modelVersion,
+        trace.servedModel ?? null,
+        domain.version,
+        input.headline,
+        describe(input),
+        ok?.label ?? null,
+        ok?.reason ?? null,
+        ok?.confidence ?? null,
+        trace.reply?.slice(0, 4000) ?? null,
+        err?.message.slice(0, 1000) ?? null,
+        ms,
+      ],
+    );
+  } catch {
+    // the log is best effort
+  }
 }

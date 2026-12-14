@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1b140117-f468-481d-b71b-505de30fb65f",
+  "prevIds": [
+    "a0201f8a-5c3a-4e72-bea8-27fc64702e0a"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "project",
+        "organization_id"
+      ],
+      "writes": [
+        "s|colprop|public.project.organization_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.project.organization_id"
+      ],
+      "sqlHash": "fe11df925759348d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"project\",\"organization_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

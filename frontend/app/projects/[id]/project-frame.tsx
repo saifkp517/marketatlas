@@ -10,7 +10,8 @@ import { MenuItem, Popover } from "@/components/popover";
 import { api, authClient } from "@/lib/auth-client";
 import { spanLabel, useIntel, type ProjectSummary } from "@/lib/intel";
 import { useProjectShare } from "@/lib/project-share";
-import { deleteProject, projectsPath, type Project } from "@/lib/projects";
+import { chainHref } from "@/lib/chains";
+import { deleteProject, isSupplyChain, projectsPath, type Project } from "@/lib/projects";
 import { ProjectShareButton } from "./share-dialog";
 import { SetupStatus } from "./setup-status";
 
@@ -84,6 +85,11 @@ function Inner({ id, token, fill, children }: { id: string; token: string | null
       live = false;
     };
   }, [orgId, id, token, reloadKey]);
+
+  // Supply chains have their own page; old /projects/ links land there.
+  useEffect(() => {
+    if (project && !token && isSupplyChain(project.p)) router.replace(chainHref(id));
+  }, [project, token, id, router]);
 
   async function remove() {
     if (!orgId || !project) return;
@@ -167,14 +173,14 @@ function Inner({ id, token, fill, children }: { id: string; token: string | null
           </div>
           {!token && (
             <div className="flex items-center gap-2">
-              <ProjectShareButton orgId={project.orgId} project={project.p} />
-            <ProjectMenu deleting={deleting} onDelete={() => void remove()} />
+              {!isSupplyChain(project.p) && <ProjectShareButton orgId={project.orgId} project={project.p} />}
+            {!isSupplyChain(project.p) && <ProjectMenu deleting={deleting} onDelete={() => void remove()} />}
             </div>
           )}
         </div>
         {tabs}
       </header>
-      {!token && (
+      {!token && !isSupplyChain(project.p) && (
         <SetupStatus orgId={project.orgId} project={project.p} onChanged={() => setReloadKey((k) => k + 1)} />
       )}
       {error && (

@@ -458,13 +458,14 @@ export class SharesController {
     if (!s)
       throw new NotFoundException({ message: 'This link does not exist.' });
     const project = await projectOf(s.projectId);
-    if (!project)
+    if (!project?.orgId)
       throw new NotFoundException({ message: 'This link does not exist.' });
+    const orgId = project.orgId;
     const user =
       s.visibility === 'private' && !s.revokedAt ? await viewerOf(req) : null;
     const verdict = access(s, {
       signedIn: !!user,
-      member: user ? !!(await memberOf(user.id, project.orgId)) : false,
+      member: user ? !!(await memberOf(user.id, orgId)) : false,
     });
     if (verdict === 'revoked')
       throw new GoneException({ message: 'This link was revoked.' });

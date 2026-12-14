@@ -1,15 +1,12 @@
 /**
  * What the daily job writes after the day's alert row is saved: the day's brief, posted to the
- * project's Discord webhook if it has one. It calls the claude CLI, so it runs only with
- * SUMMARIES=claude-cli (the VPS has no CLI). A failed check is stored flagged; a flagged brief
+ * project's Discord webhook if it has one. A failed check is stored flagged; a flagged brief
  * is not posted.
  */
 import type { Pool } from 'pg';
 import { sendDiscord, webhookFor } from '../bursts/discord';
 import { briefForDiscord, BriefResult, generateBrief } from './brief';
 import type { Llm } from './validate';
-
-export const reportsEnabled = () => process.env.SUMMARIES === 'claude-cli';
 
 export interface ReportStats {
   brief: BriefResult | null;

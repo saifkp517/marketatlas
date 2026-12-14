@@ -42,10 +42,27 @@ export interface ClassifierInput {
   domain: DomainDef;
 }
 
-export interface ClassifierOutput {
+export interface ClassifierOutput extends CallTrace {
   label: Label;
   reason: Reason;
   confidence: number;
+}
+
+/**
+ * What the call returned, for the decision log (classifier_decision). Set on an output, or
+ * on the Error of an item whose reply could not be used.
+ */
+export interface CallTrace {
+  /** The model's reply as returned; for a batch call, that item's answer. */
+  reply?: string;
+  /** The model the provider says served the reply. */
+  servedModel?: string;
+}
+
+/** Attaches a call trace to an error, so a refused reply is still logged. */
+export function traced(e: unknown, t: CallTrace): Error & CallTrace {
+  const err = e instanceof Error ? e : new Error(String(e));
+  return Object.assign(err, t);
 }
 
 /**

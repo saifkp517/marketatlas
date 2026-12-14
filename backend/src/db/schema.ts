@@ -68,9 +68,10 @@ export const project = pgTable(
   'project',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    organizationId: text('organization_id')
-      .notNull()
-      .references(() => organization.id, { onDelete: 'cascade' }),
+    // Null = a supply chain: shared with every signed-in user, owned by no org (projects/visibility.ts).
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
     name: text('name').notNull(),
     description: text('description'),
     // Archive instead of delete: hidden from the list, reports and spikes kept.
@@ -105,6 +106,9 @@ export const projectConfig = pgTable(
     // Same shape as backend/config/zones.yaml and markets.yaml, validated by buildRules.
     zones: jsonb('zones').notNull(),
     markets: jsonb('markets').notNull(),
+    // Set = metadata project (pipeline/metadata/filter.ts MetadataConfig): GDELT themes +
+    // locations/entities decide what is kept, ahead of semantic buckets and zones/markets.
+    metadata: jsonb('metadata'),
     createdBy: byUser('created_by'),
     createdAt: createdAt(),
   },
@@ -641,6 +645,40 @@ export const burstAlert = pgTable(
   ],
 );
 
+/**
+ * Supply-chain alert (supply-chain/alerts/): a story that passed the bouncer, its seed nodes,
+ * the traced graph path and the facts-only alert. One per story: the first time it qualifies.
+ */
+export const supplyChainAlert = pgTable(
+  'supply_chain_alert',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    // The story it came from. Set null when chain articles/stories expire (retention.ts):
+    // events are kept forever and carry their own sample, trace and summary in `payload`.
+    storyId: uuid('story_id').references(() => stories.id, {
+      onDelete: 'set null',
+    }),
+    // Median article time of the story when it was alerted: the event time.
+    eventAt: timestamp('event_at', { withTimezone: true }),
+    articleCount: integer('article_count').notNull(),
+    seedNodes: text('seed_nodes').array().notNull(),
+    title: text('title').notNull(),
+    // What the sampled headlines report happened (LLM, facts only): the alert as shown.
+    summary: text('summary').notNull(),
+    // { sample, seeds, trace, alert } as the pipeline returned them.
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    model: text('model'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('supply_chain_alert_story_uq').on(t.projectId, t.storyId),
+    index('supply_chain_alert_project_idx').on(t.projectId, t.createdAt),
+  ],
+);
+
 /** One detector hit of a day as alert_day lists it (bursts/history.ts). */
 export interface AlertDayEntry {
   /** The saved burst_alert, when the hit fired. */
@@ -964,6 +1002,42 @@ export const articleLabel = pgTable(
   ],
 );
 
+// One row per headline sent to the incident/commentary classifier (Jev in prod, the claude CLI
+// in dev): what it was shown, what it answered, or why it failed. Read by the admin app only.
+export const classifierDecision = pgTable(
+  'classifier_decision',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    // The article labeled with this answer; repeats of the same headline reuse it.
+    gkgRecordId: text('gkg_record_id').notNull(),
+    articles: integer('articles').notNull(),
+    classifier: text('classifier').notNull(),
+    modelVersion: text('model_version'),
+    // The model the provider says served the reply (OpenRouter's body.model).
+    servedModel: text('served_model'),
+    domainVersion: integer('domain_version'),
+    headline: text('headline').notNull(),
+    // The user message the model was shown (describe() in labels/jev.ts).
+    prompt: text('prompt').notNull(),
+    label: storyLabelKind('label'),
+    reason: storyLabelReason('reason'),
+    confidence: doublePrecision('confidence'),
+    // The model's reply as returned; for a batch call, that item's answer.
+    reply: text('reply'),
+    error: text('error'),
+    // Time of the call that answered it; a batch call's time is shared by its items.
+    latencyMs: integer('latency_ms'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('classifier_decision_created_idx').on(t.createdAt),
+    index('classifier_decision_project_idx').on(t.projectId, t.createdAt),
+  ],
+);
+
 // ---------- Daily brief ----------
 
 /** One numbered headline an [n] marker stands for. */
@@ -1200,8 +1274,12 @@ export const mcpToken = pgTable(
   'mcp_token',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id').references(() => project.id, { onDelete: 'cascade' }),
-    organizationId: text('organization_id').references(() => organization.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => project.id, {
+      onDelete: 'cascade',
+    }),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'cascade',
+    }),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -1216,7 +1294,10 @@ export const mcpToken = pgTable(
     uniqueIndex('mcp_token_hash_idx').on(t.tokenHash),
     index('mcp_token_project_user_idx').on(t.projectId, t.userId, t.createdAt),
     index('mcp_token_org_user_idx').on(t.organizationId, t.userId, t.createdAt),
-    check('mcp_token_scope_chk', sql`(${t.projectId} IS NULL) <> (${t.organizationId} IS NULL)`),
+    check(
+      'mcp_token_scope_chk',
+      sql`(${t.projectId} IS NULL) <> (${t.organizationId} IS NULL)`,
+    ),
   ],
 );
 

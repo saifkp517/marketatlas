@@ -11,6 +11,7 @@ import {
   HeadlineClassifier,
   parseOutput,
   REASONS,
+  traced,
 } from './types';
 
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -59,8 +60,7 @@ export class JevClassifier implements HeadlineClassifier {
 
   async classify(inputs: ClassifierInput[]) {
     const out: (ClassifierOutput | Error)[] = [];
-    for (const i of inputs)
-      out.push(await this.one(i).catch((e: Error) => e));
+    for (const i of inputs) out.push(await this.one(i).catch((e: Error) => e));
     return out;
   }
 
@@ -84,16 +84,26 @@ export class JevClassifier implements HeadlineClassifier {
       signal: AbortSignal.timeout(LABEL_CONFIG.timeoutMs),
     });
     if (!res.ok)
-      throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      throw new Error(
+        `OpenRouter ${res.status}: ${(await res.text()).slice(0, 200)}`,
+      );
     const body = (await res.json()) as {
       model?: string;
       choices?: { message?: { content?: string } }[];
     };
+    const content = body.choices?.[0]?.message?.content;
+    const trace = { reply: content, servedModel: body.model };
     // OpenRouter may append a dated suffix to the slug; anything else is a different model
     if (body.model && !body.model.startsWith(this.modelVersion))
-      throw new Error(`served by ${body.model}, pinned ${this.modelVersion}`);
-    const content = body.choices?.[0]?.message?.content;
-    if (!content) throw new Error('empty reply');
-    return parseOutput(content);
+      throw traced(
+        `served by ${body.model}, pinned ${this.modelVersion}`,
+        trace,
+      );
+    if (!content) throw traced('empty reply', trace);
+    try {
+      return { ...parseOutput(content), ...trace };
+    } catch (e) {
+      throw traced(e, trace);
+    }
   }
 }

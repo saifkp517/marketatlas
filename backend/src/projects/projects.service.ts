@@ -2,7 +2,12 @@ import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { pool } from '../db/client';
 import { buildRules } from '../pipeline/classify/classify';
 import type { MarketsConfig, ZonesConfig } from '../pipeline/classify/classify';
-import { MAX_BACKFILL_DAYS } from '../pipeline/fetch/fetch.service';
+import { buildMetadataRules } from '../pipeline/metadata/filter';
+import type { MetadataConfig } from '../pipeline/metadata/filter';
+import {
+  FetchService,
+  MAX_BACKFILL_DAYS,
+} from '../pipeline/fetch/fetch.service';
 import { ensureDomain, ensureMissingDomains } from './project-domain-step';
 
 export function checkDays(d: unknown): number | undefined {
@@ -19,7 +24,20 @@ export function checkDays(d: unknown): number | undefined {
 export function validateConfig(b: {
   zones?: Record<string, unknown>;
   markets?: Record<string, unknown>;
+  metadata?: Record<string, unknown> | null;
 }) {
+  if (b.metadata) {
+    // Metadata project: zones/markets are unused, an empty pair keeps readers working.
+    b.zones ??= { zone_groups: {}, zones: {} };
+    b.markets ??= { buckets: {} };
+    try {
+      buildMetadataRules(b.metadata as unknown as MetadataConfig);
+    } catch (e) {
+      throw new BadRequestException({
+        message: `Invalid metadata config: ${(e as Error).message}`,
+      });
+    }
+  }
   if (!b.zones || !b.markets)
     throw new BadRequestException({
       message: 'zones and markets are required.',

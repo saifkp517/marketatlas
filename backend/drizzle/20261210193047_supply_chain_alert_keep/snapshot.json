@@ -1,0 +1,69 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0dfb320e-4f46-46f7-a262-c95be1a998cd",
+  "prevIds": [
+    "eb6ca27e-09d9-4016-a88c-69a703eff9b3"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "supply_chain_alert",
+        "story_id"
+      ],
+      "writes": [
+        "s|colprop|public.supply_chain_alert.story_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.supply_chain_alert",
+        "n|sch|public",
+        "n|col|public.supply_chain_alert.story_id"
+      ],
+      "sqlHash": "ad78937dd9732946"
+    },
+    {
+      "statementType": "recreate_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "supply_chain_alert"
+      ],
+      "writes": [
+        "s|fk|public.supply_chain_alert.supply_chain_alert_story_id_stories_id_fkey",
+        "n|fk|public.supply_chain_alert.supply_chain_alert_story_id_stories_id_fkey",
+        "e|fk|public.supply_chain_alert.supply_chain_alert_story_id_stories_id_fkey",
+        "n|con|public.supply_chain_alert.supply_chain_alert_story_id_stories_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.supply_chain_alert",
+        "n|sch|public",
+        "n|tbl|public.stories",
+        "n|sch|public",
+        "n|col|public.supply_chain_alert.story_id",
+        "n|col|public.stories.id",
+        "e|uniqueness|public.stories.id"
+      ],
+      "sqlHash": "e34199945f85f3f8"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"supply_chain_alert\",\"story_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "fks\u0000[\"public\",\"supply_chain_alert\",\"supply_chain_alert_story_id_stories_id_fkey\"]",
+      "set": {
+        "onDelete": "SET NULL"
+      }
+    }
+  ]
+}

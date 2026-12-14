@@ -17,6 +17,11 @@
  * Once a project has every file in its window, its new articles are deduped, labeled, attached to
  * stories (oldest first, ../stories/attach.ts), then the burst detectors run (../bursts/detect.ts).
  * Users control each project (backfill days, pause/play); pausing is the only off switch.
+ *
+ * Metadata projects (config.metadata set, see ../metadata/filter.ts; the supply chains) skip
+ * both rules and buckets: GDELT's own themes + locations/entities decide, deterministically.
+ * They win over buckets and zones. After attach, their stories also go through the supply-chain
+ * graph alert pipeline.
  */
 import { OpeningService } from '../agent/opening.service';
 import {
@@ -41,6 +46,9 @@ import type { Embedder } from '../stories/embedder';
 import type { PreparedBucket } from '../semantic/match';
 import { bucketRows, loadBuckets, matchFile } from '../semantic/ingest';
 import { isLatinTitle } from '../classify/classify';
+import { buildMetadataRules, MetadataCollector } from '../metadata/filter';
+import type { MetadataConfig, MetadataRules } from '../metadata/filter';
+import { SupplyAlertsService } from '../../supply-chain/alerts/alerts.service';
 import { corpusStamps, loadStamp, storyVectors } from '../../storage/records';
 import type { CorpusRecord } from '../../storage/records';
 
@@ -57,7 +65,7 @@ export const filesFor = (days: number) => days * 96;
 
 interface ActiveProject {
   id: string;
-  organizationId: string;
+  organizationId: string | null; // null = supply chain
   backfillDays: number;
   launchedAt: Date;
   version: number;
@@ -65,6 +73,8 @@ interface ActiveProject {
   rules: Rules | null;
   /** Semantic projects only. */
   buckets: PreparedBucket[] | null;
+  /** Metadata projects only. */
+  meta: MetadataRules | null;
 }
 
 @Injectable()
@@ -74,6 +84,10 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
   private running = false;
   private again = false;
   private rulesCache = new Map<string, { version: number; rules: Rules }>();
+  private metaCache = new Map<
+    string,
+    { version: number; rules: MetadataRules }
+  >();
   /** Buckets never change after creation, so a semantic project's are loaded once. */
   private bucketCache = new Map<string, PreparedBucket[]>();
   /** Only for titles the corpus has not embedded (old files). */
@@ -84,6 +98,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     private readonly bursts: BurstsService,
     private readonly incidents: IncidentsService,
     private readonly opening: OpeningService,
+    private readonly supplyAlerts: SupplyAlertsService,
   ) {}
 
   /** Ingest runs everywhere but tests (the status route reports it). */
@@ -136,8 +151,11 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
             // (an LLM call, minutes) runs beside it and never holds up ingest.
             await this.dedup(p.id);
             this.labelInBackground(p.id);
-            if (await this.stories.attachPending(p.id))
+            if (await this.stories.attachPending(p.id)) {
               await this.bursts.afterAttach(p.id);
+              // Supply chains: stories that grew into events go through the graph alert pipeline.
+              if (p.meta) await this.supplyAlerts.afterAttach(p.id);
+            }
             this.opening.refresh(p.id); // the chat's opening message, in the background when stale
           }
           // Round-robin: each project's 1st file, then each one's 2nd, ... up to WORKERS.
@@ -174,6 +192,7 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
         version: schema.projectConfig.version,
         zones: schema.projectConfig.zones,
         markets: schema.projectConfig.markets,
+        metadata: schema.projectConfig.metadata,
       })
       .from(schema.project)
       .innerJoin(
@@ -200,9 +219,38 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     for (const r of rows) {
       if (seen.has(r.id)) continue; // first row per project = latest version
       seen.add(r.id);
+      if (r.metadata) {
+        const hit = this.metaCache.get(r.id);
+        let meta = hit?.version === r.version ? hit.rules : null;
+        if (!meta) {
+          try {
+            meta = buildMetadataRules(r.metadata as MetadataConfig);
+            this.metaCache.set(r.id, { version: r.version, rules: meta });
+          } catch (e) {
+            this.log.warn(
+              `project ${r.id}: bad metadata config: ${(e as Error).message}`,
+            );
+            continue;
+          }
+        }
+        out.push({
+          ...r,
+          launchedAt: r.launchedAt!,
+          rules: null,
+          buckets: null,
+          meta,
+        });
+        continue;
+      }
       const buckets = this.bucketCache.get(r.id);
       if (buckets) {
-        out.push({ ...r, launchedAt: r.launchedAt!, rules: null, buckets });
+        out.push({
+          ...r,
+          launchedAt: r.launchedAt!,
+          rules: null,
+          buckets,
+          meta: null,
+        });
         continue;
       }
       const cached = this.rulesCache.get(r.id);
@@ -219,7 +267,13 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
       }
-      out.push({ ...r, launchedAt: r.launchedAt!, rules, buckets: null });
+      out.push({
+        ...r,
+        launchedAt: r.launchedAt!,
+        rules,
+        buckets: null,
+        meta: null,
+      });
     }
     return out;
   }
@@ -257,7 +311,9 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
       const recs = await loadStamp(pool, stamp);
       const young = Date.now() - stampToDate(stamp).getTime() < EMBED_WAIT_MS;
       if (young && recs.some((r) => !r.embedded)) return false;
-      const n = p.buckets
+      const n = p.meta
+        ? await this.processMetadata(p, stamp, p.meta, recs)
+        : p.buckets
         ? await this.processSemantic(p, stamp, p.buckets, recs)
         : await this.processRules(p, stamp, p.rules!, recs);
       await this.mark(p.id, stamp, 'ok', n);
@@ -293,6 +349,32 @@ export class FetchService implements OnModuleInit, OnModuleDestroy {
     );
     await this.saveDropped(p.id, stamp, ex);
     return articles.length;
+  }
+
+  /** Metadata project: GDELT themes + locations/entities decide; kept articles carry the corpus vectors. */
+  private async processMetadata(
+    p: ActiveProject,
+    stamp: string,
+    rules: MetadataRules,
+    recs: CorpusRecord[],
+  ): Promise<number> {
+    const col = new MetadataCollector(p.id, stamp, rules);
+    for (const r of recs) col.pushRecord(r.rec);
+    const hashOf = new Map(recs.map((r) => [r.rec.gkg_record_id, r.titleHash]));
+    const vecs = await storyVectors(
+      pool,
+      col.articles.map((a) => hashOf.get(a.gkgRecordId)!),
+    );
+    await this.insert(
+      col.articles.map((a) => ({
+        ...a,
+        embedding: vecs.get(hashOf.get(a.gkgRecordId)!) ?? null,
+      })),
+    );
+    this.log.log(
+      `project ${p.id} ${stamp}: ${recs.length} corpus rows, ${col.english} English, ${col.articles.length} kept (metadata)`,
+    );
+    return col.articles.length;
   }
 
   /** Semantic project: bucket match on the corpus vectors (the embedder only for unembedded titles). */
