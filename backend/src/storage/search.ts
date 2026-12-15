@@ -19,7 +19,10 @@ import { parseWindow } from './window';
 /** Hamming cutoff on the 512 sign bits. Loose on purpose: unrelated titles sit near 256. */
 export const D = 200;
 export const K = 30;
-const MAX_CANDIDATES = 500;
+/** The most headlines one search can return. Good matches run out well before this. */
+export const MAX_K = 1000;
+/** Fixed, whatever K is: a longer list then starts with exactly the shorter one (MCP paging). */
+const MAX_CANDIDATES = 2 * MAX_K;
 
 export interface SearchHit {
   n: number;
@@ -80,7 +83,7 @@ export async function searchCorpus(
 ): Promise<SearchResult> {
   const pool = opts.pool ?? defaultPool;
   const now = opts.now ?? new Date();
-  const k = Math.max(1, Math.min(100, opts.k ?? K));
+  const k = Math.max(1, Math.min(MAX_K, opts.k ?? K));
   const t = { parse: 0, embed: 0, candidates: 0, rerank: 0 };
   let t0 = performance.now();
   const lap = () => {

@@ -55,14 +55,12 @@ export const DOCK_WIDTH = 400;
 
 export function ChatDock() {
   const showing = useDock();
-  const pathname = usePathname();
   const { data: session } = authClient.useSession();
   if (!showing || !session || needsSetup(session.user)) return null;
-  const project = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1] ?? null;
   return (
     <aside aria-label="Chat" className="fixed inset-y-0 right-0 z-20 hidden flex-col py-2 pr-2 md:flex" style={{ width: DOCK_WIDTH }}>
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface">
-        <ChatPage projectParam={project} docked />
+        <ChatPage docked />
       </div>
     </aside>
   );

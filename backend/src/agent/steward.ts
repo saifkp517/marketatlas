@@ -1,66 +1,34 @@
 /**
- * The steward: the front agent of a chat session (a fast model). A session belongs to the
- * workspace and looks at one project at a time (switchProject moves it; none at first). Each
- * user message is one turn:
- *   1. load the session's recent messages and the live citation registry of its project
- *   2. research updates: jobs that ended since the steward last spoke, and jobs still running,
- *      go before the message as system notes
- *   3. runAgentTurn with the steward prompt, the read tools (small budget) and the planning tools
- *      (planWatcher / planStatus / getPlan / cancelPlan, through the kitchen). With no project
- *      selected there is nothing to read: only the project and planning tools
- *   4. save the user message, the reply and the registry; mark the updates delivered
- * One turn per session at a time (a second message while one is running is refused); research
- * jobs run alongside in the kitchen and never block a turn.
+ * The steward: the agent of a chat session (a fast model). Each user message is one turn:
+ *   1. load the session's recent messages and its citation registry
+ *   2. runAgentTurn with the steward prompt and one tool, searchNews (the shared headline corpus)
+ *   3. save the user message, the reply with its result tables, and the registry
+ * One turn per session at a time (a second message while one is running is refused).
  */
 import type { SearchEvent } from '../llm/claude-agent';
 import type { Pool } from 'pg';
 import type { AgentRunner } from '../llm/claude-agent';
-import {
-  CallTrace,
-  ChartSpec,
-  CAPABILITIES,
-  CHART_CAPABILITIES,
-  PROJECT_CAPABILITIES,
-  PLAN_CAPABILITIES,
-} from './capabilities';
-import { Kitchen } from './kitchen';
-import { pickAreas, stewardPrompt } from './rules';
+import { CallTrace, ChartSpec, SEARCH_CAPABILITIES } from './capabilities';
+import { stewardPrompt } from './rules';
 import {
   appendMessage,
   createSession,
   getSession,
-  listJobs,
   loadMessages,
-  markDelivered,
-  JobRow,
   SessionRegistries,
   SessionRow,
   setTitle,
-  undeliveredJobs,
 } from './sessions';
 import { AGENT_CONFIG, runAgentTurn, TurnResult } from './turn';
 
 export const STEWARD_CONFIG = {
   model: 'claude-haiku-5-5',
-  /** Tool calls per steward turn, research tools included: enough for a quick lookup, no more. */
-  maxCalls: 6,
+  /** Searches per turn. */
+  maxCalls: 4,
 };
 
-/** The dataset line when the session has no project. */
-export const NO_PROJECT =
-  'none: no project is selected in this chat, so there is no data to read. Offer to switch to one of the workspace (listProjects), or to set up a new one.';
-
-/** Tools without a project: the workspace's projects and the jobs, no data reads. */
-const NO_PROJECT_TOOLS = new Set([
-  'loadRules',
-  'listProjects',
-  'switchProject',
-  'planWatcher',
-  'planStatus',
-  'getPlan',
-  'cancelPlan',
-  'create_watcher',
-]);
+/** Key of the corpus's citation registry in a session (older sessions also hold project ones). */
+export const CORPUS = 'corpus';
 
 export class SessionBusy extends Error {
   constructor() {
@@ -71,7 +39,6 @@ export class SessionBusy extends Error {
 export interface StewardOptions {
   runner?: AgentRunner;
   model?: string;
-  datasetInfo?: string;
 }
 
 export class Steward {
@@ -81,9 +48,12 @@ export class Steward {
     private db: Pick<Pool, 'query'>,
     private orgId: string,
     private regs: SessionRegistries,
-    private kitchen: Kitchen,
     private o: StewardOptions = {},
   ) {}
+
+  isBusy(sessionId: string) {
+    return this.busy.has(sessionId);
+  }
 
   newSession(
     createdBy?: string | null,
@@ -113,67 +83,29 @@ export class Steward {
     try {
       const s = await getSession(this.db, sessionId);
       if (!s) throw new Error(`no chat session ${sessionId}`);
-      const projectId = s.projectId;
-      const reg = projectId
-        ? await this.regs.get(sessionId, projectId)
-        : undefined;
+      const reg = await this.regs.get(sessionId, CORPUS);
       const history = (
         await loadMessages(this.db, sessionId, AGENT_CONFIG.historyMessages)
-      ).map((m) => ({
-        role: m.role,
-        text: m.text,
-      }));
-      const ended = await undeliveredJobs(this.db, sessionId);
-      const running = (await listJobs(this.db, sessionId)).filter(
-        (j) => j.status === 'queued' || j.status === 'running',
-      );
-      const kind = (j: JobRow) =>
-        j.kind === 'plan_watcher'
-          ? 'Planning'
-          : j.kind === 'project'
-            ? 'Project draft'
-            : 'Research';
-      const notes = [
-        ...ended.map((j) =>
-          j.status !== 'done'
-            ? `${kind(j)} job ${j.id} ${j.status.toUpperCase()}${j.error ? ` (${j.error})` : ''}.`
-            : j.kind === 'plan_watcher'
-              ? `Planning job ${j.id} is DONE. Call getPlan and show its message to the user as written.`
-              : `${kind(j)} job ${j.id} is DONE (from before; nothing to show).`,
-        ),
-        ...running.map((j) => `${kind(j)} job ${j.id} is still ${j.status}.`),
-      ];
-      const areas = pickAreas(message, history, projectId);
-      const all = [
-        ...CHART_CAPABILITIES,
-        ...CAPABILITIES,
-        ...PLAN_CAPABILITIES,
-        ...PROJECT_CAPABILITIES,
-      ];
+      ).map((m) => ({ role: m.role, text: m.text }));
 
       const turn = await runAgentTurn(
-        { pool: this.db, projectId: projectId ?? '' },
+        { pool: this.db, projectId: '' },
         message,
         {
           reg,
           history,
-          notes,
           runner: this.o.runner,
           model: this.o.model ?? STEWARD_CONFIG.model,
-          system: stewardPrompt(areas),
+          system: stewardPrompt,
+          datasetInfo: '',
           maxCalls: STEWARD_CONFIG.maxCalls,
-          capabilities: projectId
-            ? all
-            : all.filter((c) => NO_PROJECT_TOOLS.has(c.name)),
-          kitchen: this.kitchen.handle(sessionId),
+          capabilities: SEARCH_CAPABILITIES,
           workspace: { orgId: this.orgId, sessionId },
-          datasetInfo: projectId ? this.o.datasetInfo : NO_PROJECT,
           signal: opts.signal,
           onCall: opts.onCall,
           onText: opts.onText,
           onSearch: opts.onSearch,
           onChart: opts.onChart,
-          builtinTools: ['WebSearch'],
         },
       );
 
@@ -183,13 +115,9 @@ export class Steward {
         text: turn.text,
         turn,
         latencyMs: Date.now() - t0,
-        areas,
+        areas: ['search'],
       });
-      if (projectId) await this.regs.save(sessionId);
-      await markDelivered(
-        this.db,
-        ended.map((j) => j.id),
-      );
+      await this.regs.save(sessionId);
       if (!history.length)
         await setTitle(this.db, sessionId, message.slice(0, 80));
       return turn;

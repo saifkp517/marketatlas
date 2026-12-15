@@ -118,7 +118,7 @@ export const corpusQuery = pgTable(
     /** the workspace that searched (no FK: the corpus is global) */
     organizationId: text('organization_id'),
     /** who called: 'mcp' (workspace gateway) | 'agent' (in-app) | 'test' */
-    source: text('source').$type<'mcp' | 'agent' | 'test'>(),
+    source: text('source').$type<'mcp' | 'agent' | 'chat' | 'test'>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),

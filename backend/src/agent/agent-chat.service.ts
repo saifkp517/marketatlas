@@ -1,4 +1,4 @@
-import type { ChartSpec } from './capabilities';
+import { ChartSpec, HeadlineTable, searchTable } from './capabilities';
 import {
   Inject,
   Injectable,
@@ -14,6 +14,10 @@ import type { AgentRunner } from '../llm/claude-agent';
 import { FetchService } from '../pipeline/fetch/fetch.service';
 import { Kitchen } from './kitchen';
 import {
+  CHAT_KEEP_DAYS,
+  deleteOldSessions,
+  deleteSession,
+  getChart,
   getJob,
   getSession,
   JobRow,
@@ -23,9 +27,10 @@ import {
   recoverJobs,
   SessionRegistries,
   SessionRow,
+  setChart,
   StoredMessage,
 } from './sessions';
-import { Steward } from './steward';
+import { CORPUS, SessionBusy, Steward } from './steward';
 import type { TurnResult } from './turn';
 
 /** Injection token for the options below (tests build the service by hand instead). */
@@ -36,16 +41,20 @@ export interface AgentChatOptions {
   pool?: Pool;
   /** Replaces the claude CLI (tests). */
   runner?: AgentRunner;
-  datasetInfo?: string;
 }
+
+/** How often chats past CHAT_KEEP_DAYS are deleted. */
+const CLEAN_EVERY_MS = 60 * 60 * 1000;
 
 /** The session or job does not exist, is in another workspace, or is not the user's. */
 export class ChatNotFound extends Error {
-  constructor(what: 'session' | 'job') {
+  constructor(what: 'session' | 'job' | 'table') {
     super(
-      what === 'session'
-        ? 'Chat session not found.'
-        : 'Research job not found.',
+      {
+        session: 'Chat session not found.',
+        job: 'Research job not found.',
+        table: 'Those results were not found.',
+      }[what],
     );
   }
 }
@@ -107,6 +116,7 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(AgentChatService.name);
   private readonly pool: Pool;
   private readonly regs: SessionRegistries;
+  private cleaner?: NodeJS.Timeout;
   private readonly rooms = new Map<
     string,
     { kitchen: Kitchen; steward: Steward }
@@ -120,17 +130,30 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
     this.regs = new SessionRegistries(this.pool);
   }
 
-  /** Jobs a dead process left running can never finish: fail them. */
+  /** Jobs a dead process left running can never finish: fail them. Then starts the chat cleanup. */
   async onModuleInit() {
     const n = await recoverJobs(this.pool);
     if (n)
       this.log.warn(
         `${n} research jobs from an earlier run were marked failed`,
       );
+    await this.clean();
+    this.cleaner = setInterval(() => void this.clean(), CLEAN_EVERY_MS);
+  }
+
+  private async clean() {
+    try {
+      const n = await deleteOldSessions(this.pool);
+      if (n)
+        this.log.log(`deleted ${n} chats older than ${CHAT_KEEP_DAYS} days`);
+    } catch (e) {
+      this.log.warn(`chat cleanup failed: ${(e as Error).message}`);
+    }
   }
 
   /** Cancels every running job so none outlives the server. */
   async onModuleDestroy() {
+    clearInterval(this.cleaner);
     await Promise.all(
       [...this.rooms.values()].map((r) => r.kitchen.shutdown()),
     );
@@ -147,9 +170,8 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
           this.fetcher?.kick();
         },
       });
-      const steward = new Steward(this.pool, orgId, this.regs, kitchen, {
+      const steward = new Steward(this.pool, orgId, this.regs, {
         runner: this.o.runner,
-        datasetInfo: this.o.datasetInfo,
       });
       r = { kitchen, steward };
       this.rooms.set(orgId, r);
@@ -192,6 +214,18 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
     return s as SessionRow;
   }
 
+  /** Deletes the chat for good. Throws SessionBusy while a message in it is being answered. */
+  async remove(orgId: string, userId: string, sessionId: string) {
+    await this.session(orgId, userId, sessionId);
+    const { steward, kitchen } = this.room(orgId);
+    if (steward.isBusy(sessionId)) throw new SessionBusy();
+    for (const j of await listJobs(this.pool, sessionId))
+      if (j.status === 'queued' || j.status === 'running')
+        await kitchen.cancel(sessionId, j.id);
+    await deleteSession(this.pool, sessionId);
+    this.regs.forget(sessionId);
+  }
+
   async detail(
     orgId: string,
     userId: string,
@@ -226,6 +260,37 @@ export class AgentChatService implements OnModuleInit, OnModuleDestroy {
     return turnSummary(
       await this.room(orgId).steward.send(sessionId, message, opts),
     );
+  }
+
+  /**
+   * Runs a result table's search again for `k` headlines and stores the new table in its place.
+   * The reply keeps its text; a headline already numbered in the session keeps its [n].
+   */
+  async rerun(
+    orgId: string,
+    userId: string,
+    sessionId: string,
+    seq: number,
+    index: number,
+    k: number,
+  ): Promise<HeadlineTable> {
+    await this.session(orgId, userId, sessionId);
+    const old = (await getChart(
+      this.pool,
+      sessionId,
+      seq,
+      index,
+    )) as HeadlineTable | null;
+    if (old?.panel !== 'headlines') throw new ChatNotFound('table');
+    const reg = await this.regs.get(sessionId, CORPUS);
+    const { table } = await searchTable(this.pool, orgId, reg, old.topic, {
+      days: old.days,
+      k,
+    });
+    if (!table.rows.length) throw new Error('nothing matched this time');
+    await this.regs.save(sessionId);
+    await setChart(this.pool, sessionId, seq, index, table);
+    return table;
   }
 
   async jobs(

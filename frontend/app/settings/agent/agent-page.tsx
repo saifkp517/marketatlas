@@ -25,11 +25,11 @@ const CLIENTS: { id: string; label: string; icon: LucideIcon }[] = [
 
 const PROMPTS = [
   "What's happening with tanker attacks in the last 3 days?",
-  "Which stories grew fastest in my Hormuz project this week?",
-  "Which of my projects are still backfilling?",
+  "Find news on semiconductor export controls this week.",
+  "What has been reported about lithium mining in Chile?",
 ];
 
-// Your own Claude or Codex reads your projects and searches the news through our MCP endpoint. The page
+// Your own Claude or Codex searches the news through our MCP endpoint. The page
 // opens on a replay of what that looks like, then walks through connecting in three moves.
 function Agent() {
   const { data: org } = authClient.useActiveOrganization();
@@ -187,11 +187,10 @@ function Agent() {
 
         <aside className="grid h-fit gap-3 text-[13px] lg:sticky lg:top-2">
           <p className="text-[15px] text-fg">Once it&apos;s connected</p>
-          <Can title="It reads your projects" body="Stories, spikes, timelines and charts from every project in the workspace." />
-          <Can title="It searches the news" body="Looks across the last 15 days of English headlines worldwide, not just your projects." />
+          <Can title="It fetches the records itself" body="Searches the last 15 days of English headlines worldwide, up to 1,000 per question, each with its outlet, link and date." />
           <div className="mt-2 flex gap-4">
             <Link href="/" className="inline-flex items-center gap-1.5 text-fg-2 transition-colors hover:text-amber">
-              Projects <ArrowRight size={13} aria-hidden />
+              Chat <ArrowRight size={13} aria-hidden />
             </Link>
           </div>
         </aside>
@@ -205,7 +204,6 @@ function Hero({ connected, lastUsed, hasToken }: { connected: boolean; lastUsed:
   const lines: { kind: "you" | "tool" | "done"; text: string; meta?: string }[] = [
     { kind: "you", text: "What's happening with tanker attacks around Hormuz this week?" },
     { kind: "tool", text: "search_news", meta: "last 7 days · 30 headlines" },
-    { kind: "tool", text: "project_getStory", meta: "Hormuz project · top story" },
     { kind: "done", text: "Attacks have spread from the strait to UAE anchorages, and owners are avoiding Fujairah. Here are the headlines behind it." },
   ];
   return (
@@ -224,8 +222,8 @@ function Hero({ connected, lastUsed, hasToken }: { connected: boolean; lastUsed:
             <span className="text-amber">It reads MarketAtlas.</span>
           </h1>
           <p className="mt-4 max-w-[46ch] text-[14.5px] leading-[1.6] text-fg-2">
-            Connect Claude or Codex once. From then on you ask about the news in plain words, and it answers from your projects
-            and the last 15 days of headlines.
+            Connect Claude or Codex once. From then on you ask about the news in plain words, and it answers from the
+            last 15 days of headlines.
           </p>
         </div>
 

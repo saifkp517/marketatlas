@@ -199,6 +199,23 @@ export async function setTitle(
   );
 }
 
+/** Chats are kept this long after their last message. */
+export const CHAT_KEEP_DAYS = 10;
+
+/** Deletes a chat with its messages and jobs (cascade). */
+export async function deleteSession(db: Q, id: string): Promise<void> {
+  await db.query(`DELETE FROM chat_session WHERE id = $1`, [id]);
+}
+
+/** Deletes the chats past CHAT_KEEP_DAYS, with their messages and jobs (cascade). */
+export async function deleteOldSessions(db: Q): Promise<number> {
+  const { rowCount } = await db.query(
+    `DELETE FROM chat_session WHERE updated_at < now() - $1 * interval '1 day'`,
+    [CHAT_KEEP_DAYS],
+  );
+  return rowCount ?? 0;
+}
+
 // ---------------------------------------------------------------------------------------------
 // messages
 
@@ -235,6 +252,34 @@ export async function appendMessage(
     sessionId,
   ]);
   return rows[0].seq;
+}
+
+/** One chart of a stored message, or null. */
+export async function getChart(
+  db: Q,
+  sessionId: string,
+  seq: number,
+  index: number,
+): Promise<unknown> {
+  const { rows } = await db.query(
+    `SELECT charts -> $3::int AS chart FROM chat_message WHERE session_id = $1 AND seq = $2`,
+    [sessionId, seq, index],
+  );
+  return rows[0]?.chart ?? null;
+}
+
+export async function setChart(
+  db: Q,
+  sessionId: string,
+  seq: number,
+  index: number,
+  chart: unknown,
+): Promise<void> {
+  await db.query(
+    `UPDATE chat_message SET charts = jsonb_set(charts, ARRAY[$3::text], $4::jsonb, false)
+      WHERE session_id = $1 AND seq = $2`,
+    [sessionId, seq, String(index), JSON.stringify(chart)],
+  );
 }
 
 export interface StoredMessage extends ChatMessage {
@@ -434,6 +479,10 @@ export class SessionRegistries {
     let reg = regs.get(projectId);
     if (!reg) regs.set(projectId, (reg = new Registry()));
     return reg;
+  }
+
+  forget(sessionId: string) {
+    this.live.delete(sessionId);
   }
 
   async save(sessionId: string): Promise<void> {

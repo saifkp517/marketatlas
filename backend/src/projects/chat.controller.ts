@@ -4,11 +4,13 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
   NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Query,
@@ -26,6 +28,7 @@ import { SessionBusy } from '../agent/steward';
 import type { ChartSpec } from '../agent/capabilities';
 import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
+import { MAX_K } from '../storage/search';
 import { visibleTo } from './visibility';
 
 /** Longest message a user can send in one turn. */
@@ -33,6 +36,11 @@ export const CHAT_CONFIG = { maxMessage: 4000 };
 
 export class ChatMessageBody {
   message!: string;
+}
+
+export class RerunBody {
+  /** Headlines to return, 1 to MAX_K. */
+  limit!: number;
 }
 
 export class NewSessionBody {
@@ -219,6 +227,27 @@ export class WorkspaceChatController extends ChatRoutes {
     return this.guard(() => this.chat.detail(orgId, me.userId, sessionId));
   }
 
+  /** Deletes the chat and its messages. 409 while a message in it is being answered. */
+  @Delete('sessions/:sessionId')
+  @HttpCode(200)
+  async remove(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    return this.guard(async () => {
+      try {
+        await this.chat.remove(orgId, me.userId, sessionId);
+        return { deleted: true };
+      } catch (e) {
+        if (e instanceof SessionBusy)
+          throw new ConflictException({ message: e.message });
+        throw e;
+      }
+    });
+  }
+
   /** One turn: the reply, its sources and citation check, what the tools did, and the cost. Slow. */
   @Post('sessions/:sessionId/messages')
   @HttpCode(200)
@@ -232,6 +261,42 @@ export class WorkspaceChatController extends ChatRoutes {
   ) {
     const me = await this.requireMember(req, orgId);
     return this.reply(res, stream, orgId, me.userId, sessionId, body);
+  }
+
+  /** Runs a result table's search again with another number of headlines; returns the new table. */
+  @Post('sessions/:sessionId/messages/:seq/tables/:index/rerun')
+  @HttpCode(200)
+  async rerun(
+    @Req() req: Request,
+    @Param('orgId') orgId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+    @Param('seq', ParseIntPipe) seq: number,
+    @Param('index', ParseIntPipe) index: number,
+    @Body() body: RerunBody,
+  ) {
+    const me = await this.requireMember(req, orgId);
+    const k = body?.limit;
+    if (!Number.isInteger(k) || k < 1 || k > MAX_K)
+      throw new BadRequestException({
+        message: `Pick a whole number from 1 to ${MAX_K}.`,
+      });
+    return this.guard(async () => {
+      try {
+        return await this.chat.rerun(
+          orgId,
+          me.userId,
+          sessionId,
+          seq,
+          index,
+          k,
+        );
+      } catch (e) {
+        if (e instanceof ChatNotFound) throw e;
+        throw new BadGatewayException({
+          message: `The search could not be run: ${(e as Error).message}`,
+        });
+      }
+    });
   }
 
   @Get('sessions/:sessionId/jobs')

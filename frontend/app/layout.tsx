@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "MarketAtlas",
-  description: "Watch the world's news, by place and theme.",
+  description: "Search the world's headlines and export what you find.",
 };
 
 export const viewport = { themeColor: "#08090b" };

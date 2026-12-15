@@ -67,14 +67,6 @@ export function AccountMenu({ user }: { user: User }) {
           >
             Settings
           </MenuItem>
-          <MenuItem
-            onClick={() => {
-              close();
-              router.push("/settings/members");
-            }}
-          >
-            Members
-          </MenuItem>
           <MenuDivider />
           <MenuItem
             onClick={() => {

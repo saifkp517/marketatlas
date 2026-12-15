@@ -1,7 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, Plus, Settings } from "lucide-react";
-import Link from "next/link";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Dialog } from "@/components/dialog";
@@ -68,15 +67,6 @@ export function WorkspaceSwitcher() {
               </button>
             ))}
             <div role="separator" className="-mx-1 my-1 h-px bg-line" />
-            <Link
-              href="/settings/members"
-              role="menuitem"
-              onClick={close}
-              className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-fg-2 transition-colors outline-none hover:bg-surface-3 hover:text-fg focus-visible:bg-surface-3"
-            >
-              <Settings size={14} strokeWidth={1.5} />
-              Workspace settings
-            </Link>
             <button
               role="menuitem"
               type="button"
@@ -125,7 +115,7 @@ function CreateWorkspace({ onDone }: { onDone: () => void }) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-3">
-      <p className="text-[13px] text-fg-3">Projects, alerts and teammates live in a workspace.</p>
+      <p className="text-[13px] text-fg-3">Your chats and teammates live in a workspace.</p>
       <label htmlFor="new-workspace" className="text-[13px] text-fg-2">
         Name
       </label>

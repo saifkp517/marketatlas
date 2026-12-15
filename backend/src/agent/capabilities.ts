@@ -10,11 +10,13 @@
  * refused with "answer now".
  */
 import { AREAS, Area, rulesFor } from './rules';
+import { SEARCH_LIMIT } from './rules/core';
 import { Registry } from './citations';
 import { runTool, ToolCtx } from '../research/tools';
 import { setSessionProject } from './sessions';
 import { runLabel } from '../labels/run';
 import { VISIBLE_SQL } from '../projects/visibility';
+import { searchCorpus } from '../storage/search';
 
 export interface CallTrace {
   tool: string;
@@ -28,8 +30,36 @@ export interface CallTrace {
   result?: string;
 }
 
-/** A chart a reply shows inline: which panel of the app, over which window (or which story). */
-export interface ChartSpec {
+/** What a reply shows inline: search results as a table, or (older replies) a project chart. */
+export type ChartSpec = ProjectChart | HeadlineTable;
+
+/** One searchNews call's results, stored whole with the reply so the table and its CSV export
+ * survive the corpus rolling past them. */
+export interface HeadlineTable {
+  panel: 'headlines';
+  /** The question as searched, without its time phrase. */
+  topic: string;
+  days: number;
+  from: string;
+  to: string;
+  rows: HeadlineRow[];
+}
+
+export interface HeadlineRow {
+  /** Citation number: [n] in the reply is this row. */
+  n: number;
+  title: string;
+  outlet: string;
+  url: string;
+  publishedAt: string;
+  /** Articles that ran this headline. */
+  copies: number;
+  /** Similarity to the question, 0 to 1. */
+  match: number;
+}
+
+/** A project chart: which panel, over which window (or which story). */
+export interface ProjectChart {
   panel:
     | 'momentum'
     | 'anomaly'
@@ -245,6 +275,7 @@ function chartTool(
         chart &&
         !t.charts?.some(
           (c) =>
+            c.panel !== 'headlines' &&
             c.panel === chart.panel &&
             c.range === chart.range &&
             c.storyId === chart.storyId,
@@ -261,7 +292,114 @@ function chartTool(
   };
 }
 
-const PANEL: Record<string, ChartSpec['panel']> = {
+/** Searches the corpus for the chat, logs the query against the workspace, numbers the headlines
+ * in the session's registry, and returns them as a table. */
+export async function searchTable(
+  db: ToolCtx['pool'],
+  orgId: string | undefined,
+  reg: Registry,
+  question: string,
+  o: { days?: number; k: number },
+): Promise<{ table: HeadlineTable; shown: { n: number }[] }> {
+  const r = await searchCorpus(question, o);
+  if (r.query_id && orgId)
+    await db.query(
+      `UPDATE corpus_query SET organization_id = $2, source = 'chat' WHERE id = $1`,
+      [r.query_id, orgId],
+    );
+  if (r.error) throw new Error(`the search failed: ${r.error}`);
+  const shown = reg.present(
+    r.results.map((h) => ({
+      url: h.url,
+      title: h.title,
+      outlet: h.source,
+      ts: h.published_at,
+      copies: h.copies,
+    })),
+  ) as { n: number }[];
+  return {
+    shown,
+    table: {
+      panel: 'headlines',
+      topic: r.topic,
+      days: r.days,
+      from: r.from,
+      to: r.to,
+      rows: r.results.map((h, i) => ({
+        n: shown[i].n,
+        title: h.title,
+        outlet: h.source,
+        url: h.url,
+        publishedAt: h.published_at,
+        copies: h.copies,
+        match: h.cosine,
+      })),
+    },
+  };
+}
+
+/** The steward's one tool: the shared 15-day headline corpus. The user gets the rows as a table
+ * (with CSV export); the model gets the same rows numbered, to write a short cited summary. */
+export const SEARCH_CAPABILITIES: Capability[] = [
+  {
+    name: 'searchNews',
+    description:
+      'Search the last 15 days of English news headlines worldwide, all topics, by meaning. The user sees the results as a ' +
+      'table under your reply, with a CSV export. Results are the closest headlines, best first, so the tail can be off topic: ' +
+      'read the titles. Each has n (its citation number), title, outlet, ts and copies (articles that ran it).',
+    inputSchema: obj(
+      {
+        question: {
+          type: 'string',
+          description:
+            'what to find, in plain English and complete on its own, e.g. "tanker attacks near Fujairah". No dates: use days',
+        },
+        days: INT('look back this many days, 1 to 15 (default 15)'),
+        limit: INT(
+          `headlines to return, default ${SEARCH_LIMIT.default}, max ${SEARCH_LIMIT.max}`,
+        ),
+      },
+      ['question'],
+    ),
+    evidence: true,
+    async run(t, a) {
+      const question = (typeof a.question === 'string' ? a.question : '')
+        .trim()
+        .slice(0, 300);
+      if (question.length < 3) throw new Error('question is too short');
+      const limit = Math.round(Number(a.limit)) || SEARCH_LIMIT.default;
+      const { table, shown } = await searchTable(
+        t.tools.pool,
+        t.workspace?.orgId,
+        t.reg,
+        question,
+        {
+          days: Number(a.days) || undefined,
+          k: Math.min(SEARCH_LIMIT.max, Math.max(1, limit)),
+        },
+      );
+      // a retry after a failed citation check can run the same search again
+      const again = t.charts?.some(
+        (c) =>
+          c.panel === 'headlines' &&
+          c.topic === table.topic &&
+          c.days === table.days &&
+          c.rows.length === table.rows.length,
+      );
+      if (table.rows.length && !again) {
+        (t.charts ??= []).push(table);
+        t.onChart?.(table);
+      }
+      const text = JSON.stringify(
+        t.reg.present({ days: table.days, returned: shown.length }),
+      ).replace(/}$/, `,"headlines":${JSON.stringify(shown)}}`);
+      t.reg.markShown(text);
+      return text;
+    },
+  },
+];
+
+const PANEL: Record<string, ProjectChart['panel']> = {
   B3: 'momentum',
   CHAIN_unusual_today: 'anomaly',
   CHAIN_escalation: 'events',
@@ -283,7 +421,7 @@ const DEFAULT_RANGE: Record<string, string> = {
 function chartFor(
   label: string,
   params: Record<string, unknown>,
-): ChartSpec | null {
+): ProjectChart | null {
   const panel = PANEL[label];
   if (!panel) return null;
   if (panel === 'story')

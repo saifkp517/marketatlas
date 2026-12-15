@@ -10,7 +10,6 @@ import { MenuItem, Popover } from "@/components/popover";
 import { api, authClient } from "@/lib/auth-client";
 import { spanLabel, useIntel, type ProjectSummary } from "@/lib/intel";
 import { useProjectShare } from "@/lib/project-share";
-import { chainHref } from "@/lib/chains";
 import { deleteProject, isSupplyChain, projectsPath, type Project } from "@/lib/projects";
 import { ProjectShareButton } from "./share-dialog";
 import { SetupStatus } from "./setup-status";
@@ -85,11 +84,6 @@ function Inner({ id, token, fill, children }: { id: string; token: string | null
       live = false;
     };
   }, [orgId, id, token, reloadKey]);
-
-  // Supply chains have their own page; old /projects/ links land there.
-  useEffect(() => {
-    if (project && !token && isSupplyChain(project.p)) router.replace(chainHref(id));
-  }, [project, token, id, router]);
 
   async function remove() {
     if (!orgId || !project) return;

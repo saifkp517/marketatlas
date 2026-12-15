@@ -83,7 +83,7 @@ function EmailStep({
     <>
       <h1 className="text-[17px] leading-tight font-normal text-fg">Sign in to MarketAtlas</h1>
       <p className="mt-2 mb-6 text-[13px] leading-relaxed text-fg-3">
-        {lockedEmail ? "Sign in with the invited email to accept." : "Watch the world\u2019s news, by place and theme."}
+        {lockedEmail ? "Sign in with the invited email to accept." : "Search the world\u2019s headlines and export what you find."}
       </p>
 
       <button type="button" onClick={google} disabled={busy !== null} className={`${outlined} flex items-center justify-center gap-2.5`}>

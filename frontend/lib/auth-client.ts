@@ -32,7 +32,7 @@ export const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"
 // Workspace roles a person can be invited as. Owner is never handed out by invite.
 export const INVITE_ROLES = [
   { value: "admin", label: "Admin", hint: "Manages people and settings" },
-  { value: "member", label: "Member", hint: "Creates and edits projects" },
+  { value: "member", label: "Member", hint: "Searches and exports" },
   { value: "viewer", label: "Viewer", hint: "Reads, can't change anything" },
 ] as const;
 export type InviteRole = (typeof INVITE_ROLES)[number]["value"];

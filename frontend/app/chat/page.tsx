@@ -1,11 +1,6 @@
-import { Suspense } from "react";
-import { ChatScreen } from "./chat-screen";
+import { redirect } from "next/navigation";
 
-// useSearchParams is runtime-only, so the client part sits inside Suspense.
+// The chat is the home page; old /chat links land there.
 export default function Page() {
-  return (
-    <Suspense>
-      <ChatScreen />
-    </Suspense>
-  );
+  redirect("/");
 }

@@ -1,8 +1,7 @@
 /**
  * The workspace MCP gateway: one endpoint per workspace where an outside agent (the user's
- * Claude, Codex, ChatGPT...) reads the workspace's projects (status, data, charts) and searches the shared headline corpus.
- * Project creation is switched off until it is rebuilt on the corpus search. Nothing a model
- * typed is trusted: every id is checked against the token's workspace, and strings are capped.
+ * Claude, Codex, ChatGPT...) fetches headlines from the shared corpus itself instead of going
+ * through our chat. One tool, search_news. Arguments are checked and capped.
  *
  * Access is a workspace-scoped personal access token (agent/mcp-access.ts, Scope { orgId }).
  */
@@ -10,24 +9,21 @@ import { BadRequestException, HttpException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { McpHandler, McpTool } from '../llm/mcp-http';
 import { mcpRpc } from '../llm/mcp-http';
-import { filesFor } from '../pipeline/fetch/fetch.service';
-import { CAPABILITIES, CHART_CAPABILITIES, Capability } from './capabilities';
-import { runTool } from '../research/tools';
-import { runLabel } from '../labels/run';
-import { defaultEmbedder } from '../pipeline/stories/embedder';
-import { searchCorpus } from '../storage/search';
+import { MAX_K, searchCorpus } from '../storage/search';
 import {
   authenticateWorkspace,
   jsonError,
   McpReply,
   RateLimit,
 } from './mcp-access';
-import { VISIBLE_SQL } from '../projects/visibility';
 
 type Q = Pick<Pool, 'query'>;
 
 export const GATEWAY_CONFIG = {
-  maxResultChars: 30_000,
+  /** search_news: most headlines in one call (offset fetches the next ones, up to MAX_K). */
+  searchPage: 100,
+  /** Room for a full page of headlines and their URLs. */
+  maxResultChars: 60_000,
 };
 const G = GATEWAY_CONFIG;
 
@@ -75,74 +71,6 @@ function int(
     fail(`${field} must be a whole number ${min}-${max}`);
   return v as number;
 }
-const uuid = (v: unknown, field: string) => {
-  const s = typeof v === 'string' ? v.trim() : '';
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
-  )
-    fail(`${field} must be an id from list_projects`);
-  return s;
-};
-
-async function ownProject(c: Ctx, projectId: string): Promise<string> {
-  const { rows } = await c.db.query<{ id: string }>(
-    `SELECT id FROM project p WHERE id = $1 AND ${VISIBLE_SQL('p', '$2')} AND archived_at IS NULL`,
-    [projectId, c.orgId],
-  );
-  if (!rows[0]) fail('project not found in this workspace (see list_projects)');
-  return rows[0].id;
-}
-
-// ---------------------------------------------------------------- project status
-/** Backfill progress and article counts, the same numbers as the sidebar and the ingest route. */
-interface StatusRow {
-  id: string;
-  name: string;
-  description: string | null;
-  backfill_days: number;
-  fetch_paused: boolean;
-  launched_at: Date | null;
-  created_at: Date;
-  buckets: number;
-  articles: number;
-  files_done: number;
-}
-
-async function projectStatus(c: Ctx, projectId?: string) {
-  const { rows } = await c.db.query<StatusRow>(
-    `SELECT p.id, p.name, p.description, p.backfill_days, p.fetch_paused, p.launched_at, p.created_at,
-            (SELECT count(*)::int FROM project_bucket b WHERE b.project_id = p.id) AS buckets,
-            (SELECT count(*)::int FROM article a WHERE a.project_id = p.id) AS articles,
-            (SELECT count(*)::int FROM ingest_log l WHERE l.project_id = p.id AND l.status IN ('ok','missing','error')
-               AND l.file_time >= now() - make_interval(days => p.backfill_days)) AS files_done
-       FROM project p
-      WHERE ${VISIBLE_SQL('p', '$1')} AND p.archived_at IS NULL AND ($2::uuid IS NULL OR p.id = $2)
-      ORDER BY p.created_at DESC`,
-    [c.orgId, projectId ?? null],
-  );
-  return rows.map((p) => {
-    const total = filesFor(p.backfill_days);
-    const status = !p.launched_at
-      ? 'draft'
-      : p.fetch_paused
-        ? 'paused'
-        : p.files_done < total - 2 // the newest 15-min file is "missing" for a moment
-          ? 'backfilling'
-          : 'running';
-    return {
-      projectId: p.id,
-      name: p.name,
-      description: p.description,
-      kind: p.buckets ? 'semantic' : 'zones/markets',
-      status,
-      backfillDays: p.backfill_days,
-      backfillProgress:
-        Math.round(Math.min(1, p.files_done / total) * 100) / 100,
-      articles: p.articles,
-      createdAt: p.created_at,
-    };
-  });
-}
 
 // ---------------------------------------------------------------- tools
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
@@ -156,74 +84,21 @@ interface Tool extends McpTool {
   run(c: Ctx, a: Record<string, unknown>): Promise<unknown>;
 }
 
-const TOOLS: Tool[] = [
-  {
-    name: 'list_projects',
-    description:
-      "The workspace's projects with status (backfilling / running / paused / draft), backfill progress and article counts.",
-    inputSchema: obj({}),
-    run: (c) => projectStatus(c),
-  },
-  {
-    name: 'get_project_status',
-    description:
-      "One project's backfill progress (0-1) and article count. Call it after create_project to tell the user how far along it is.",
-    inputSchema: obj({ projectId: { type: 'string' } }, ['projectId']),
-    run: async (c, a) =>
-      (
-        await projectStatus(
-          c,
-          await ownProject(c, uuid(a.projectId, 'projectId')),
-        )
-      )[0],
-  },
-];
-
-/** The steward's read and chart tools, for outside agents. MCP calls share no state, so there are
- * no story-A names: results carry raw ids, and ids passed back are the same ids. Every call names
- * its project, checked against the token's workspace. */
-/** Steward tools that research/tools.ts doesn't run (yet). */
-const NOT_IN_RUNTOOL = new Set(['listStorylines', 'getStorylineHistory']);
-function dataTool(cap: Capability, chart: boolean): Tool {
-  const schema = JSON.parse(
-    JSON.stringify(cap.inputSchema).replace(/(story|storyline) name from an earlier result, e\.g\. (story|line)-A/g, '$1 id from an earlier result'),
-  );
-  schema.properties = { projectId: { type: 'string', description: 'from list_projects' }, ...schema.properties };
-  schema.required = ['projectId', ...(schema.required ?? [])];
-  const description = cap.description
-    .replace(/story-A/g, 'a story id')
-    .replace(/\b(getStory|searchHeadlines|listIncidents|getStorylineHistory)\b/g, (m) => `project_${m}`);
-  return {
-    name: chart ? cap.name : `project_${cap.name}`,
-    description,
-    inputSchema: schema,
-    async run(c, a) {
-      const { projectId, ...rest } = a;
-      const id = await ownProject(c, uuid(projectId, 'projectId'));
-      if (chart) return runLabel(c.db, id, cap.name.replace(/^chart_/, ''), rest);
-      return runTool({ pool: c.db, projectId: id, embedder: defaultEmbedder() }, cap.name, rest);
-    },
-  };
-}
-TOOLS.push(
-  ...CAPABILITIES.filter((x) => !NOT_IN_RUNTOOL.has(x.name)).map((x) => dataTool(x, false)),
-  ...CHART_CAPABILITIES.map((x) => dataTool(x, true)),
-);
-
 /**
  * search_news: the shared 15-day headline corpus (storage/search.ts). Global, not org-scoped, so
- * no ownProject check; the workspace token is still required and the search is logged against
+ * there is nothing to check per workspace; the workspace token is still required and the search is logged against
  * the workspace (corpus_query.organization_id, source 'mcp').
  */
-TOOLS.push({
+const SEARCH_NEWS: Tool = {
   name: 'search_news',
   description:
-    'Search the last 15 days of English news headlines worldwide (GDELT, all topics, not limited to the ' +
-    "workspace's projects). Ask in plain English; a time window in the question ('last 3 days', 'since " +
+    'Search the last 15 days of English news headlines worldwide (GDELT, all topics). ' +
+    "Ask in plain English; a time window in the question ('last 3 days', 'since " +
     "Monday', 'this week') is applied, otherwise 15 days. Returns the best-matching headlines (newest " +
     'article per headline, with source, URL, date and how many outlets ran it), best match first. ' +
-    "Read them and summarize yourself. Use it for 'what's happening with X'; use the project_* tools for a " +
-    "project's own saved data.",
+    `To collect more than one page, keep calling with next_offset (up to ${MAX_K} headlines in all); the ` +
+    'further down, the looser the match. ' +
+    "Read them and summarize yourself. Use it for 'what's happening with X'.",
   inputSchema: obj(
     {
       question: {
@@ -243,8 +118,15 @@ TOOLS.push({
       k: {
         type: 'integer',
         minimum: 1,
-        maximum: 50,
-        description: 'number of headlines to return (default 30)',
+        maximum: G.searchPage,
+        description: `headlines per call (default 30, max ${G.searchPage})`,
+      },
+      offset: {
+        type: 'integer',
+        minimum: 0,
+        maximum: MAX_K - 1,
+        description:
+          'skip this many: pass next_offset from the last result, with the same question and days, to get the next page',
       },
     },
     ['question'],
@@ -253,8 +135,10 @@ TOOLS.push({
     const question = str(a.question, 'question', 300);
     if (question.length < 3) fail('question must be at least 3 characters');
     const days = int(a.days, 'days', 1, 15);
-    const k = int(a.k, 'k', 1, 50, 30);
-    const r = await searchCorpus(question, { days, k });
+    const k = int(a.k, 'k', 1, G.searchPage, 30);
+    const offset = int(a.offset, 'offset', 0, MAX_K - 1, 0);
+    const end = Math.min(MAX_K, offset + k);
+    const r = await searchCorpus(question, { days, k: end });
     if (r.query_id)
       await c.db.query(
         `UPDATE corpus_query SET organization_id = $2, source = 'mcp' WHERE id = $1`,
@@ -266,19 +150,22 @@ TOOLS.push({
       days: r.days,
       from: r.from,
       to: r.to,
-      results: r.results.map(
-        ({ n, title, source, url, published_at, copies }) => ({
+      ...(r.results.length === end && end < MAX_K ? { next_offset: end } : {}),
+      results: r.results
+        .slice(offset)
+        .map(({ n, title, source, url, published_at, copies }) => ({
           n,
           title,
           source,
           url,
           published_at,
           copies,
-        }),
-      ),
+        })),
     };
   },
-});
+};
+
+const TOOLS: Tool[] = [SEARCH_NEWS];
 
 /** Thrown errors become tool errors the calling agent can read and fix. */
 function gatewayHandler(c: Ctx): McpHandler {
@@ -296,7 +183,7 @@ function gatewayHandler(c: Ctx): McpHandler {
           args && typeof args === 'object' && !Array.isArray(args)
             ? (args as Record<string, unknown>)
             : {};
-        const text = JSON.stringify(await t.run(c, a), null, 1) ?? 'null';
+        const text = JSON.stringify(await t.run(c, a)) ?? 'null';
         return {
           text:
             text.length > G.maxResultChars

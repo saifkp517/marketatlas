@@ -2,27 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutGrid, Menu, MessageSquare, MoreHorizontal, PanelLeft, Plug, Users, X, type LucideIcon } from "lucide-react";
+import { Menu, MoreHorizontal, PanelLeft, Plug, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
-import { InviteBell } from "@/components/invite-bell";
 import { Logo } from "@/components/logo";
 import { MenuDivider, MenuItem, Popover } from "@/components/popover";
 import { Splash } from "@/components/splash";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { authClient, needsSetup } from "@/lib/auth-client";
-import { chainHref, useChains } from "@/lib/chains";
-import { isSupplyChain, STATUS_DOT, statusLabel, useProjects, type Project } from "@/lib/projects";
-import { DOCK_ENABLED, DOCK_WIDTH, setDock, useDock } from "@/components/chat-dock";
-
-const NAV: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/", label: "Chat", icon: MessageSquare },
-  { href: "/projects", label: "Projects", icon: LayoutGrid },
-];
-const SETTINGS: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/settings/members", label: "Members", icon: Users },
-  { href: "/settings/agent", label: "Connect your agent", icon: Plug },
-];
+import { CHAT_CHANGED, CHAT_DELETED, CHAT_OPEN, openChatKey, store, workspaceChatApi, type ChatChanged } from "@/lib/chat";
+import { DOCK_WIDTH, useDock } from "@/components/chat-dock";
 
 // Desktop sidebar: full (220px) or a 56px icon rail. Remembered per browser.
 const RAIL_KEY = "ma.sidebar.rail";
@@ -34,15 +23,12 @@ function readRail() {
   }
 }
 
-const isDesktop = () => window.matchMedia("(min-width: 768px)").matches;
-
 type User = { id: string; name: string; email: string };
 
-// Frame for every signed-in page: top navbar (logo, workspace, bell) and sidebar (nav, profile).
+// Frame for every signed-in page: top navbar (where you are) and sidebar (nav, profile).
 // Sends signed-out users to sign-in and first-time users to setup.
 // `bleed` drops the page padding and scroll so a page (the map editor) can fill the whole area.
-// `wide` keeps the padding but lets the page grow past the reading width (supply-chain graph).
-export function AppShell({ children, bleed, wide }: { children: (user: User) => ReactNode; bleed?: boolean; wide?: boolean }) {
+export function AppShell({ children, bleed }: { children: (user: User) => ReactNode; bleed?: boolean }) {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   // Next keeps pages alive, so the cached session can predate setup finishing.
@@ -69,7 +55,7 @@ export function AppShell({ children, bleed, wide }: { children: (user: User) => 
   if (isPending || !session || !user) return <Splash />;
 
   return (
-    <Frame user={user} bleed={bleed} wide={wide}>
+    <Frame user={user} bleed={bleed}>
       {children(user)}
     </Frame>
   );
@@ -77,14 +63,12 @@ export function AppShell({ children, bleed, wide }: { children: (user: User) => 
 
 // Fixed navbar on top, fixed sidebar on the left; only the content scrolls.
 // Below md the sidebar becomes a slide-over drawer opened from the navbar.
-function Frame({ user, children, bleed, wide }: { user: User; children: ReactNode; bleed?: boolean; wide?: boolean }) {
+function Frame({ user, children, bleed }: { user: User; children: ReactNode; bleed?: boolean }) {
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
   const [rail, setRail] = useState(readRail);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const router = useRouter();
   const docked = useDock();
-  const dockProject = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1] ?? null;
   const toggleRail = () =>
     setRail((r) => {
       try {
@@ -156,7 +140,8 @@ function Frame({ user, children, bleed, wide }: { user: User; children: ReactNod
       {/* The page sits in an inset panel on the darker frame: no full-width rules between nav and page. */}
       <div className="flex min-w-0 flex-1 flex-col p-0 md:py-2 md:pr-2">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-xl md:border md:border-line">
-          <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line/50 px-2 sm:px-4">
+          {/* The chat has its own title row, so on it this bar is only the phone's menu button. */}
+          <div className={`flex h-12 shrink-0 items-center gap-1 border-b border-line/50 px-2 sm:px-4 ${pathname === "/" ? "md:hidden" : ""}`}>
             <button
               ref={menuButton}
               type="button"
@@ -168,28 +153,13 @@ function Frame({ user, children, bleed, wide }: { user: User; children: ReactNod
               <Menu size={16} strokeWidth={1.5} />
             </button>
             <Crumbs pathname={pathname} />
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  DOCK_ENABLED && isDesktop() ? setDock() : router.push(dockProject ? `/?project=${dockProject}` : "/")
-                }
-                aria-label={docked ? "Close chat" : "Open chat"}
-                aria-pressed={docked}
-                title="Chat"
-                className={`grid h-8 w-8 place-items-center rounded-md transition-colors ${docked ? "bg-surface-3 text-fg" : "text-fg-3 hover:bg-surface-3 hover:text-fg"}`}
-              >
-                <MessageSquare size={16} strokeWidth={1.5} />
-              </button>
-              <InviteBell />
-            </div>
           </div>
           {bleed ? (
             <main className="relative min-h-0 flex-1 overflow-hidden">{children}</main>
           ) : (
             <main className="relative min-h-0 flex-1 overflow-y-auto">
               <div className="px-4 py-8 sm:px-8 md:px-10 md:py-9">
-                <div className={`mx-auto ${wide ? "max-w-[1440px]" : "max-w-[1120px]"}`}>{children}</div>
+                <div className="mx-auto max-w-[1120px]">{children}</div>
               </div>
             </main>
           )}
@@ -232,27 +202,8 @@ function SidebarTop({ rail, onToggle }: { rail: boolean; onToggle: () => void })
 
 // Where you are, in the panel's top bar: section, then the page.
 function Crumbs({ pathname }: { pathname: string }) {
-  const { projects } = useProjects();
-  const pid = /^\/projects\/([0-9a-f-]{36})/.exec(pathname)?.[1];
-  const found = pid ? projects?.find((p) => p.id === pid) : undefined;
-  const project = found?.name;
-  const chains = useChains();
-  const cid = /^\/chains\/([0-9a-f-]{36})/.exec(pathname)?.[1];
-  const trail: string[] = pathname === "/"
-    ? ["Chat"]
-    : pathname === "/projects"
-      ? ["Projects"]
-    : pathname.startsWith("/chat")
-        ? ["Chat"]
-        : pathname.startsWith("/settings/agent")
-          ? ["Settings", "Connect your agent"]
-          : pathname.startsWith("/settings")
-            ? ["Settings"]
-            : cid
-              ? ["Supply chains", chains?.chains.find((c) => c.id === cid)?.name ?? "Supply chain"]
-              : pid
-              ? [found && isSupplyChain(found) ? "Supply chains" : "Projects", project ?? "Project"]
-              : [];
+  const trail: string[] =
+    pathname === "/" ? ["MarketAtlas"] : pathname.startsWith("/settings/agent") ? ["Connect your agent"] : pathname.startsWith("/settings") ? ["Settings"] : [];
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 px-1 text-[13px]">
       {trail.map((t, i) => (
@@ -277,21 +228,8 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <nav aria-label="Main" className={`flex min-h-0 flex-col gap-0.5 overflow-y-auto py-4 ${rail ? "px-2" : "px-3"}`}>
-        {/* Future items (Reports, Workers, Sources, Alerts) go here, above Settings. */}
-        <SidebarSupplyChains pathname={pathname} rail={rail} />
-        {rail ? <span aria-hidden className="mx-2 my-3 border-t border-line/60" /> : <span aria-hidden className="h-4" />}
-        {NAV.map((item) => (
-          <NavLink key={item.href} {...item} rail={rail} active={item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)} />
-        ))}
-        <SidebarProjects pathname={pathname} rail={rail} />
-        {rail ? (
-          <span aria-hidden className="mx-2 my-3 border-t border-line/60" />
-        ) : (
-          <p className="px-2.5 pt-5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">Settings</p>
-        )}
-        {SETTINGS.map((item) => (
-          <NavLink key={item.href} {...item} rail={rail} active={pathname.startsWith(item.href)} />
-        ))}
+        <NavLink href="/settings/agent" label="Connect your agent" icon={Plug} rail={rail} active={pathname.startsWith("/settings/agent")} />
+        {!rail && <RecentChats />}
       </nav>
       <div className={`mt-auto pb-3 ${rail ? "px-2" : "px-3"}`}>
         <Popover
@@ -370,56 +308,78 @@ export function PageHeader({
   );
 }
 
-// One click to any project; the dot is its status (grey draft/paused, amber backfilling, green running).
-function SidebarProjects({ pathname, rail }: { pathname: string; rail: boolean }) {
-  const { projects } = useProjects();
+// Past conversations. On the chat page that page announces its list and opens what is clicked;
+// elsewhere the list is read here and a click goes to the chat.
+function RecentChats() {
+  const onChat = usePathname() === "/";
+  const router = useRouter();
+  const { data: org } = authClient.useActiveOrganization();
+  const orgId = org?.id;
+  const [chats, setChats] = useState<ChatChanged>({ sessions: [], current: null });
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (onChat) {
+      const on = (e: Event) => setChats((e as CustomEvent<ChatChanged>).detail);
+      window.addEventListener(CHAT_CHANGED, on);
+      return () => window.removeEventListener(CHAT_CHANGED, on);
+    }
+    if (!orgId) return;
+    let live = true;
+    void workspaceChatApi(orgId)
+      .sessions()
+      .then(({ data }) => live && data && setChats({ sessions: data, current: null }));
+    return () => {
+      live = false;
+    };
+  }, [onChat, orgId]);
+
+  function openChat(id: string) {
+    if (onChat) return void window.dispatchEvent(new CustomEvent(CHAT_OPEN, { detail: id }));
+    if (orgId) store(openChatKey(orgId), id);
+    router.push("/");
+  }
+
+  async function remove(id: string, title: string) {
+    if (!orgId || !confirm(`Delete “${title}”? This can't be undone.`)) return;
+    setError(null);
+    const { error } = await workspaceChatApi(orgId).remove(id);
+    if (error) return setError(error.message);
+    setChats((c) => ({ ...c, sessions: c.sessions.filter((s) => s.id !== id) }));
+    window.dispatchEvent(new CustomEvent(CHAT_DELETED, { detail: id }));
+  }
+
+  if (!chats.sessions.length) return null;
   return (
     <>
-      {rail ? (
-        <span aria-hidden className="mx-2 my-3 border-t border-line/60" />
-      ) : (
-        <p className="px-2.5 pt-5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">News projects</p>
+      <p className="px-2.5 pt-5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">Recent chats</p>
+      {chats.sessions.map((c) => {
+        const title = c.title ?? "Untitled";
+        const current = c.id === chats.current;
+        return (
+          <div key={c.id} className={`group flex h-8 shrink-0 items-center rounded-md transition-colors ${current ? "bg-surface-3 text-fg" : "text-fg-3 hover:bg-surface-2 hover:text-fg"}`}>
+            <button type="button" aria-current={current ? "true" : undefined} title={title} onClick={() => openChat(c.id)} className="h-full min-w-0 flex-1 truncate rounded-md pl-2.5 text-left text-[13px]">
+              {title}
+            </button>
+            <button
+              type="button"
+              onClick={() => void remove(c.id, title)}
+              aria-label={`Delete ${title}`}
+              title="Delete chat"
+              className="grid size-8 shrink-0 place-items-center rounded-md text-fg-4 transition-opacity hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+            >
+              <Trash2 size={13} strokeWidth={1.75} aria-hidden />
+            </button>
+          </div>
+        );
+      })}
+      {error && (
+        <p role="alert" className="px-2.5 pt-1.5 text-[12px] text-danger">
+          {error}
+        </p>
       )}
-      {projects
-        ?.filter((p) => !isSupplyChain(p))
-        .map((p) => <ProjectLink key={p.id} p={p} pathname={pathname} rail={rail} />)}
+      <p className="px-2.5 pt-1.5 text-[11.5px] leading-snug text-fg-4">Deleted after 10 days without a message.</p>
     </>
-  );
-}
-
-// Supply chains come first: the main product, shared with every user (not org projects).
-// The dot is lit when the chain had events on its graph in the last 24h.
-function SidebarSupplyChains({ pathname, rail }: { pathname: string; rail: boolean }) {
-  const data = useChains();
-  const chains = data?.chains ?? [];
-  return (
-    <>
-      {!rail && <p className="px-2.5 pb-1.5 font-mono text-[10px] tracking-[0.1em] text-fg-4 uppercase">Supply chains</p>}
-      {chains.map((c) => (
-        <NavLink
-          key={c.id}
-          href={chainHref(c.id)}
-          label={c.name}
-          active={pathname.startsWith(chainHref(c.id))}
-          dot={c.eventsToday ? "bg-amber" : undefined}
-          dotLabel={c.eventsToday ? `${c.eventsToday} events in the last 24h` : undefined}
-          rail={rail}
-        />
-      ))}
-    </>
-  );
-}
-
-function ProjectLink({ p, pathname, rail }: { p: Project; pathname: string; rail: boolean }) {
-  return (
-    <NavLink
-      href={`/projects/${p.id}`}
-      label={p.name}
-      active={pathname.startsWith(`/projects/${p.id}`)}
-      dot={STATUS_DOT[p.status]}
-      dotLabel={statusLabel(p)}
-      rail={rail}
-    />
   );
 }
 
@@ -427,16 +387,12 @@ function NavLink({
   href,
   label,
   active,
-  dot,
-  dotLabel,
   icon: Icon,
   rail,
 }: {
   href: string;
   label: string;
   active: boolean;
-  dot?: string;
-  dotLabel?: string;
   icon?: LucideIcon;
   rail?: boolean;
 }) {
@@ -446,7 +402,7 @@ function NavLink({
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        aria-label={dotLabel ? `${label}, ${dotLabel}` : label}
+        aria-label={label}
         title={label}
         className={`relative grid h-9 w-full place-items-center rounded-md transition-colors ${tone}`}
       >
@@ -455,7 +411,6 @@ function NavLink({
         ) : (
           <span className="text-[13px]">{label.trim().charAt(0).toUpperCase() || "?"}</span>
         )}
-        {dot && <span aria-hidden className={`absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full ${dot}`} />}
       </Link>
     );
   return (
@@ -467,9 +422,6 @@ function NavLink({
       <span className="flex min-w-0 items-center gap-2.5">
         {Icon && <Icon size={15} strokeWidth={1.6} aria-hidden className="shrink-0" />}
         <span className="truncate">{label}</span>
-      </span>
-      <span className="flex shrink-0 items-center">
-        {dot && <span title={dotLabel} aria-label={dotLabel} className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
       </span>
     </Link>
   );

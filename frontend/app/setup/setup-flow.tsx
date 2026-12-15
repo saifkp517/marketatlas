@@ -257,7 +257,7 @@ function Workspace({
 
   return (
     <>
-      <Title title="Name your workspace" sub="Projects, alerts and teammates live here. You can change it later." />
+      <Title title="Name your workspace" sub="Your chats and teammates live here. You can change it later." />
       <form onSubmit={submit} noValidate className="flex flex-col gap-3">
         <label htmlFor="workspace" className="sr-only">
           Workspace name

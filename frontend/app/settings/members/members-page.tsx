@@ -255,7 +255,7 @@ function Members({ userId }: { userId: string }) {
           <h2 className="text-[22px] leading-tight tracking-[-0.02em] text-fg">
             It&apos;s just you here,
             <br />
-            <span className="text-fg-3">invite your team to share projects and alerts.</span>
+            <span className="text-fg-3">invite your team to search with you.</span>
           </h2>
           <div className="mt-6">{inviteCard}</div>
         </div>
