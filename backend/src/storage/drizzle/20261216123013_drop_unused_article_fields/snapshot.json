@@ -1,0 +1,145 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "90ab89aa-535f-4eda-aeec-d878b21a8755",
+  "prevIds": [
+    "78c66c2f-bcc4-4a2c-958e-d8310313bf04"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "locations"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.locations",
+        "n|col|public.corpus_article.locations",
+        "e|col|public.corpus_article.locations"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "themes"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.themes",
+        "n|col|public.corpus_article.themes",
+        "e|col|public.corpus_article.themes"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "gkg_record_id"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.gkg_record_id",
+        "n|col|public.corpus_article.gkg_record_id",
+        "e|col|public.corpus_article.gkg_record_id"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "orgs"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.orgs",
+        "n|col|public.corpus_article.orgs",
+        "e|col|public.corpus_article.orgs"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "persons"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.persons",
+        "n|col|public.corpus_article.persons",
+        "e|col|public.corpus_article.persons"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_article",
+        "tone"
+      ],
+      "writes": [
+        "s|col|public.corpus_article.tone",
+        "n|col|public.corpus_article.tone",
+        "e|col|public.corpus_article.tone"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_article",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"corpus_article\",\"locations\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"corpus_article\",\"themes\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"corpus_article\",\"gkg_record_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"corpus_article\",\"orgs\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"corpus_article\",\"persons\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"corpus_article\",\"tone\"]"
+    }
+  ]
+}

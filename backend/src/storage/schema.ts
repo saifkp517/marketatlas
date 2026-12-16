@@ -13,16 +13,7 @@ import {
   text,
   timestamp,
   uuid,
-  real,
 } from 'drizzle-orm/pg-core';
-import type { ArticleLocation } from '../db/schema';
-
-/** A geocoded place; adm1 and fid (GDELT feature id) on rows ingested since 12 Dec 2026. */
-export interface CorpusLocation extends ArticleLocation {
-  adm1?: string;
-  fid?: string;
-}
-
 /** One row per distinct normalized headline. title_hash = first 8 bytes of sha256, signed. */
 export const corpusTitle = pgTable(
   'corpus_title',
@@ -65,19 +56,6 @@ export const corpusArticle = pgTable(
     url: text('url').notNull(),
     source: text('source').notNull(),
     publishedAt: timestamp('published_at', { withTimezone: true }).notNull(),
-    locations: jsonb('locations').$type<CorpusLocation[]>().notNull(),
-    themes: text('themes').array().notNull(),
-    /** GKG record id (null on rows ingested before it was kept) */
-    gkgRecordId: text('gkg_record_id'),
-    orgs: text('orgs')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
-    persons: text('persons')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
-    tone: real('tone'),
   },
   (t) => [
     index('corpus_article_published_at_idx').on(t.publishedAt),

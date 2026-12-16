@@ -1,5 +1,6 @@
 /**
  * Corpus ingest of one GKG file, and expiry. Every English headline is kept, no topic filter.
+ * Of each line only the link, outlet, title and country codes are stored; the rest is dropped here.
  * The file is streamed line by line (stream.ts) and written in batches of BATCH records;
  * dedup lives in Postgres (primary keys on url_hash and title_hash), so nothing is held in app
  * memory across batches. English = not machine-translated
@@ -7,8 +8,6 @@
  */
 import type { Pool } from 'pg';
 import { parseLine, isLatinTitle } from './gkg';
-import type { Location } from './gkg';
-import type { CorpusLocation } from './schema';
 import { gkgUrl, stampToDate } from './gdelt';
 import type { OpenLines } from './stream';
 import { hash64, normalizeTitle, normalizeUrl, wordCount } from './normalize';
@@ -62,29 +61,6 @@ class Batch {
 
 const jsonArray = (xs: Iterable<string>) => `[${[...xs].join(',')}]`;
 
-/** Geocoded places, one per name (as fetch/extract articleLocations), plus adm1 and feature id
- * so the classifier can match zones on corpus rows exactly as on GKG lines. */
-export function corpusLocations(locs: Location[]): CorpusLocation[] {
-  const out = new Map<string, CorpusLocation>();
-  for (const l of locs)
-    if (l.lat !== null && l.lon !== null && !out.has(l.name))
-      out.set(l.name, {
-        name: l.name,
-        cc: l.cc,
-        type: l.type,
-        lat: l.lat,
-        lon: l.lon,
-        ...(l.adm1 ? { adm1: l.adm1 } : {}),
-        ...(l.feature_id ? { fid: l.feature_id } : {}),
-      });
-  return [...out.values()];
-}
-
-/** Distinct GDELT (FIPS) country codes of an article's locations. */
-export const locationCountries = (locs: { cc?: string | null }[]) => [
-  ...new Set(locs.map((l) => l.cc).filter((c): c is string => !!c)),
-];
-
 /** Ingests one file and logs it in corpus_ingest_log. null when GDELT has no such file yet. */
 export async function ingestFile(
   pool: Pool,
@@ -113,21 +89,14 @@ export async function ingestFile(
     if (!title || wordCount(title) < MIN_WORDS || !rec.url) continue;
     const norm = normalizeTitle(title);
     if (!norm) continue;
-    const locations = corpusLocations(rec.locations);
     batch.add(
       hash64(normalizeUrl(rec.url)),
       hash64(norm),
       title,
-      locationCountries(locations),
+      rec.countries,
       {
         url: rec.url,
         source: rec.source,
-        locations,
-        themes: [...rec.themes].filter(Boolean).sort(),
-        gkg_record_id: rec.gkg_record_id,
-        orgs: [...new Set(rec.orgs)].filter(Boolean).sort(),
-        persons: [...new Set(rec.persons)].filter(Boolean).sort(),
-        tone: rec.tone,
       },
     );
     if (batch.records >= BATCH) {
@@ -187,13 +156,10 @@ async function writeBatch(pool: Pool, b: Batch, at: string, c: FileCounts) {
       ],
     );
     const a = await client.query(
-      `INSERT INTO corpus_article (url_hash, title_hash, url, source, published_at, locations, themes,
-         gkg_record_id, orgs, persons, tone)
-       SELECT r.url_hash, r.title_hash, r.url, r.source, $2::timestamptz, r.locations, r.themes,
-              r.gkg_record_id, coalesce(r.orgs, '{}'), coalesce(r.persons, '{}'), r.tone
+      `INSERT INTO corpus_article (url_hash, title_hash, url, source, published_at)
+       SELECT r.url_hash, r.title_hash, r.url, r.source, $2::timestamptz
        FROM jsonb_to_recordset($1::jsonb)
-         AS r(url_hash bigint, title_hash bigint, url text, source text, locations jsonb, themes text[],
-              gkg_record_id text, orgs text[], persons text[], tone real)
+         AS r(url_hash bigint, title_hash bigint, url text, source text)
        ON CONFLICT (url_hash) DO NOTHING`,
       [jsonArray(b.articles.values()), at],
     );
