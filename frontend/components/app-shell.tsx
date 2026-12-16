@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, MoreHorizontal, PanelLeft, Plug, Trash2, X, type LucideIcon } from "lucide-react";
+import { Menu, MessageSquare, MoreHorizontal, PanelLeft, Plug, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { Logo } from "@/components/logo";
@@ -228,6 +228,7 @@ function SidebarBody({ user, rail = false }: { user: User; rail?: boolean }) {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <nav aria-label="Main" className={`flex min-h-0 flex-col gap-0.5 overflow-y-auto py-4 ${rail ? "px-2" : "px-3"}`}>
+        <NavLink href="/" label="Chat" icon={MessageSquare} rail={rail} active={pathname === "/"} />
         <NavLink href="/settings/agent" label="Connect your agent" icon={Plug} rail={rail} active={pathname.startsWith("/settings/agent")} />
         {!rail && <RecentChats />}
       </nav>
