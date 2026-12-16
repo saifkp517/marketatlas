@@ -37,7 +37,7 @@ jobs:
       TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
       PORT: ${{ secrets.VPS_PORT || 22 }}
     steps:
-      # Built here, not on the VPS: nest build runs out of memory on a 512 MB droplet.
+      # Installed and built here, not on the VPS: both need more memory than a 512 MB droplet has.
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -46,7 +46,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - name: Build backend
         working-directory: backend
-        run: npm ci && npm run build && tar czf ../dist.tgz dist
+        run: npm ci && npm run build && npm prune --omit=dev --no-audit --no-fund && tar czf ../release.tgz dist node_modules
 
       - name: SSH setup
         run: |
@@ -72,5 +72,5 @@ jobs:
 
       - name: Ship build and restart
         run: |
-          scp -i ~/.ssh/id_deploy -P "$PORT" dist.tgz "$TARGET:marketatlas/backend/dist.tgz"
+          scp -i ~/.ssh/id_deploy -P "$PORT" release.tgz "$TARGET:marketatlas/backend/release.tgz"
           ssh -i ~/.ssh/id_deploy -p "$PORT" "$TARGET" "bash marketatlas/deploy/deploy.sh"

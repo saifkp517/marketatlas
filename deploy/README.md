@@ -1,7 +1,8 @@
 # Deploy
 
-Push to `main` (touching `backend/` or `deploy/`) -> GitHub Actions checks the backend, SSHes to
-the VPS, pulls, builds the backend (pm2) and runs migrations. The waitlist page is hosted on
+Push to `main` (touching `backend/` or `deploy/`) -> GitHub Actions installs the packages, builds the
+backend and copies both to the VPS as one file. The VPS unpacks it, runs the migrations and restarts
+(pm2); it never installs or builds. If the new version does not start, the previous one is put back. The waitlist page is hosted on
 Vercel; the VPS only serves the API at https://marketatlas.duckdns.org.
 
 Vercel env var for the waitlist project: `VITE_WAITLIST_URL=https://marketatlas.duckdns.org/api/waitlist`.
