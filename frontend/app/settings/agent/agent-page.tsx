@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, t
 import { AppShell } from "@/components/app-shell";
 import { CodeBlock, CopyButton } from "@/components/copy-button";
 import { api, apiUrl, authClient } from "@/lib/auth-client";
-import { dayLabel } from "@/lib/intel";
 import { input, solid } from "@/lib/ui";
 
 type Token = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null };
@@ -15,7 +14,9 @@ export function AgentPage() {
   return <AppShell>{() => <Agent />}</AppShell>;
 }
 
-const when = (iso: string | null) => (iso ? `${dayLabel(iso, false)}, ${iso.slice(11, 16)} UTC` : "never");
+/** An ISO time -> "27 Nov" (UTC). */
+const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const when = (iso: string | null) => (iso ? `${dayLabel(iso)}, ${iso.slice(11, 16)} UTC` : "never");
 
 const CLIENTS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "code", label: "Claude Code", icon: Terminal },

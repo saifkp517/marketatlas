@@ -3,19 +3,14 @@
  * Claude, Codex, ChatGPT...) fetches headlines from the shared corpus itself instead of going
  * through our chat. One tool, search_news. Arguments are checked and capped.
  *
- * Access is a workspace-scoped personal access token (agent/mcp-access.ts, Scope { orgId }).
+ * Access is a personal access token (agent/mcp-access.ts).
  */
 import { BadRequestException, HttpException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { McpHandler, McpTool } from '../llm/mcp-http';
 import { mcpRpc } from '../llm/mcp-http';
 import { MAX_K, searchCorpus } from '../storage/search';
-import {
-  authenticateWorkspace,
-  jsonError,
-  McpReply,
-  RateLimit,
-} from './mcp-access';
+import { authenticate, jsonError, McpReply, RateLimit } from './mcp-access';
 
 type Q = Pick<Pool, 'query'>;
 
@@ -218,7 +213,7 @@ export class WorkspaceMcp {
     authorization: string | undefined;
     message: unknown;
   }): Promise<McpReply> {
-    const who = await authenticateWorkspace(this.deps.db, a);
+    const who = await authenticate(this.deps.db, a);
     if (!who)
       return jsonError(401, -32001, 'Missing, invalid or revoked token.', {
         'www-authenticate': 'Bearer realm="marketatlas"',

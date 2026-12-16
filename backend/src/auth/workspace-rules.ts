@@ -162,7 +162,7 @@ export const afterHook = createAuthMiddleware(async (ctx) => {
         organizationId: m.organizationId,
         kind: 'member.removed',
         title: `You were removed from ${org}`,
-        body: `${actorName(session)} removed you from ${org}. You no longer have access to its projects and alerts.`,
+        body: `${actorName(session)} removed you from ${org}. You no longer have access to it.`,
       });
       break;
     }

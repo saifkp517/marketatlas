@@ -1,6 +1,6 @@
 /**
  * The production LLM transport: the Anthropic API (ANTHROPIC_API_KEY), in place of the `claude`
- * CLI the dev machine uses. Same contracts as claude-cli.ts (one call) and claude-agent.ts (one
+ * CLI the dev machine uses. Same contract as claude-agent.ts (one
  * agent turn with tools), so callers never know which one ran. Used only with
  * NODE_ENV=production (backend.ts); it refuses to run anywhere else.
  *
@@ -9,7 +9,6 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { isProduction } from './backend';
-import type { ClaudeCall, ClaudeReply } from './claude-cli';
 import {
   AgentCancelled,
   type AgentRunner,
@@ -93,35 +92,6 @@ function refused(m: Msg): Error | null {
   if (m.stop_reason !== 'refusal') return null;
   const d = m.stop_details;
   return new Error(`model declined${d?.category ? ` (${d.category})` : ''}`);
-}
-
-/** runClaude over the API: one request, plus continuations while a server tool pauses the turn. */
-export async function runClaudeApi(c: ClaudeCall): Promise<ClaudeReply> {
-  const messages: Param[] = [{ role: 'user', content: c.prompt }];
-  const tools = serverTools(c.tools);
-  const usage = zero();
-  for (let i = 0; i < 5; i++) {
-    const m = await api().beta.messages.create(
-      {
-        model: c.model,
-        max_tokens: 16000,
-        system: c.system,
-        messages,
-        ...(tools.length ? { tools } : {}),
-        ...fallback(c.model),
-      },
-      { timeout: c.timeoutMs ?? 120_000 },
-    );
-    add(usage, m);
-    const r = refused(m);
-    if (r) throw r;
-    if (m.stop_reason === 'pause_turn') {
-      messages.push({ role: 'assistant', content: m.content });
-      continue;
-    }
-    return { text: textOf(m), model: m.model, usage };
-  }
-  throw new Error('turn still paused after 5 continuations');
 }
 
 /** Every {title, url} a web_search result block carries. */

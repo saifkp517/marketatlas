@@ -1,6 +1,6 @@
 name: Deploy
 
-# Every push to main that touches backend/ (Python scripts included) or the deploy files:
+# Every push to main that touches backend/ or the deploy files:
 # check the backend, then update the VPS over SSH.
 on:
   push:

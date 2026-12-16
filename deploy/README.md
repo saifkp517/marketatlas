@@ -25,12 +25,11 @@ Vercel env var for the waitlist project: `VITE_WAITLIST_URL=https://marketatlas.
    EMAIL_FROM=MarketAtlas
    WAITLIST_REPLY_TO=...
    ANTHROPIC_API_KEY=...
-   OPENROUTER_API_KEY=...
+   OPENAI_API_KEY=...
    ```
-   pm2 runs the backend with `NODE_ENV=production` (`deploy/ecosystem.config.cjs`): Jev
-   classifies headlines and the Anthropic API answers everything else, so the VPS needs no
-   claude CLI. The backend will not start without both keys. Development uses `claude -p` for
-   both and no keys.
+   pm2 runs the backend with `NODE_ENV=production` (`deploy/ecosystem.config.cjs`): the chat uses
+   the Anthropic API, so the VPS needs no claude CLI, and the backend will not start without that
+   key. Search needs the OpenAI key. Development uses `claude -p` and no Anthropic key.
 3. pm2 (if missing): `npm i -g pm2 && pm2 startup` (run the command it prints).
 4. nginx site, then HTTPS:
    ```bash

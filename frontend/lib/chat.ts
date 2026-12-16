@@ -2,10 +2,8 @@
 
 import { api, apiUrl } from "@/lib/auth-client";
 
-// Shapes of /api/workspaces/:org/chat and the older /api/workspaces/:org/projects/:project/chat
-// (backend src/projects/chat.controller.ts, src/agent). The steward searches the shared headline
-// corpus and answers each message; what it found comes back as tables (HeadlineTable). Jobs and
-// project charts are from older conversations.
+// Shapes of /api/workspaces/:org/chat (backend src/agent/chat.controller.ts). The agent searches the
+// shared headline corpus and answers each message; what it found comes back as tables (HeadlineTable).
 
 export type Source = { n: number; url: string; title: string; outlet: string | null; date: string; storyId?: string | null };
 /** One search's results, shown as a table under the reply (backend agent/capabilities.ts). */
@@ -23,7 +21,7 @@ export const isTable = (c: ChartSpec): c is HeadlineTable => c.panel === "headli
 export type Check = { checked: boolean; ok: boolean; numbersOk: boolean; linksOk: boolean; problems: string[]; cited: number[] };
 export type Trace = { tool: string; ms: number; error?: string };
 
-export type Session = { id: string; organizationId: string; projectId: string | null; title: string | null; createdAt: string; updatedAt: string };
+export type Session = { id: string; organizationId: string; title: string | null; createdAt: string; updatedAt: string };
 export type StoredMessage = {
   seq: number;
   role: "user" | "assistant";
@@ -35,35 +33,6 @@ export type StoredMessage = {
   charts?: ChartSpec[] | null;
   createdAt: string;
 };
-export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
-export type Job = {
-  id: string;
-  /** The project a research job reads; null for project jobs. */
-  projectId: string | null;
-  /** plan_watcher: a watcher plan from the steward's brief. research, project: from before. */
-  kind: "plan_watcher" | "research" | "project";
-  question: string;
-  status: JobStatus;
-  model: string;
-  costUsd: number | null;
-  error: string | null;
-  createdAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-  deliveredAt: string | null;
-  /** A done project job: the draft's id (opens at /projects/<id>). A running plan_watcher job:
-   * where it is (progress). A done one: the plan. */
-  result?: { projectId?: string; progress?: JobProgress; plan?: { name: string; prompts: string[] } } | null;
-};
-/** A running planning job's step (backend agent/planner.ts PlanProgress). */
-export type JobProgress = {
-  stage: "angles" | "headlines" | "rewrite" | "writing";
-  detail: string;
-  done?: number;
-  total?: number;
-};
-export const jobLabel = (j: Pick<Job, "kind">) => (j.kind === "plan_watcher" ? "Planning" : j.kind === "project" ? "Project draft" : "Research");
-export type JobReport = Job & { text: string | null; rendered: string | null; sources: Source[] | null; check: Check | null };
 export type Turn = {
   text: string;
   rendered: string;
@@ -74,10 +43,7 @@ export type Turn = {
   model: string;
   costUsd: number;
   charts?: ChartSpec[];
-  switchTo?: { id: string; name: string };
 };
-
-export const isRunning = (j: Pick<Job, "status">) => j.status === "queued" || j.status === "running";
 
 export const workspaceChatApi = (orgId: string) => routes(`/api/workspaces/${orgId}/chat`);
 
@@ -86,7 +52,7 @@ function routes(base: string) {
     sessions: () => api<Session[]>(`${base}/sessions`),
     newSession: () => api<Session>(`${base}/sessions`, { method: "POST" }),
     remove: (id: string) => api<{ deleted: boolean }>(`${base}/sessions/${id}`, { method: "DELETE" }),
-    detail: (id: string) => api<{ session: Session; messages: StoredMessage[]; jobs: Job[] }>(`${base}/sessions/${id}`),
+    detail: (id: string) => api<{ session: Session; messages: StoredMessage[] }>(`${base}/sessions/${id}`),
     send: (id: string, message: string) => api<Turn>(`${base}/sessions/${id}/messages`, { method: "POST", body: { message } }),
     /** The same turn, streamed: `onText` gets the reply so far as it is written. */
     sendStream: (id: string, message: string, onText: (soFar: string) => void, onChart?: (c: ChartSpec) => void) =>
@@ -94,9 +60,6 @@ function routes(base: string) {
     /** Runs a table's search again for `limit` headlines. `index` is its place in the message's charts. */
     rerun: (id: string, seq: number, index: number, limit: number) =>
       api<HeadlineTable>(`${base}/sessions/${id}/messages/${seq}/tables/${index}/rerun`, { method: "POST", body: { limit } }),
-    jobs: (id: string) => api<Job[]>(`${base}/sessions/${id}/jobs`),
-    job: (id: string, jobId: string) => api<JobReport>(`${base}/sessions/${id}/jobs/${jobId}`),
-    cancel: (id: string, jobId: string) => api<{ cancelled: boolean; job: Job }>(`${base}/sessions/${id}/jobs/${jobId}/cancel`, { method: "POST" }),
   };
 }
 

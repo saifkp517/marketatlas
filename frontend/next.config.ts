@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     // Members is hidden for now (the page is still in app/settings/members).
     const members = ["/members", "/settings/members"].map((source) => ({ source, destination: "/", permanent: false }));
-    const gone = ["/projects", "/chains", "/watches"].flatMap((p) => [
+    const gone = ["/projects", "/chains", "/watches", "/share"].flatMap((p) => [
       { source: p, destination: "/", permanent: false },
       { source: `${p}/:path*`, destination: "/", permanent: false },
     ]);

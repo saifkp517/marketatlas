@@ -1,6 +1,5 @@
 /**
- * The shared corpus job: the only GDELT downloader; projects classify its files
- * (pipeline/fetch/fetch.service.ts). Runs at startup and then every 15 minutes:
+ * The shared corpus job: the only GDELT downloader. Runs at startup and then every 15 minutes:
  *   1. ingest every GKG file of the last CORPUS_DAYS not yet in corpus_ingest_log, newest first
  *      (normally the newest 1; after downtime or on a fresh database, everything missing).
  *      A file GDELT has not published yet is skipped and picked up next run.
@@ -22,12 +21,12 @@ import {
   parseLastUpdate,
   recentStamps,
   stampToDate,
-} from '../pipeline/fetch/gdelt';
-import { openLines } from '../pipeline/fetch/stream';
+} from './gdelt';
+import { openLines } from './stream';
 import { embedPass, EmbedCall, openAIEmbed, passLine } from './embed';
 import { CORPUS_DAYS, expire, ingestFile } from './ingest';
 
-/** Every 15 minutes: projects read their news from the corpus (pipeline/fetch). */
+/** GDELT publishes a file every 15 minutes. */
 const TICK_MS = 15 * 60 * 1000;
 const LOCK_KEY = 'corpus_ingest';
 

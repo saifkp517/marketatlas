@@ -1,5 +1,5 @@
 // The shared corpus: every English GKG headline of the last 15 days, slimmed and deduplicated,
-// for all projects to backfill from (src/pipeline/corpus/). Not scoped to a project or workspace.
+// searched by the chat and the MCP. Not scoped to a workspace.
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -17,7 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { ArticleLocation } from '../db/schema';
 
-/** A geocoded place; adm1 and fid (GDELT feature id) on rows ingested since projects read the corpus. */
+/** A geocoded place; adm1 and fid (GDELT feature id) on rows ingested since 12 Dec 2026. */
 export interface CorpusLocation extends ArticleLocation {
   adm1?: string;
   fid?: string;
@@ -67,7 +67,7 @@ export const corpusArticle = pgTable(
     publishedAt: timestamp('published_at', { withTimezone: true }).notNull(),
     locations: jsonb('locations').$type<CorpusLocation[]>().notNull(),
     themes: text('themes').array().notNull(),
-    /** GKG record id: the key project articles use (null on rows ingested before it was kept) */
+    /** GKG record id (null on rows ingested before it was kept) */
     gkgRecordId: text('gkg_record_id'),
     orgs: text('orgs')
       .array()

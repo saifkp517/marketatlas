@@ -17,7 +17,10 @@ export interface McpTool {
 
 export interface McpHandler {
   tools: McpTool[];
-  call(name: string, args: unknown): Promise<{ text: string; isError: boolean }>;
+  call(
+    name: string,
+    args: unknown,
+  ): Promise<{ text: string; isError: boolean }>;
 }
 
 const MAX_BODY = 1_000_000;
@@ -48,7 +51,10 @@ export class LoopbackMcp {
     const port = await this.start();
     const token = randomBytes(16).toString('hex');
     this.handlers.set(token, h);
-    return { url: `http://127.0.0.1:${port}/mcp/${token}`, close: () => this.handlers.delete(token) };
+    return {
+      url: `http://127.0.0.1:${port}/mcp/${token}`,
+      close: () => this.handlers.delete(token),
+    };
   }
 
   async stop(): Promise<void> {
@@ -63,7 +69,8 @@ export class LoopbackMcp {
     const m = /^\/mcp\/([0-9a-f]{32})$/.exec(req.url ?? '');
     const h = m ? this.handlers.get(m[1]) : undefined;
     if (!h) return void res.writeHead(404).end();
-    if (req.method !== 'POST') return void res.writeHead(405, { allow: 'POST' }).end();
+    if (req.method !== 'POST')
+      return void res.writeHead(405, { allow: 'POST' }).end();
 
     let body = '';
     for await (const chunk of req) {
@@ -84,12 +91,22 @@ export class LoopbackMcp {
 
 /**
  * One JSON-RPC message of the MCP protocol against a handler: the status and body to send back
- * (no body for a notification). Shared by the loopback server and the project MCP endpoint.
+ * (no body for a notification). Shared by the loopback server and the workspace MCP endpoint.
  */
-export async function mcpRpc(h: McpHandler, msg: any): Promise<{ status: number; body?: unknown }> {
-  if (Array.isArray(msg)) return { status: 400, body: rpcError(null, -32600, 'batches not supported') };
+export async function mcpRpc(
+  h: McpHandler,
+  msg: any,
+): Promise<{ status: number; body?: unknown }> {
+  if (Array.isArray(msg))
+    return {
+      status: 400,
+      body: rpcError(null, -32600, 'batches not supported'),
+    };
   if (msg?.id === undefined || msg?.id === null) return { status: 202 }; // notification
-  const ok = (result: unknown) => ({ status: 200, body: { jsonrpc: '2.0', id: msg.id, result } });
+  const ok = (result: unknown) => ({
+    status: 200,
+    body: { jsonrpc: '2.0', id: msg.id, result },
+  });
   switch (msg.method) {
     case 'initialize':
       return ok({
@@ -100,17 +117,36 @@ export async function mcpRpc(h: McpHandler, msg: any): Promise<{ status: number;
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: h.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      return ok({
+        tools: h.tools.map(({ name, description, inputSchema }) => ({
+          name,
+          description,
+          inputSchema,
+        })),
+      });
     case 'tools/call': {
-      const r = await h.call(String(msg.params?.name ?? ''), msg.params?.arguments ?? {});
-      return ok({ content: [{ type: 'text', text: r.text }], isError: r.isError });
+      const r = await h.call(
+        String(msg.params?.name ?? ''),
+        msg.params?.arguments ?? {},
+      );
+      return ok({
+        content: [{ type: 'text', text: r.text }],
+        isError: r.isError,
+      });
     }
     default:
-      return { status: 200, body: rpcError(msg.id, -32601, `method not found: ${msg.method}`) };
+      return {
+        status: 200,
+        body: rpcError(msg.id, -32601, `method not found: ${msg.method}`),
+      };
   }
 }
 
-const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
+const rpcError = (id: unknown, code: number, message: string) => ({
+  jsonrpc: '2.0',
+  id,
+  error: { code, message },
+});
 
 function reply(res: http.ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json' });

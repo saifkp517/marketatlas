@@ -41,7 +41,7 @@ const subscribe = (l: () => void) => {
 
 /** Pages that get the app shell (and so the dock). */
 export function dockRoute(pathname: string) {
-  return !/^\/(auth|setup|share|invite|chat)(\/|$)/.test(pathname);
+  return !/^\/(auth|setup|invite|chat)(\/|$)/.test(pathname);
 }
 
 /** Whether the dock is showing here: AppShell reserves room for it. */

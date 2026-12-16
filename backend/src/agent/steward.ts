@@ -8,8 +8,8 @@
 import type { SearchEvent } from '../llm/claude-agent';
 import type { Pool } from 'pg';
 import type { AgentRunner } from '../llm/claude-agent';
-import { CallTrace, ChartSpec, SEARCH_CAPABILITIES } from './capabilities';
-import { stewardPrompt } from './rules';
+import { CallTrace, HeadlineTable, SEARCH_CAPABILITIES } from './capabilities';
+import { core } from './rules/core';
 import {
   appendMessage,
   createSession,
@@ -55,13 +55,9 @@ export class Steward {
     return this.busy.has(sessionId);
   }
 
-  newSession(
-    createdBy?: string | null,
-    projectId?: string | null,
-  ): Promise<SessionRow> {
+  newSession(createdBy?: string | null): Promise<SessionRow> {
     return createSession(this.db, {
       organizationId: this.orgId,
-      projectId,
       createdBy,
     });
   }
@@ -74,7 +70,7 @@ export class Steward {
       onCall?: (c: CallTrace) => void;
       onText?: (delta: string | null) => void;
       onSearch?: (e: SearchEvent) => void;
-      onChart?: (c: ChartSpec) => void;
+      onChart?: (c: HeadlineTable) => void;
     } = {},
   ): Promise<TurnResult> {
     if (this.busy.has(sessionId)) throw new SessionBusy();
@@ -88,26 +84,21 @@ export class Steward {
         await loadMessages(this.db, sessionId, AGENT_CONFIG.historyMessages)
       ).map((m) => ({ role: m.role, text: m.text }));
 
-      const turn = await runAgentTurn(
-        { pool: this.db, projectId: '' },
-        message,
-        {
-          reg,
-          history,
-          runner: this.o.runner,
-          model: this.o.model ?? STEWARD_CONFIG.model,
-          system: stewardPrompt,
-          datasetInfo: '',
-          maxCalls: STEWARD_CONFIG.maxCalls,
-          capabilities: SEARCH_CAPABILITIES,
-          workspace: { orgId: this.orgId, sessionId },
-          signal: opts.signal,
-          onCall: opts.onCall,
-          onText: opts.onText,
-          onSearch: opts.onSearch,
-          onChart: opts.onChart,
-        },
-      );
+      const turn = await runAgentTurn(this.db, message, {
+        reg,
+        history,
+        runner: this.o.runner,
+        model: this.o.model ?? STEWARD_CONFIG.model,
+        system: core().join('\n'),
+        maxCalls: STEWARD_CONFIG.maxCalls,
+        capabilities: SEARCH_CAPABILITIES,
+        orgId: this.orgId,
+        signal: opts.signal,
+        onCall: opts.onCall,
+        onText: opts.onText,
+        onSearch: opts.onSearch,
+        onChart: opts.onChart,
+      });
 
       await appendMessage(this.db, sessionId, { role: 'user', text: message });
       await appendMessage(this.db, sessionId, {

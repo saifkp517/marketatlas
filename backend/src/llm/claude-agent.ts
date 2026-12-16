@@ -33,14 +33,19 @@ export interface AgentTurn {
   onSearch?: (e: SearchEvent) => void;
 }
 
-export type SearchEvent = { query: string } | { links: { title: string; url: string }[] };
+export type SearchEvent =
+  { query: string } | { links: { title: string; url: string }[] };
 
 /** Every {title, url} in a WebSearch tool result, wherever the CLI nests it. */
 function searchLinks(x: unknown, out: { title: string; url: string }[] = []) {
   if (Array.isArray(x)) x.forEach((y) => searchLinks(y, out));
   else if (x && typeof x === 'object') {
     const o = x as Record<string, unknown>;
-    if (typeof o.url === 'string' && /^https?:/.test(o.url)) out.push({ title: typeof o.title === 'string' ? o.title : o.url, url: o.url });
+    if (typeof o.url === 'string' && /^https?:/.test(o.url))
+      out.push({
+        title: typeof o.title === 'string' ? o.title : o.url,
+        url: o.url,
+      });
     else Object.values(o).forEach((y) => searchLinks(y, out));
   }
   return out;
@@ -78,17 +83,27 @@ export const cliRunner: AgentRunner = {
     const timeoutMs = t.timeoutMs ?? 600_000;
     const args = [
       '-p',
-      '--output-format', 'stream-json',
+      '--output-format',
+      'stream-json',
       '--verbose',
-      '--model', t.model,
-      '--system-prompt', t.system,
-      '--tools', (t.builtinTools ?? []).join(','),
+      '--model',
+      t.model,
+      '--system-prompt',
+      t.system,
+      '--tools',
+      (t.builtinTools ?? []).join(','),
       '--strict-mcp-config',
-      '--mcp-config', JSON.stringify({ mcpServers: { [MCP_NAME]: { type: 'http', url: mcp.url } } }),
-      '--allowedTools', [`mcp__${MCP_NAME}`, ...(t.builtinTools ?? [])].join(','),
-      '--permission-mode', 'dontAsk',
+      '--mcp-config',
+      JSON.stringify({
+        mcpServers: { [MCP_NAME]: { type: 'http', url: mcp.url } },
+      }),
+      '--allowedTools',
+      [`mcp__${MCP_NAME}`, ...(t.builtinTools ?? [])].join(','),
+      '--permission-mode',
+      'dontAsk',
       '--no-session-persistence',
-      '--setting-sources', '',
+      '--setting-sources',
+      '',
       '--disable-slash-commands',
       ...(t.onText ? ['--include-partial-messages'] : []),
     ];
@@ -121,14 +136,23 @@ export const cliRunner: AgentRunner = {
               if (e.type === 'result') result = e;
               else if (e.type === 'assistant' && t.onSearch) {
                 for (const c of e.message?.content ?? [])
-                  if (c.type === 'tool_use' && c.name === 'WebSearch') t.onSearch({ query: String(c.input?.query ?? '') });
-              } else if (e.type === 'user' && t.onSearch && e.tool_use_result?.results) {
+                  if (c.type === 'tool_use' && c.name === 'WebSearch')
+                    t.onSearch({ query: String(c.input?.query ?? '') });
+              } else if (
+                e.type === 'user' &&
+                t.onSearch &&
+                e.tool_use_result?.results
+              ) {
                 const links = searchLinks(e.tool_use_result.results);
                 if (links.length) t.onSearch({ links });
               } else if (e.type === 'stream_event' && t.onText) {
                 const ev = e.event;
                 if (ev?.type === 'message_start') t.onText(null);
-                else if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') t.onText(ev.delta.text);
+                else if (
+                  ev?.type === 'content_block_delta' &&
+                  ev.delta?.type === 'text_delta'
+                )
+                  t.onText(ev.delta.text);
               }
             } catch {
               // not an event line
@@ -146,7 +170,9 @@ export const cliRunner: AgentRunner = {
           if (cancelled) return reject(new AgentCancelled());
           if (!result || result.is_error || typeof result.result !== 'string')
             return reject(
-              new Error(`claude exited ${code}: ${String(result?.result ?? (err || 'no result (timeout?)')).slice(0, 300)}`),
+              new Error(
+                `claude exited ${code}: ${String(result?.result ?? (err || 'no result (timeout?)')).slice(0, 300)}`,
+              ),
             );
           const u = result.usage ?? {};
           resolve({

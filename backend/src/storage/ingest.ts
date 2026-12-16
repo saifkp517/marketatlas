@@ -1,16 +1,16 @@
 /**
  * Corpus ingest of one GKG file, and expiry. Every English headline is kept, no topic filter.
- * The file is streamed line by line (fetch/stream.ts) and written in batches of BATCH records;
+ * The file is streamed line by line (stream.ts) and written in batches of BATCH records;
  * dedup lives in Postgres (primary keys on url_hash and title_hash), so nothing is held in app
- * memory across batches. English = the same test as the project pipeline: not machine-translated
+ * memory across batches. English = not machine-translated
  * and a mostly Latin title.
  */
 import type { Pool } from 'pg';
-import { parseLine, isLatinTitle } from '../pipeline/classify/classify';
-import type { Location } from '../pipeline/classify/classify';
+import { parseLine, isLatinTitle } from './gkg';
+import type { Location } from './gkg';
 import type { CorpusLocation } from './schema';
-import { gkgUrl, stampToDate } from '../pipeline/fetch/gdelt';
-import type { OpenLines } from '../pipeline/fetch/stream';
+import { gkgUrl, stampToDate } from './gdelt';
+import type { OpenLines } from './stream';
 import { hash64, normalizeTitle, normalizeUrl, wordCount } from './normalize';
 
 export const CORPUS_DAYS = 15;

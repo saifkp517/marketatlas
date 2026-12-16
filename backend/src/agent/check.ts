@@ -1,7 +1,7 @@
 /**
  * The citation check, applied only where it means something. A reply that used no evidence tool
  * and cites nothing is conversation ("hi", "what can you do") and is not checked. A reply that
- * used evidence is held to the shared check (pipeline/agent/validate.ts) sentence by sentence,
+ * used evidence is held to the shared check (validate.ts) sentence by sentence,
  * with three exemptions the prompt states (prompt.ts):
  *   - one opening line that frames the answer: no digits, no citation
  *   - questions to the user
@@ -18,7 +18,7 @@ import {
   numbersIn,
   renderLinks,
   sentencesOf,
-} from '../pipeline/agent/validate';
+} from './validate';
 
 export interface AnswerCheck {
   /** False when the reply was conversation and nothing was checked. */
@@ -31,14 +31,20 @@ export interface AnswerCheck {
   cited: number[];
 }
 
-const GAPS_RE = new RegExp(`^\\s*(?:[-*]\\s*)?(?:\\*\\*)?${GAPS_HEADING.replace(':', '')}\\s*:?\\s*(?:\\*\\*)?\\s*:?`, 'im');
+const GAPS_RE = new RegExp(
+  `^\\s*(?:[-*]\\s*)?(?:\\*\\*)?${GAPS_HEADING.replace(':', '')}\\s*:?\\s*(?:\\*\\*)?\\s*:?`,
+  'im',
+);
 const CITE_RE = /\[\d+\]/;
 
 /** Splits a reply into its body and its trailing Gaps section. */
 export function splitGaps(text: string): { body: string; gaps: string } {
   const m = GAPS_RE.exec(text);
   if (!m) return { body: text, gaps: '' };
-  return { body: text.slice(0, m.index), gaps: text.slice(m.index + m[0].length).trim() };
+  return {
+    body: text.slice(0, m.index),
+    gaps: text.slice(m.index + m[0].length).trim(),
+  };
 }
 
 /** Sentences of a markdown reply, line by line (bullet markers dropped). */
@@ -51,7 +57,8 @@ export function replySentences(body: string): string[] {
     .flatMap((l) => sentencesOf(l));
 }
 
-const isQuestion = (s: string) => /\?["')\]]*$/.test(s.replace(/(?:\[\d+\])+/g, '').trim());
+const isQuestion = (s: string) =>
+  /\?["')\]]*$/.test(s.replace(/(?:\[\d+\])+/g, '').trim());
 
 export function checkAnswer(i: {
   text: string;
@@ -61,8 +68,14 @@ export function checkAnswer(i: {
   /** Numbers in the user's message may be repeated. */
   question?: string;
 }): AnswerCheck {
-  const empty = { numbersOk: true, linksOk: true, problems: [] as string[], cited: [] as number[] };
-  if (!i.evidence && !CITE_RE.test(i.text)) return { checked: false, ok: true, ...empty };
+  const empty = {
+    numbersOk: true,
+    linksOk: true,
+    problems: [] as string[],
+    cited: [] as number[],
+  };
+  if (!i.evidence && !CITE_RE.test(i.text))
+    return { checked: false, ok: true, ...empty };
 
   const shown = i.reg.sources.filter((s) => i.reg.shown.has(s.n));
   const numbers = new Set([...i.reg.numbers, ...numbersIn(i.question ?? '')]);
@@ -83,7 +96,12 @@ export function checkAnswer(i: {
   let linksOk = true;
   let cited: number[] = [];
   if (held.length) {
-    const c = checkText({ text: held.join(' '), sources: shown, rowNumbers: numbers, dates });
+    const c = checkText({
+      text: held.join(' '),
+      sources: shown,
+      rowNumbers: numbers,
+      dates,
+    });
     numbersOk = c.numbersOk;
     linksOk = c.linksOk;
     problems.push(...c.problems);
@@ -91,13 +109,17 @@ export function checkAnswer(i: {
   } else if (i.evidence && !gaps) {
     // tools were used but nothing is stated from them and no gap is given
     linksOk = false;
-    problems.push(`you used the tools but state no cited fact: cite the headlines behind your answer, or say what is missing in a "${GAPS_HEADING}" line`);
+    problems.push(
+      `you used the tools but state no cited fact: cite the headlines behind your answer, or say what is missing in a "${GAPS_HEADING}" line`,
+    );
   }
   for (const s of [...exempt, ...replySentences(gaps)]) {
     const bad = numberCheck(s.replace(/\[\d+\]/g, ''), base);
     if (bad.length) {
       numbersOk = false;
-      problems.push(`number ${bad.join(', ')} is not in the results: "${s.slice(0, 80)}"`);
+      problems.push(
+        `number ${bad.join(', ')} is not in the results: "${s.slice(0, 80)}"`,
+      );
     }
     if (CITE_RE.test(s) && gaps.includes(s)) {
       // citations in Gaps are harmless but must still be real
@@ -108,9 +130,19 @@ export function checkAnswer(i: {
         }
     }
   }
-  return { checked: true, ok: numbersOk && linksOk, numbersOk, linksOk, problems, cited };
+  return {
+    checked: true,
+    ok: numbersOk && linksOk,
+    numbersOk,
+    linksOk,
+    problems,
+    cited,
+  };
 }
 
 /** The reply with every [n] a markdown link to its headline. */
 export const renderReply = (text: string, reg: Registry) =>
-  renderLinks(text, reg.sources.filter((s) => reg.shown.has(s.n)));
+  renderLinks(
+    text,
+    reg.sources.filter((s) => reg.shown.has(s.n)),
+  );

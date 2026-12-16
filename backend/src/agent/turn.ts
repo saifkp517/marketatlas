@@ -7,31 +7,23 @@
  * The Registry is passed in so a session can keep one across turns: [n] in an earlier answer
  * then still means the same headline.
  */
+import type { Pool } from 'pg';
 import type { SearchEvent } from '../llm/claude-agent';
 import { AgentRunner, cliRunner } from '../llm/claude-agent';
 import { apiRunner } from '../llm/anthropic-api';
 import { isProduction } from '../llm/backend';
-import { LABEL_CONFIG } from '../pipeline/labels/config';
-import { datasetInfo } from '../research/researcher';
-import type { ToolCtx } from '../research/tools';
-import { defaultEmbedder } from '../pipeline/stories/embedder';
 import {
-  AGENT_TOOL_CONFIG,
   CallTrace,
   Capability,
-  KitchenHandle,
-  CAPABILITIES,
-  ChartSpec,
+  HeadlineTable,
   mcpHandler,
   TurnCtx,
   usedEvidence,
 } from './capabilities';
 import { AnswerCheck, checkAnswer, renderReply } from './check';
 import { Registry, ResearchSource } from './citations';
-import { agentSystem } from './prompt';
 
 export const AGENT_CONFIG = {
-  model: LABEL_CONFIG.claudeModel,
   /** Earlier messages sent with each turn. */
   historyMessages: 12,
   /** Characters kept of each earlier message. */
@@ -59,10 +51,8 @@ export interface TurnResult {
   model: string;
   usage: Record<string, number>;
   costUsd: number;
-  /** Charts to show inline with the reply. */
-  charts: ChartSpec[];
-  /** switchProject was called: the client moves the chat there. */
-  switchTo?: { id: string; name: string };
+  /** Result tables to show inline with the reply. */
+  charts: HeadlineTable[];
 }
 
 export interface TurnOptions {
@@ -70,55 +60,35 @@ export interface TurnOptions {
   /** The session's registry; a fresh one when absent. */
   reg?: Registry;
   runner?: AgentRunner;
-  model?: string;
-  capabilities?: Capability[];
-  /** Overrides the dataset line of the system prompt (tests). */
-  datasetInfo?: string;
+  model: string;
+  capabilities: Capability[];
+  /** The system prompt. */
+  system: string;
+  /** Tool calls allowed in the turn. */
+  maxCalls: number;
+  /** Workspace the searches are logged against. */
+  orgId?: string;
   signal?: AbortSignal;
   onCall?: (c: CallTrace) => void;
-  /** Built-in CLI tools for this turn (the steward's WebSearch). */
-  builtinTools?: string[];
   /** Streams the reply as it is written (see AgentTurn.onText). */
   onText?: (delta: string | null) => void;
   onSearch?: (e: SearchEvent) => void;
-  /** A chart tool returned: the chart can be drawn before the reply is done. */
-  onChart?: (c: ChartSpec) => void;
-  /** The system prompt for the dataset line (default agentSystem). */
-  system?: (datasetInfo: string) => string;
-  /** Tool calls allowed in the turn (default AGENT_TOOL_CONFIG.maxCalls). */
-  maxCalls?: number;
-  /** System notes put before the user's message (research updates); not from the user. */
-  notes?: string[];
-  /** Background research, for the steward's research tools. */
-  kitchen?: KitchenHandle;
-  /** The steward's workspace and session, for the project tools. */
-  workspace?: TurnCtx['workspace'];
+  /** A search returned: its table can be drawn before the reply is done. */
+  onChart?: (c: HeadlineTable) => void;
 }
 
 /** The user side of a turn: earlier messages (context) and the new one. */
 export function turnPrompt(
   message: string,
   history: ChatMessage[] = [],
-  notes: string[] = [],
 ): string {
   const recent = history.slice(-AGENT_CONFIG.historyMessages);
-  const head = notes.length
-    ? [
-        'RESEARCH UPDATES (from the system, not written by the user):',
-        ...notes.map((n) => `- ${n}`),
-        '',
-      ]
-    : [];
-  if (!recent.length)
-    return head.length
-      ? [...head, 'MESSAGE FROM THE USER:', message].join('\n')
-      : message;
+  if (!recent.length) return message;
   const clip = (s: string) =>
     s.length > AGENT_CONFIG.historyChars
       ? s.slice(0, AGENT_CONFIG.historyChars) + ' …[cut]'
       : s;
   return [
-    ...head,
     'CONVERSATION SO FAR (oldest first; [n] in your earlier answers still refer to the same headlines):',
     ...recent.map(
       (m) => `${m.role === 'user' ? 'USER' : 'YOU'}: ${clip(m.text)}`,
@@ -129,26 +99,24 @@ export function turnPrompt(
   ].join('\n');
 }
 
-export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions = {}): Promise<TurnResult> {
+export async function runAgentTurn(
+  db: Pick<Pool, 'query'>,
+  message: string,
+  o: TurnOptions,
+): Promise<TurnResult> {
   const runner = o.runner ?? (isProduction() ? apiRunner : cliRunner);
-  const model = o.model ?? AGENT_CONFIG.model;
-  const caps = o.capabilities ?? CAPABILITIES;
+  const { model, capabilities: caps, system } = o;
   const t: TurnCtx = {
-    tools: { ...c, embedder: c.embedder ?? defaultEmbedder() },
+    db,
     reg: o.reg ?? new Registry(),
-    maxCalls: o.maxCalls ?? AGENT_TOOL_CONFIG.maxCalls,
-    maxResultChars: AGENT_TOOL_CONFIG.maxResultChars,
+    maxCalls: o.maxCalls,
     trace: [],
     onCall: o.onCall,
     charts: [],
     onChart: o.onChart,
-    kitchen: o.kitchen,
-    workspace: o.workspace,
+    orgId: o.orgId,
   };
-  const system = (o.system ?? agentSystem)(
-    o.datasetInfo ?? (await datasetInfo(c)),
-  );
-  const prompt = turnPrompt(message, o.history, o.notes);
+  const prompt = turnPrompt(message, o.history);
   const usage: Record<string, number> = {};
   let costUsd = 0;
   const run = async (p: string) => {
@@ -161,7 +129,6 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
       signal: o.signal,
       onText: o.onText,
       onSearch: o.onSearch,
-      builtinTools: o.builtinTools,
     });
     for (const [k, v] of Object.entries(r.usage))
       usage[k] = (usage[k] ?? 0) + v;
@@ -213,6 +180,5 @@ export async function runAgentTurn(c: ToolCtx, message: string, o: TurnOptions =
     usage,
     costUsd,
     charts: t.charts ?? [],
-    ...(t.switchTo ? { switchTo: t.switchTo } : {}),
   };
 }

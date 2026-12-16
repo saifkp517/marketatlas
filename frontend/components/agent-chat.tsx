@@ -2,8 +2,8 @@
 
 import { setDock } from "@/components/chat-dock";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, Check as CheckIcon, Copy, FileText, Loader2, SquarePen, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowUp, Check as CheckIcon, Copy, Loader2, SquarePen, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { authClient } from "@/lib/auth-client";
 import { Markdown } from "@/components/chat";
@@ -12,7 +12,6 @@ import {
   CHAT_DELETED,
   CHAT_OPEN,
   type ChatChanged,
-  isRunning,
   load,
   readMeta,
   saveMeta,
@@ -24,21 +23,16 @@ import {
   openChatKey,
   type ChartSpec,
   type Check,
-  type Job,
-  type JobReport,
   type Session,
   type Source,
   type StoredMessage,
   type TurnMeta,
-  jobLabel,
 } from "@/lib/chat";
 import { mono } from "@/lib/ui";
-import { api } from "@/lib/auth-client";
 import { HeadlineTable } from "@/components/headline-table";
 
 // The chat: each message searches the shared headline corpus, and the reply is a short cited
-// summary with the headlines it found in a table (CSV export). SharedChat and SharedReport are
-// the read-only views behind older share links.
+// summary with the headlines it found in a table (CSV export).
 
 type Msg = {
   key: string;
@@ -552,185 +546,5 @@ function Composer({ busy, onSend, autoFocus }: { busy: boolean; onSend: (text: s
         </button>
       </div>
     </div>
-  );
-}
-
-const STATUS_TONE: Record<Job["status"], string> = {
-  queued: "text-fg-3",
-  running: "text-amber",
-  done: "text-fg",
-  failed: "text-danger",
-  cancelled: "text-fg-4",
-};
-
-function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
-
-const elapsed = (j: Job, now: number) => {
-  const a = Date.parse(j.startedAt ?? j.createdAt);
-  const b = j.finishedAt ? Date.parse(j.finishedAt) : now;
-  return seconds(Math.max(0, b - a));
-};
-
-type LoadReport = (jobId: string) => Promise<{ data: JobReport | null; error: { message: string } | null }>;
-
-function JobsPanel({
-  jobs,
-  loadReport,
-  report,
-  setReport,
-}: {
-  jobs: Job[];
-  loadReport: LoadReport | null;
-  report: string | null;
-  setReport: (id: string | null) => void;
-}) {
-  const now = useNow(jobs.some(isRunning));
-  const list = [...jobs].reverse();
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-line/60 py-3 pr-12 pl-4">
-        <p className="text-[13.5px] text-fg">Background research</p>
-        <p className="mt-0.5 text-[12px] text-fg-4">Jobs the agent started in this conversation.</p>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {!list.length ? (
-          <p className="px-4 py-4 text-[12.5px] text-fg-4">None.</p>
-        ) : (
-          <ul className="divide-y divide-line/60">
-            {list.map((j) => (
-              <li key={j.id} className={`px-4 py-3 ${report === j.id ? "bg-surface-3" : ""}`}>
-                <p className="flex items-center justify-between gap-2">
-                  <span className={`${mono} ${STATUS_TONE[j.status]}`}>
-                    {jobLabel(j).toLowerCase()} · {j.status}
-                  </span>
-                  <span className="font-mono text-[11.5px] text-fg-4 tabular-nums">{elapsed(j, now)}</span>
-                </p>
-                <p className="mt-1.5 text-[13px] leading-snug text-fg-2">{j.question}</p>
-                <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-fg-4">
-                  <span className="font-mono">{j.model}</span>
-                  {j.costUsd !== null && <span className="font-mono">· {usd(j.costUsd)}</span>}
-                  {j.error && <span className="text-danger">· {j.error}</span>}
-                </p>
-                <p className="mt-2 flex gap-2">
-                  {j.status === "done" && (
-                    <button
-                      type="button"
-                      onClick={() => setReport(report === j.id ? null : j.id)}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-[12px] text-fg-2 hover:border-line-strong hover:text-fg"
-                    >
-                      <FileText size={12} /> {report === j.id ? "Hide report" : "Open report"}
-                    </button>
-                  )}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {report && loadReport && <Report key={report} load={loadReport} jobId={report} onClose={() => setReport(null)} />}
-    </div>
-  );
-}
-
-function Report({ load, jobId, onClose }: { load: LoadReport; jobId: string; onClose: () => void }) {
-  const [r, setR] = useState<{ data?: JobReport; error?: string } | null>(null);
-  useEffect(() => {
-    let live = true;
-    void load(jobId).then(({ data, error }) => live && setR({ data: data ?? undefined, error: error?.message }));
-    return () => {
-      live = false;
-    };
-  }, [load, jobId]);
-  const body: ReactNode = !r ? (
-    <p className={mono}>Loading report…</p>
-  ) : r.error || !r.data ? (
-    <p className="text-[12.5px] text-danger">{r.error ?? "No report."}</p>
-  ) : !r.data.text ? (
-    <p className="text-[12.5px] text-fg-4">This job left no report.</p>
-  ) : (
-    <Markdown text={r.data.text} cite={(n) => r.data?.sources?.find((s) => s.n === n)?.url} />
-  );
-  return (
-    <div className="flex min-h-[40%] flex-1 flex-col border-t border-line first:border-t-0">
-      <div className="flex items-center gap-2 border-b border-line/60 px-4 py-2.5">
-        <span className={mono}>Report</span>
-        {r?.data && <span className="truncate font-mono text-[11.5px] text-fg-4">{r.data.model}</span>}
-        <span className="ml-auto flex items-center gap-1">
-          <button type="button" onClick={onClose} aria-label="Close report" className="grid size-6 place-items-center text-fg-4 hover:text-fg">
-            <X size={14} />
-          </button>
-        </span>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 [&_.space-y-3]:text-[13px]">{body}</div>
-    </div>
-  );
-}
-
-/** A shared conversation: the messages up to the moment it was shared, read-only. */
-export function SharedChat({ token }: { token: string }) {
-  const [state, setState] = useState<{ data?: { session: { title: string | null }; messages: StoredMessage[]; jobs: Job[] }; error?: string } | null>(null);
-  const [report, setReport] = useState<string | null>(null);
-  useEffect(() => {
-    void api<{ session: { title: string | null }; messages: StoredMessage[]; jobs: Job[] }>(`/api/shares/${token}/chat`).then(({ data, error }) =>
-      setState({ data: data ?? undefined, error: error?.message }),
-    );
-  }, [token]);
-  const loadReport = useCallback<LoadReport>((jobId) => api<JobReport>(`/api/shares/${token}/report?job=${jobId}`), [token]);
-  if (!state) return <p className={mono}>Loading conversation…</p>;
-  if (!state.data) return <p className="text-[13px] text-danger">{state.error ?? "Couldn't load the conversation."}</p>;
-  const msgs = state.data.messages.map((m) => toMsg(m, {}));
-  return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="min-w-0">
-        <div className="mb-6">
-          <p className={mono}>{state.data.session.title ?? "Conversation"}</p>
-        </div>
-        <div className="flex flex-col gap-7">
-          {msgs.map((m) => (
-            <Message key={m.key} m={m} />
-          ))}
-        </div>
-      </div>
-      {state.data.jobs.length > 0 && (
-        <aside aria-label="Background research" className="flex max-h-[80vh] flex-col rounded-xl border border-line bg-surface-2">
-          <JobsPanel jobs={state.data.jobs} loadReport={loadReport} report={report} setReport={setReport} />
-        </aside>
-      )}
-    </div>
-  );
-}
-
-/** A shared research report, read-only. */
-export function SharedReport({ token }: { token: string }) {
-  const [r, setR] = useState<{ data?: JobReport; error?: string } | null>(null);
-  useEffect(() => {
-    void api<JobReport>(`/api/shares/${token}/report`).then(({ data, error }) => setR({ data: data ?? undefined, error: error?.message }));
-  }, [token]);
-  if (!r) return <p className={mono}>Loading report…</p>;
-  if (!r.data) return <p className="text-[13px] text-danger">{r.error ?? "Couldn't load the report."}</p>;
-  const d = r.data;
-  return (
-    <article className="max-w-[860px]">
-      <p className={mono}>{d.kind === "project" ? "Project draft" : "Research report"}</p>
-      <h2 className="mt-2 text-[18px] leading-snug text-fg">{d.question}</h2>
-      <p className="mt-2 flex flex-wrap items-center gap-x-3 text-[11.5px] text-fg-4">
-        <span className="font-mono text-fg-3">{d.model}</span>
-        {d.startedAt && d.finishedAt && <span className="font-mono">{seconds(Date.parse(d.finishedAt) - Date.parse(d.startedAt))}</span>}
-        {d.costUsd !== null && <span className="font-mono">{usd(d.costUsd)}</span>}
-        <CheckLine check={d.check} />
-      </p>
-      <div className="mt-5">
-        <Markdown text={d.text ?? ""} cite={(n) => d.sources?.find((s) => s.n === n)?.url} />
-      </div>
-      <Details m={{ key: "r", role: "assistant", text: d.text ?? "", sources: d.sources, check: d.check }} />
-    </article>
   );
 }

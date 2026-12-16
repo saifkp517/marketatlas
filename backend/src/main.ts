@@ -9,7 +9,6 @@ import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { allowedOrigins, auth } from './auth/auth';
 import { assertLlmKeys } from './llm/backend';
-import { shareReadMiddleware } from './shares/share-read';
 
 async function bootstrap() {
   assertLlmKeys();
@@ -22,11 +21,10 @@ async function bootstrap() {
   });
   app.use('/api/auth', toNodeHandler(auth));
   app.use(json(), urlencoded({ extended: true }));
-  app.use(shareReadMiddleware);
 
   const config = new DocumentBuilder()
-    .setTitle('marketatlas source')
-    .setDescription('GDELT chokepoint monitor API')
+    .setTitle('MarketAtlas')
+    .setDescription('News headline search and chat API')
     .setVersion('1.0')
     .build();
   SwaggerModule.setup('docs', app, () =>

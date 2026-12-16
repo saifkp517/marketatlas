@@ -1,4 +1,6 @@
 // MarketAtlas app tables. Business rules: docs/DB_REQUIREMENTS.md, screens: docs/FEATURES.md.
+// Projects and supply chains were removed from the code; their tables stay here so drizzle-kit does
+// not drop them. In use: auditEvent, notification, waitlistSignup, chatSession, chatMessage, mcpToken.
 // Better Auth tables (user, organization, member, ...) live in ./auth-schema.ts (generated).
 import { sql } from 'drizzle-orm';
 import {
