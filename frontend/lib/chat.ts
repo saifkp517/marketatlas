@@ -67,7 +67,9 @@ function routes(base: string) {
 export const openChatKey = (orgId: string) => `ma-chat:ws:${orgId}`;
 
 /** What the server does not keep about a turn (latency as this browser measured it, cost, tools). */
-export type TurnMeta = { ms: number; costUsd: number; attempts: number; trace: Trace[] };
+export type TurnMeta = { ms: number; costUsd: number; attempts: number; trace: Trace[]; steps?: Steps };
+/** How the time split: the search (with how many headlines it found), then writing the summary. */
+export type Steps = { searchMs: number; found: number; writeMs: number };
 
 const metaKey = (sessionId: string) => `ma-chat:meta:${sessionId}`;
 export function readMeta(sessionId: string): Record<number, TurnMeta> {
@@ -98,7 +100,6 @@ export function load(key: string): string | null {
 }
 
 export const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
-export const usd = (x: number) => (x < 0.01 ? `$${x.toFixed(4)}` : `$${x.toFixed(3)}`);
 
 type TurnResult = { data: Turn; error: null } | { data: null; error: { message: string; status: number } };
 

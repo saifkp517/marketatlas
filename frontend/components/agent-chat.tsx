@@ -2,7 +2,7 @@
 
 import { setDock } from "@/components/chat-dock";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ArrowUp, Check as CheckIcon, Copy, Loader2, SquarePen, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { authClient } from "@/lib/auth-client";
@@ -18,16 +18,17 @@ import {
   seconds,
   store,
   workspaceChatApi,
-  usd,
   isTable,
   openChatKey,
   type ChartSpec,
   type Check,
   type Session,
   type Source,
+  type Steps,
   type StoredMessage,
   type TurnMeta,
 } from "@/lib/chat";
+import { createReveal } from "@/lib/reveal";
 import { mono } from "@/lib/ui";
 import { HeadlineTable } from "@/components/headline-table";
 
@@ -45,7 +46,7 @@ type Msg = {
   createdAt?: string;
   meta?: TurnMeta;
   /** Still being written: no footer yet. */
-  streaming?: boolean;
+  streaming?: Busy;
   /** Result tables shown under the text. */
   charts?: ChartSpec[] | null;
 };
@@ -77,7 +78,11 @@ export function ChatPage({ docked }: { docked?: boolean }) {
   return <Conversation key={org.id} orgId={org.id} docked={docked} />;
 }
 
-type Busy = { since: number; text?: string; charts?: ChartSpec[] };
+/** The reply being made. The search ends at `searchedAt`; what follows is writing, until `writtenAt`. */
+type Busy = { key: string; since: number; text?: string; charts?: ChartSpec[]; searchedAt?: number; writtenAt?: number };
+
+/** Headlines found, counting one that two searches returned once. */
+const foundIn = (charts: ChartSpec[] = []) => new Set(charts.filter(isTable).flatMap((c) => c.rows.map((r) => r.n))).size;
 
 function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
   const chat = useMemo(() => workspaceChatApi(orgId), [orgId]);
@@ -138,7 +143,8 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
     setError(null);
     setMsgs((m) => [...m, { key: `u-${Date.now()}`, role: "user", text: q }]);
     const since = performance.now();
-    setBusy({ since: Date.now() });
+    const key = `a-${Date.now()}`;
+    setBusy({ key, since: Date.now() });
     let id = session;
     if (!id) {
       const { data, error } = await chat.newSession();
@@ -150,35 +156,64 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
       setSession(id);
       store(openChatKey(orgId), id);
     }
+    const patch = (f: (b: Busy) => Partial<Busy>) => setBusy((b) => (b ? { ...b, ...f(b) } : b));
+    const reveal = createReveal((text) => patch(() => ({ text })), { instant: matchMedia("(prefers-reduced-motion: reduce)").matches });
+    let searched = 0;
+    let starts = 0;
+    const searchEnded = () => {
+      searched = performance.now();
+      patch(() => ({ searchedAt: Date.now() }));
+    };
     const { data, error } = await chat.sendStream(
       id,
       q,
-      (text) => setBusy((b) => (b ? { ...b, text } : b)),
-      (c) => setBusy((b) => (b ? { ...b, charts: [...(b.charts ?? []), c] } : b)),
+      (text) => {
+        // "" = the model starts a message. A second one without a table: the search found nothing.
+        if (!text && ++starts > 1 && !searched) searchEnded();
+        reveal.set(text);
+      },
+      (c) => {
+        searchEnded();
+        patch((b) => ({ charts: [...(b.charts ?? []), c] }));
+      },
     );
-    const ms = performance.now() - since;
+    const now = performance.now();
+    const ms = now - since;
+    if (!data) {
+      reveal.stop();
+      setBusy(null);
+      return setError(error?.message ?? "No reply. Try again.");
+    }
+    patch(() => ({ writtenAt: Date.now() }));
+    await reveal.finish(data.text);
     setBusy(null);
-    if (!data) return setError(error?.message ?? "No reply. Try again.");
-    const meta: TurnMeta = { ms, costUsd: data.costUsd, attempts: data.attempts, trace: data.trace };
-    setMsgs((m) => [...m, { key: `a-${Date.now()}`, role: "assistant", text: data.text, sources: data.sources, check: data.check, model: data.model, meta, charts: data.charts ?? null }]);
+    const steps = searched ? { searchMs: searched - since, found: foundIn(data.charts), writeMs: now - searched } : undefined;
+    const meta: TurnMeta = { ms, costUsd: data.costUsd, attempts: data.attempts, trace: data.trace, steps };
+    setMsgs((m) => [...m, { key, role: "assistant", text: data.text, sources: data.sources, check: data.check, model: data.model, meta, charts: data.charts ?? null }]);
     // line the reply up with its stored row, so the timing survives a reload
     const fresh = await chat.detail(id);
     if (fresh.data) {
       const last = [...fresh.data.messages].reverse().find((x) => x.role === "assistant");
       if (last) saveMeta(id, last.seq, meta);
       const metas = readMeta(id);
-      setMsgs(fresh.data.messages.map((x) => toMsg(x, metas)));
+      // same keys as on screen: the rows take their stored form without being redrawn
+      setMsgs((cur) =>
+        fresh.data.messages.map((x, i) => {
+          const m = toMsg(x, metas);
+          return cur[i]?.role === m.role && cur[i].text === m.text ? { ...m, key: cur[i].key } : m;
+        }),
+      );
     }
     void listSessions();
   }
 
-  async function rerun(seq: number, index: number, limit: number): Promise<string | null> {
+  const rerun = useCallback<Rerun>(async (seq, index, limit) => {
     if (!session) return "Open the conversation first.";
     const { data, error } = await chat.rerun(session, seq, index, limit);
     if (!data) return error?.message ?? "The search didn't run. Try again.";
     setMsgs((cur) => cur.map((m) => (m.seq === seq ? { ...m, charts: m.charts?.map((c, i) => (i === index ? data : c)) } : m)));
     return null;
-  }
+  }, [chat, session]);
 
   const sessionTitle = sessions.find((s) => s.id === session)?.title;
 
@@ -289,18 +324,39 @@ function Messages({
   onRerun: Rerun;
 }) {
   const end = useRef<HTMLDivElement>(null);
+  /** The last written line of the reply in progress. */
+  const tail = useRef<HTMLDivElement>(null);
+  /** Off once the reader scrolls up, until the next message. */
+  const follow = useRef(true);
+  const before = useRef({ count: 0, busy: false });
+  const since = busy?.since;
   useEffect(() => {
+    const was = before.current;
+    before.current = { count: msgs.length, busy: !!since };
+    // the finished reply takes the place of the one being written: stay where the reader is
+    if (was.busy && !since && msgs.length > was.count) return;
+    follow.current = true;
     end.current?.scrollIntoView({ block: "end" });
-  }, [msgs.length, busy?.since, busy?.text, busy?.charts?.length]);
+  }, [msgs.length, since, error]);
+  useEffect(() => {
+    if (follow.current) tail.current?.scrollIntoView({ block: "nearest" });
+  }, [busy?.text, busy?.searchedAt]);
+  const shown: Msg[] = busy ? [...msgs, { key: busy.key, role: "assistant", text: busy.text ?? "", charts: busy.charts, streaming: busy }] : msgs;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div
+      className="min-h-0 flex-1 overflow-y-auto"
+      onWheel={(e) => {
+        if (e.deltaY < 0) follow.current = false;
+      }}
+      onTouchMove={() => {
+        follow.current = false;
+      }}
+    >
       <div className="mx-auto flex max-w-[920px] flex-col gap-8 px-4 pt-6 pb-10 sm:px-6">
         {loading && <p className="animate-pulse text-[13px] text-fg-4">Loading conversation…</p>}
-        {msgs.map((m, i) => (
-          <Message key={m.key} m={m} onChoose={!busy && i === msgs.length - 1 ? onChoose : undefined} onRerun={onRerun} />
+        {shown.map((m, i) => (
+          <Message key={m.key} m={m} tail={m.streaming ? tail : undefined} onChoose={!busy && i === msgs.length - 1 ? onChoose : undefined} onRerun={onRerun} />
         ))}
-        {busy && (busy.text || busy.charts?.length) && <Message m={{ key: "streaming", role: "assistant", text: busy.text ?? "", streaming: true, charts: busy.charts }} />}
-        {busy && !busy.text && <Waiting since={busy.since} status={busy.charts?.length ? "Reading the results" : "Searching"} />}
         {error && (
           <p role="alert" className="rounded-lg border border-danger/40 px-4 py-3 text-[13px] text-danger">
             {error}
@@ -312,29 +368,48 @@ function Messages({
   );
 }
 
-function Waiting({ since, status }: { since: number; status: string }) {
-  const [now, setNow] = useState(since);
+/** The two steps of a reply, with how long each took: the search, then writing the summary. */
+function StepList({ busy, steps }: { busy?: Busy; steps?: Steps }) {
+  const [now, setNow] = useState(busy?.since ?? 0);
+  const running = !!busy;
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
+    if (!running) return;
+    const t = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(t);
-  }, []);
+  }, [running]);
+  if (!busy && !steps) return null;
+  // answered without searching: nothing to show
+  if (busy && !busy.searchedAt && busy.text) return null;
+  const searched = !busy || !!busy.searchedAt;
+  const found = busy ? foundIn(busy.charts) : steps!.found;
+  const searchMs = busy ? (busy.searchedAt ?? now) - busy.since : steps!.searchMs;
+  const writeMs = busy ? (busy.writtenAt ?? now) - (busy.searchedAt ?? now) : steps!.writeMs;
   return (
-    <p className="flex items-center gap-3 text-[13.5px] text-fg-3" aria-live="polite">
-      <Mark />
-      <span className="flex gap-1" aria-hidden>
-        {[0, 150, 300].map((d) => (
-          <span key={d} className="size-1.5 animate-pulse rounded-full bg-amber" style={{ animationDelay: `${d}ms` }} />
-        ))}
+    <ol className="mb-3 space-y-1 pt-1 text-[13px] leading-normal" aria-live="polite">
+      <Step done={searched} ms={searchMs} label={!searched ? "Searching headlines" : found ? `Found ${found} ${found === 1 ? "headline" : "headlines"}` : "No headlines found"} />
+      {searched && <Step done={!busy} ms={writeMs} label={busy ? "Writing the summary" : "Summary written"} />}
+    </ol>
+  );
+}
+
+function Step({ done, label, ms }: { done: boolean; label: string; ms: number }) {
+  return (
+    <li className={`flex items-center gap-2 ${done ? "text-fg-4" : "text-fg-2"}`}>
+      <span className="grid size-4 shrink-0 place-items-center" aria-hidden>
+        {done ? <CheckIcon size={13} /> : <Loader2 size={13} className="animate-spin text-amber" />}
       </span>
-      <span className="min-w-0 truncate">{status}</span> <span className="font-mono text-[11.5px] text-fg-4 tabular-nums">{seconds(Math.max(0, now - since))}</span>
-    </p>
+      <span>{label}</span>
+      <span className="font-mono text-[11.5px] text-fg-4 tabular-nums" aria-hidden>
+        {seconds(Math.max(0, ms))}
+      </span>
+    </li>
   );
 }
 
 /** Runs a stored table's search again with another size; resolves to an error message, or null. */
 type Rerun = (seq: number, index: number, limit: number) => Promise<string | null>;
 
-function Message({ m, onChoose, onRerun }: { m: Msg; onChoose?: (choice: string) => void; onRerun?: Rerun }) {
+const Message = memo(function Message({ m, tail, onChoose, onRerun }: { m: Msg; tail?: RefObject<HTMLDivElement | null>; onChoose?: (choice: string) => void; onRerun?: Rerun }) {
   const [copied, setCopied] = useState(false);
   const { body, choices } = splitChoices(m.text);
   if (m.role === "user")
@@ -344,19 +419,22 @@ function Message({ m, onChoose, onRerun }: { m: Msg; onChoose?: (choice: string)
     <div className="flex min-w-0 gap-3">
     <Mark />
     <article className="group/msg min-w-0 flex-1 text-[15px] leading-[1.7] [&_a]:text-amber/90 [&_a]:decoration-amber/40 hover:[&_a]:text-amber">
+      <StepList busy={m.streaming} steps={m.meta?.steps} />
       <Markdown text={body} cite={cite} />
+      {tail && <div ref={tail} className="scroll-mb-24" />}
       {m.charts?.map((c, i) => {
         const seq = m.seq;
-        return isTable(c) && <HeadlineTable key={i} t={c} onRerun={onRerun && seq !== undefined ? (limit) => onRerun(seq, i, limit) : undefined} />;
+        return isTable(c) && (
+          <div key={i} className={m.streaming ? "rise" : undefined}>
+            <HeadlineTable t={c} onRerun={onRerun && seq !== undefined ? (limit) => onRerun(seq, i, limit) : undefined} />
+          </div>
+        );
       })}
       {onChoose && choices.length > 0 && <Choices choices={choices} onChoose={onChoose} />}
       {!m.streaming && <Details m={m} />}
       {!m.streaming && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg-4 opacity-60 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
-        <span className="font-mono text-fg-3">{m.model ?? "model not recorded"}</span>
         {m.meta ? <span className="font-mono tabular-nums">{seconds(m.meta.ms)}</span> : <span title="Timing is measured in this browser when the reply arrives">time not recorded</span>}
-        {m.meta && <span className="font-mono tabular-nums">{usd(m.meta.costUsd)}</span>}
         {m.meta && m.meta.attempts > 1 && <span>{m.meta.attempts} attempts</span>}
-        <CheckLine check={m.check} />
         <span className="ml-auto flex items-center gap-1">
           <button
             type="button"
@@ -375,7 +453,7 @@ function Message({ m, onChoose, onRerun }: { m: Msg; onChoose?: (choice: string)
     </article>
     </div>
   );
-}
+});
 
 /**
  * The steward ends an offer with a <choices> block, one option per line (backend prompt.ts).
@@ -425,21 +503,6 @@ function Mark() {
   return (
     <span aria-hidden className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-amber/20 bg-amber-dim/50 text-amber">
       <Logo size={14} />
-    </span>
-  );
-}
-
-function CheckLine({ check }: { check?: Check | null }) {
-  if (!check || !check.checked) return <span title="Conversation replies are not checked">not checked</span>;
-  if (check.ok)
-    return (
-      <span className="text-fg-3" title="Numbers and cited headlines were checked against the tools' results">
-        check passed
-      </span>
-    );
-  return (
-    <span className="text-danger" title={check.problems.join("\n")}>
-      check failed · {check.problems.length} {check.problems.length === 1 ? "problem" : "problems"}
     </span>
   );
 }
