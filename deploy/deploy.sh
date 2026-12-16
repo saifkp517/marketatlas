@@ -13,7 +13,8 @@ rm -rf dist && tar xzf dist.tgz && rm dist.tgz
 echo "[deploy] migrations"
 # In a subshell: exported .env values would end up in pm2's saved environment, where they beat
 # later .env edits (the backend loads .env itself and never overrides a variable already set).
-(set -a; . ./.env; set +a; npm run db:migrate)
+# The headline tables (src/storage) have their own migrations; they need pgvector from the main ones.
+(set -a; . ./.env; set +a; npm run db:migrate; npm run db:migrate:storage)
 
 echo "[deploy] restart"
 cd ..

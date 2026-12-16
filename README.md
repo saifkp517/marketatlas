@@ -23,9 +23,8 @@ GDELT GKG (15-min files)
   The code is in git history before this change.
 
 ## Corpus (`backend/src/storage/`)
-Own drizzle config and migration history: `npx drizzle-kit migrate --config src/storage/drizzle.config.ts`.
-Main migrations: `npx drizzle-kit migrate` in `backend/`. **Deploy only runs the main ones** — add the
-storage step before deploying. Full 15 days ≈ 2.75 GB on disk.
+Own drizzle config and migration history: `npm run db:migrate:storage` in `backend/`.
+Main migrations: `npm run db:migrate`. Deploy runs both, main first. Full 15 days ≈ 2.75 GB on disk.
 
 ## Known open issues
 - **Title normalizer merges headlines** that end in " | Publisher"-style text (~1.6% of articles

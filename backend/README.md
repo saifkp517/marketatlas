@@ -13,7 +13,7 @@ search over MCP for users' own agents.
 npm install
 cp .env.example .env   # fill in
 npm run db:migrate
-npx drizzle-kit migrate --config src/storage/drizzle.config.ts
+npm run db:migrate:storage
 npm run start:dev      # or: npm run build && npm run start:prod
 ```
 
