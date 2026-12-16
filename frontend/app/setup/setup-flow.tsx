@@ -6,9 +6,8 @@ import { Splash } from "@/components/splash";
 import { authClient, needsSetup } from "@/lib/auth-client";
 import { AuthShell as Shell } from "../auth/auth-shell";
 
-// First-run setup: a) about you, b) workspace, c) invite team.
+// First-run setup: a) about you, b) workspace.
 // Someone who arrived through an invite already has a workspace, so they only do (a).
-// Projects and alerts (d, e) join once those APIs exist.
 
 const ROLES = ["Analyst", "Researcher", "Journalist", "Trader", "Engineer", "Other"] as const;
 
@@ -34,7 +33,7 @@ function Setup() {
   const [workspace, setWorkspace] = useState("");
   // The workspace this user was invited into, if any. Set once orgs load.
   const [joined, setJoined] = useState<string | null>(null);
-  const STEPS = joined ? 1 : 3;
+  const STEPS = joined ? 1 : 2;
 
   // Decide once, on arrival, whether setup is needed. Saving the role mid-flow
   // makes needsSetup false, which must not bounce the user out before the last step.
@@ -76,7 +75,7 @@ function Setup() {
   useEffect(() => {
     if (pathname !== "/setup") setFinishing(false);
   }, [pathname]);
-  // Wait for the workspace list too, so an invitee never sees "1 / 3" flash first.
+  // Wait for the workspace list too, so an invitee never sees "1 / 2" flash first.
   if (isPending || !session || !orgId) return <Shell>{null}</Shell>;
 
   const progress = (
@@ -122,13 +121,9 @@ function Setup() {
           orgId={orgId}
           initial={workspace}
           onBack={() => setStep(0)}
-          onDone={(name) => {
-            setWorkspace(name);
-            setStep(2);
-          }}
+          onDone={finish}
         />
       )}
-      {step === 2 && <InviteTeam orgId={orgId} workspace={workspace} onBack={() => setStep(1)} onDone={finish} />}
     </Shell>
   );
 }
@@ -257,7 +252,7 @@ function Workspace({
 
   return (
     <>
-      <Title title="Name your workspace" sub="Your chats and teammates live here. You can change it later." />
+      <Title title="Name your workspace" sub="Your chats live here. You can change it later." />
       <form onSubmit={submit} noValidate className="flex flex-col gap-3">
         <label htmlFor="workspace" className="sr-only">
           Workspace name
@@ -280,102 +275,6 @@ function Workspace({
         </button>
         <button type="button" onClick={() => onDone(initial)} className={textLink}>
           Skip
-        </button>
-      </div>
-    </>
-  );
-}
-
-function InviteTeam({
-  orgId,
-  workspace,
-  onBack,
-  onDone,
-}: {
-  orgId: string | null;
-  workspace: string;
-  onBack: () => void;
-  onDone: () => void;
-}) {
-  // Rows carry a stable id so removing one doesn't shuffle the text in the others.
-  const [rows, setRows] = useState([{ id: 0, value: "" }]);
-  const nextId = useRef(1);
-  const emails = rows.map((r) => r.value);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const list = emails.map((e) => e.trim().toLowerCase()).filter(Boolean);
-    if (!list.length || !orgId) return onDone();
-    const bad = list.find((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
-    if (bad) return setError(`${bad} isn't a valid email.`);
-    setBusy(true);
-    setError(null);
-    for (const email of list) {
-      const { error } = await authClient.organization.inviteMember({ email, role: "member", organizationId: orgId });
-      if (error) {
-        setBusy(false);
-        return setError(`Couldn't invite ${email}: ${error.message ?? "try again"}.`);
-      }
-    }
-    onDone();
-  }
-
-  return (
-    <>
-      <Title title="Invite your team" sub={`Teammates get full access to ${workspace || "your workspace"}.`} />
-      <form onSubmit={submit} noValidate className="flex flex-col gap-3">
-        {rows.map((row, index) => (
-          <div key={row.id} className="flex gap-2">
-            <label htmlFor={`invite-${row.id}`} className="sr-only">
-              Teammate email {index + 1}
-            </label>
-            <input
-              id={`invite-${row.id}`}
-              type="email"
-              autoFocus={index === 0}
-              placeholder="teammate@company.com"
-              value={row.value}
-              onChange={(event) =>
-                setRows((all) => all.map((r) => (r.id === row.id ? { ...r, value: event.target.value } : r)))
-              }
-              className={input}
-            />
-            {rows.length > 1 && (
-              <button
-                type="button"
-                aria-label={`Remove teammate email ${index + 1}`}
-                onClick={() => setRows((all) => all.filter((r) => r.id !== row.id))}
-                className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-lg border border-line text-fg-4 transition-colors hover:border-line-strong hover:text-fg"
-              >
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2">
-                  <path d="M1 1l8 8M9 1L1 9" />
-                </svg>
-              </button>
-            )}
-          </div>
-        ))}
-        {rows.length < 5 && (
-          <button
-            type="button"
-            onClick={() => setRows((all) => [...all, { id: nextId.current++, value: "" }])}
-            className={`${textLink} self-start`}
-          >
-            + Add another
-          </button>
-        )}
-        <ErrorLine message={error} />
-        <button type="submit" disabled={busy} className={solid}>
-          {busy ? "Sending invites…" : emails.some((e) => e.trim()) ? "Send invites" : "Continue"}
-        </button>
-      </form>
-      <div className="mt-5 flex justify-between">
-        <button type="button" onClick={onBack} className={textLink}>
-          Back
-        </button>
-        <button type="button" onClick={onDone} className={textLink}>
-          Skip for now
         </button>
       </div>
     </>
