@@ -2,9 +2,11 @@
 
 import { setDock } from "@/components/chat-dock";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ArrowUp, Check as CheckIcon, Copy, Loader2, SquarePen, X } from "lucide-react";
+import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { GuestView } from "@/components/guest-view";
 import { authClient } from "@/lib/auth-client";
 import { Markdown } from "@/components/chat";
 import {
@@ -12,6 +14,7 @@ import {
   CHAT_DELETED,
   CHAT_OPEN,
   type ChatChanged,
+  guestSend,
   load,
   readMeta,
   saveMeta,
@@ -66,8 +69,12 @@ const toMsg = (m: StoredMessage, meta: Record<number, TurnMeta>): Msg => ({
   charts: m.charts ?? null,
 });
 
-/** The workspace's chat: the last conversation reopens. */
-export function ChatPage({ docked }: { docked?: boolean }) {
+/** The workspace's chat: the last conversation reopens. A guest's chat lives only on this page. */
+export function ChatPage({ docked, guest }: { docked?: boolean; guest?: boolean }) {
+  return guest ? <Conversation orgId={null} /> : <WorkspaceChat docked={docked} />;
+}
+
+function WorkspaceChat({ docked }: { docked?: boolean }) {
   const { data: org } = authClient.useActiveOrganization();
   if (!org)
     return (
@@ -84,18 +91,22 @@ type Busy = { key: string; since: number; text?: string; charts?: ChartSpec[]; s
 /** Headlines found, counting one that two searches returned once. */
 const foundIn = (charts: ChartSpec[] = []) => new Set(charts.filter(isTable).flatMap((c) => c.rows.map((r) => r.n))).size;
 
-function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
-  const chat = useMemo(() => workspaceChatApi(orgId), [orgId]);
+/** `orgId` null is a guest: no saved chats, and each turn goes to the limited guest endpoint. */
+function Conversation({ orgId, docked }: { orgId: string | null; docked?: boolean }) {
+  const chat = useMemo(() => (orgId ? workspaceChatApi(orgId) : null), [orgId]);
   const [session, setSession] = useState<string | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  /** The guest's daily messages ran out: offer sign-in beside the error. */
+  const [limited, setLimited] = useState(false);
+  const [loading, setLoading] = useState(!!orgId);
   const { data: auth } = authClient.useSession();
   const firstName = auth?.user.name?.trim().split(/\s+/)[0];
 
   const listSessions = useCallback(async () => {
+    if (!chat) return;
     const { data } = await chat.sessions();
     if (data) setSessions(data);
   }, [chat]);
@@ -108,9 +119,10 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
   const open = useCallback(
     async (id: string | null) => {
       setError(null);
-      store(openChatKey(orgId), id);
+      setLimited(false);
+      if (orgId) store(openChatKey(orgId), id);
       setSession(id);
-      if (!id) {
+      if (!id || !chat) {
         setMsgs([]);
         setLoading(false);
         return;
@@ -119,7 +131,7 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
       const { data } = await chat.detail(id);
       setLoading(false);
       if (!data) {
-        store(openChatKey(orgId), null);
+        if (orgId) store(openChatKey(orgId), null);
         setSession(null);
         setMsgs([]);
         return;
@@ -131,6 +143,7 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
   );
 
   useEffect(() => {
+    if (!orgId) return;
     queueMicrotask(() => {
       void open(load(openChatKey(orgId)));
       void listSessions();
@@ -141,12 +154,14 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
     const q = text.trim();
     if (!q || busy) return;
     setError(null);
+    setLimited(false);
     setMsgs((m) => [...m, { key: `u-${Date.now()}`, role: "user", text: q }]);
     const since = performance.now();
     const key = `a-${Date.now()}`;
     setBusy({ key, since: Date.now() });
     let id = session;
-    if (!id) {
+    if (!chat) setSession((id ??= "guest"));
+    else if (!id) {
       const { data, error } = await chat.newSession();
       if (!data) {
         setBusy(null);
@@ -154,7 +169,7 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
       }
       id = data.id;
       setSession(id);
-      store(openChatKey(orgId), id);
+      if (orgId) store(openChatKey(orgId), id);
     }
     const patch = (f: (b: Busy) => Partial<Busy>) => setBusy((b) => (b ? { ...b, ...f(b) } : b));
     const reveal = createReveal((text) => patch(() => ({ text })), { instant: matchMedia("(prefers-reduced-motion: reduce)").matches });
@@ -164,9 +179,7 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
       searched = performance.now();
       patch(() => ({ searchedAt: Date.now() }));
     };
-    const { data, error } = await chat.sendStream(
-      id,
-      q,
+    const reply: [onText: (soFar: string) => void, onChart: (c: ChartSpec) => void] = [
       (text) => {
         // "" = the model starts a message. A second one without a table: the search found nothing.
         if (!text && ++starts > 1 && !searched) searchEnded();
@@ -176,12 +189,14 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
         searchEnded();
         patch((b) => ({ charts: [...(b.charts ?? []), c] }));
       },
-    );
+    ];
+    const { data, error } = chat ? await chat.sendStream(id, q, ...reply) : await guestSend(q, msgs.map(({ role, text }) => ({ role, text })), ...reply);
     const now = performance.now();
     const ms = now - since;
     if (!data) {
       reveal.stop();
       setBusy(null);
+      setLimited(error?.status === 429);
       return setError(error?.message ?? "No reply. Try again.");
     }
     patch(() => ({ writtenAt: Date.now() }));
@@ -190,6 +205,7 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
     const steps = searched ? { searchMs: searched - since, found: foundIn(data.charts), writeMs: now - searched } : undefined;
     const meta: TurnMeta = { ms, costUsd: data.costUsd, attempts: data.attempts, trace: data.trace, steps };
     setMsgs((m) => [...m, { key, role: "assistant", text: data.text, sources: data.sources, check: data.check, model: data.model, meta, charts: data.charts ?? null }]);
+    if (!chat) return;
     // line the reply up with its stored row, so the timing survives a reload
     const fresh = await chat.detail(id);
     if (fresh.data) {
@@ -208,7 +224,7 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
   }
 
   const rerun = useCallback<Rerun>(async (seq, index, limit) => {
-    if (!session) return "Open the conversation first.";
+    if (!session || !chat) return "Open the conversation first.";
     const { data, error } = await chat.rerun(session, seq, index, limit);
     if (!data) return error?.message ?? "The search didn't run. Try again.";
     setMsgs((cur) => cur.map((m) => (m.seq === seq ? { ...m, charts: m.charts?.map((c, i) => (i === index ? data : c)) } : m)));
@@ -216,6 +232,14 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
   }, [chat, session]);
 
   const sessionTitle = sessions.find((s) => s.id === session)?.title;
+  const signIn = limited && (
+    <>
+      {" "}
+      <Link href="/auth/sign-in" className="underline underline-offset-2 hover:text-fg">
+        Sign in to keep going
+      </Link>
+    </>
+  );
 
   const empty = !loading && !msgs.length && !busy;
   const composer = <Composer busy={!!busy} onSend={send} autoFocus={empty} />;
@@ -234,6 +258,17 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
     window.addEventListener(CHAT_DELETED, on);
     return () => window.removeEventListener(CHAT_DELETED, on);
   }, [open, session]);
+
+  const problem = error && (
+    <>
+      {error}
+      {signIn}
+    </>
+  );
+  const messages = <Messages msgs={msgs} busy={busy} loading={loading} error={problem} onChoose={(c) => void send(c)} onRerun={chat ? rerun : undefined} />;
+
+  if (!chat)
+    return <GuestView composer={composer} conversation={empty ? null : messages} suggestions={SUGGESTIONS} onPick={(s) => void send(s)} onReset={() => void open(null)} busy={!!busy} error={problem} />;
 
   return (
     <div className="relative flex h-full min-h-0">
@@ -295,7 +330,7 @@ function Conversation({ orgId, docked }: { orgId: string; docked?: boolean }) {
           </div>
         ) : (
           <>
-            <Messages msgs={msgs} busy={busy} loading={loading} error={error} onChoose={(c) => void send(c)} onRerun={rerun} />
+            {messages}
             <div className="shrink-0 px-4 pb-4 sm:px-6">
               <div className="mx-auto max-w-[920px]">{composer}</div>
             </div>
@@ -318,10 +353,10 @@ function Messages({
   msgs: Msg[];
   busy: Busy | null;
   loading: boolean;
-  error: string | null;
+  error: ReactNode;
   /** A choice chip was clicked: send it as the user's reply. */
   onChoose: (choice: string) => void;
-  onRerun: Rerun;
+  onRerun?: Rerun;
 }) {
   const end = useRef<HTMLDivElement>(null);
   /** The last written line of the reply in progress. */

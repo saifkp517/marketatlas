@@ -18,14 +18,13 @@ import {
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { SearchEvent } from '../llm/claude-agent';
 import { ApiTags } from '@nestjs/swagger';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { AgentChatService, ChatNotFound } from './agent-chat.service';
 import { SessionBusy } from './steward';
-import type { HeadlineTable } from './capabilities';
+import { sendTurn, TurnEvents } from './reply-stream';
 import { auth } from '../auth/auth';
 import { db, schema } from '../db/client';
 import { MAX_K } from '../storage/search';
@@ -48,66 +47,12 @@ export class RerunBody {
 export class ChatController {
   constructor(private readonly chat: AgentChatService) {}
 
-  /**
-   * One turn as JSON, or with ?stream=1 as NDJSON lines: {"type":"text","delta"} while the reply
-   * is written, {"type":"search","query"} during a search, {"type":"chart","chart"} with its result table ({"type":"reset"} when the model starts a new message), then {"type":"done","turn"}
-   * or {"type":"error","message"}. Errors before the first line are plain HTTP errors.
-   */
-  private async reply(
-    res: Response,
-    stream: string | undefined,
-    orgId: string,
-    userId: string,
-    sessionId: string,
-    body: ChatMessageBody,
-  ) {
-    if (stream !== '1')
-      return res.json(await this.turn(orgId, userId, sessionId, body));
-    const abort = new AbortController();
-    res.on('close', () => !res.writableEnded && abort.abort());
-    const line = (o: object) => {
-      if (!res.headersSent) {
-        res.status(200).set({
-          'Content-Type': 'application/x-ndjson',
-          'Cache-Control': 'no-cache',
-          'X-Accel-Buffering': 'no',
-        });
-        res.flushHeaders();
-      }
-      res.write(JSON.stringify(o) + '\n');
-    };
-    try {
-      const turn = await this.turn(orgId, userId, sessionId, body, {
-        signal: abort.signal,
-        onText: (delta) =>
-          line(delta === null ? { type: 'reset' } : { type: 'text', delta }),
-        onSearch: (e) => line({ type: 'search', ...e }),
-        onChart: (chart) => line({ type: 'chart', chart }),
-      });
-      line({ type: 'done', turn });
-    } catch (e) {
-      if (!res.headersSent) throw e;
-      line({
-        type: 'error',
-        message:
-          (e as { response?: { message?: string } }).response?.message ??
-          (e as Error).message,
-      });
-    }
-    res.end();
-  }
-
   private async turn(
     orgId: string,
     userId: string,
     sessionId: string,
     body: ChatMessageBody,
-    opts: {
-      signal?: AbortSignal;
-      onText?: (delta: string | null) => void;
-      onSearch?: (e: SearchEvent) => void;
-      onChart?: (c: HeadlineTable) => void;
-    } = {},
+    events: TurnEvents,
   ) {
     const message =
       typeof body?.message === 'string' ? body.message.trim() : '';
@@ -117,7 +62,7 @@ export class ChatController {
       });
     return this.guard(async () => {
       try {
-        return await this.chat.send(orgId, userId, sessionId, message, opts);
+        return await this.chat.send(orgId, userId, sessionId, message, events);
       } catch (e) {
         if (e instanceof SessionBusy)
           throw new ConflictException({ message: e.message });
@@ -219,7 +164,9 @@ export class ChatController {
     @Res() res: Response,
   ) {
     const me = await this.requireMember(req, orgId);
-    return this.reply(res, stream, orgId, me.userId, sessionId, body);
+    return sendTurn(res, stream, (events) =>
+      this.turn(orgId, me.userId, sessionId, body, events),
+    );
   }
 
   /** Runs a result table's search again with another number of headlines; returns the new table. */

@@ -26,10 +26,13 @@ function readRail() {
 type User = { id: string; name: string; email: string };
 
 // Frame for every signed-in page: top navbar (where you are) and sidebar (nav, profile).
-// Sends signed-out users to sign-in and first-time users to setup.
+// Sends first-time users to setup, and signed-out users to sign-in unless the page has `guest`
+// content, which is shown on its own, without this frame.
 // `bleed` drops the page padding and scroll so a page (the map editor) can fill the whole area.
-export function AppShell({ children, bleed }: { children: (user: User) => ReactNode; bleed?: boolean }) {
+export function AppShell({ children, guest, bleed }: { children: (user: User) => ReactNode; guest?: ReactNode; bleed?: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const open = !!guest;
   const { data: session, isPending } = authClient.useSession();
   // Next keeps pages alive, so the cached session can predate setup finishing.
   // When it says "no role", ask the server before trusting it.
@@ -38,7 +41,7 @@ export function AppShell({ children, bleed }: { children: (user: User) => ReactN
 
   useEffect(() => {
     if (isPending) return;
-    if (!session) return void router.replace("/auth/sign-in");
+    if (!session) return void (open || router.replace(`/auth/sign-in?next=${encodeURIComponent(pathname)}`));
     if (cachedDone) return;
     let live = true;
     void authClient.getSession().then(({ data }) => {
@@ -49,9 +52,10 @@ export function AppShell({ children, bleed }: { children: (user: User) => ReactN
     return () => {
       live = false;
     };
-  }, [isPending, session, cachedDone, router]);
+  }, [isPending, session, cachedDone, router, open, pathname]);
 
   const user = cachedDone ? session.user : fresh && fresh.id === session?.user.id ? fresh : null;
+  if (!isPending && !session && guest) return guest;
   if (isPending || !session || !user) return <Splash />;
 
   return (

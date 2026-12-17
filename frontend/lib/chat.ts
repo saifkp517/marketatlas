@@ -56,12 +56,19 @@ function routes(base: string) {
     send: (id: string, message: string) => api<Turn>(`${base}/sessions/${id}/messages`, { method: "POST", body: { message } }),
     /** The same turn, streamed: `onText` gets the reply so far as it is written. */
     sendStream: (id: string, message: string, onText: (soFar: string) => void, onChart?: (c: ChartSpec) => void) =>
-      streamTurn(`${base}/sessions/${id}/messages?stream=1`, message, onText, onChart),
+      streamTurn(`${base}/sessions/${id}/messages?stream=1`, { message }, onText, onChart),
     /** Runs a table's search again for `limit` headlines. `index` is its place in the message's charts. */
     rerun: (id: string, seq: number, index: number, limit: number) =>
       api<HeadlineTable>(`${base}/sessions/${id}/messages/${seq}/tables/${index}/rerun`, { method: "POST", body: { limit } }),
   };
 }
+
+/**
+ * A turn without an account: the server keeps nothing, so the browser sends what was said before.
+ * Limited per day (backend agent/guest-limit.ts); past it the error's status is 429.
+ */
+export const guestSend = (message: string, history: { role: "user" | "assistant"; text: string }[], onText: (soFar: string) => void, onChart?: (c: ChartSpec) => void) =>
+  streamTurn("/api/chat/guest?stream=1", { message, history: history.slice(-12) }, onText, onChart);
 
 /** The workspace's remembered conversation, reopened on the next visit. */
 export const openChatKey = (orgId: string) => `ma-chat:ws:${orgId}`;
@@ -104,7 +111,7 @@ export const seconds = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)}
 type TurnResult = { data: Turn; error: null } | { data: null; error: { message: string; status: number } };
 
 /** Reads the NDJSON turn stream (chat.controller.ts reply()): text deltas, resets, then done or error. */
-async function streamTurn(path: string, message: string, onText: (soFar: string) => void, onChart?: (c: ChartSpec) => void): Promise<TurnResult> {
+async function streamTurn(path: string, body: object, onText: (soFar: string) => void, onChart?: (c: ChartSpec) => void): Promise<TurnResult> {
   const fail = (message: string, status = 0): TurnResult => ({ data: null, error: { message, status } });
   let res: Response;
   try {
@@ -112,14 +119,14 @@ async function streamTurn(path: string, message: string, onText: (soFar: string)
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify(body),
     });
   } catch {
     return fail("Can't reach the server. Try again.");
   }
   if (!res.ok || !res.body) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    return fail(body?.message ?? "That didn't work. Try again.", res.status);
+    const problem = (await res.json().catch(() => null)) as { message?: string } | null;
+    return fail(problem?.message ?? "That didn't work. Try again.", res.status);
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
