@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Lightbulb, MessageCircle, Plug, Zap, type LucideIcon } from "lucide-react";
+import { History, Lightbulb, MessageCircle, Plug, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/logo";
@@ -64,11 +64,7 @@ export function GuestView({
       ) : (
         <main className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex max-w-[1060px] flex-col items-center px-4 pt-10 pb-12 text-center sm:px-6">
-            <p className="rise inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-4 py-1.5 text-[12.5px] text-fg-2">
-              <Zap size={13} strokeWidth={1.75} aria-hidden className="shrink-0" />
-              Guest access active: try it now without an account
-            </p>
-            <h1 className="rise mt-5 text-[28px] leading-[1.15] font-medium tracking-[-0.025em] text-balance text-fg sm:text-[34px]">
+            <h1 className="rise text-[28px] leading-[1.15] font-medium tracking-[-0.025em] text-balance text-fg sm:text-[34px]">
               Search 15 days of global headlines.
               <br />
               Wire it to your AI agents.
