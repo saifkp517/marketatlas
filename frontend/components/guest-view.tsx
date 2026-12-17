@@ -53,7 +53,7 @@ export function GuestView({
             <div className="mx-auto max-w-[920px]">
               {composer}
               <p className="mt-2 text-center text-[12px] text-fg-4">
-                This chat isn&apos;t saved.{" "}
+                Guest chats are logged, and you can&apos;t reopen them.{" "}
                 <button type="button" onClick={onReset} disabled={busy} className="underline underline-offset-2 hover:text-fg disabled:opacity-50">
                   Start a new one
                 </button>
@@ -92,7 +92,7 @@ export function GuestView({
             </ul>
             <p className="mt-4 flex items-start gap-2.5 rounded-lg bg-surface-2 px-4 py-2.5 text-left text-[12.5px] leading-relaxed text-fg-2">
               <Lightbulb size={14} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-amber" />
-              You&apos;re using a guest session. Sign in to connect over MCP and save your chat history.
+              You&apos;re using a guest session, and questions and replies are logged. Sign in to connect over MCP and keep your chat history.
             </p>
 
             <div className="mt-8 grid w-full max-w-[925px] gap-3 text-left md:grid-cols-3">

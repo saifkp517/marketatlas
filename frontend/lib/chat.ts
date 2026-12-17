@@ -64,7 +64,7 @@ function routes(base: string) {
 }
 
 /**
- * A turn without an account: the server keeps nothing, so the browser sends what was said before.
+ * A turn without an account: there is no session, so the browser sends what was said before.
  * Limited per day (backend agent/guest-limit.ts); past it the error's status is 429.
  */
 export const guestSend = (message: string, history: { role: "user" | "assistant"; text: string }[], onText: (soFar: string) => void, onChart?: (c: ChartSpec) => void) =>

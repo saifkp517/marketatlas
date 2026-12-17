@@ -1220,6 +1220,24 @@ export const chatMessage = pgTable(
   ],
 );
 
+// One answered message of a visitor without an account (agent/guest-chat.controller.ts): what was
+// asked and what was answered, to see how the product is used. No IP or identity; not expired.
+export const guestTurn = pgTable(
+  'guest_turn',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    question: text('question').notNull(),
+    reply: text('reply').notNull(),
+    /** The headlines the reply cites. */
+    sources: jsonb('sources').$type<Source[]>(),
+    model: text('model'),
+    costUsd: doublePrecision('cost_usd'),
+    latencyMs: integer('latency_ms'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('guest_turn_created_at_idx').on(t.createdAt)],
+);
+
 // Heavy research the front agent hands to a stronger model in the background, so the
 // conversation never waits on it. queued -> running -> done | failed | cancelled. The report is
 // citation-checked like any evidence answer; delivered_at is set once the front agent has told

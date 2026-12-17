@@ -6,6 +6,7 @@ import {
   Controller,
   HttpCode,
   HttpException,
+  Logger,
   Post,
   Query,
   Req,
@@ -19,12 +20,12 @@ import { GuestBusy, GuestLimit, GuestLimited } from './guest-limit';
 import { sendTurn, TurnEvents } from './reply-stream';
 import { core } from './rules/core';
 import { STEWARD_CONFIG } from './steward';
-import { ChatMessage, runAgentTurn } from './turn';
+import { ChatMessage, runAgentTurn, TurnResult } from './turn';
 import { pool } from '../db/client';
 
 export class GuestMessageBody {
   message!: string;
-  /** Earlier messages of this visit, oldest first. The server keeps none. */
+  /** Earlier messages of this visit, oldest first, as the browser holds them. */
   history?: ChatMessage[];
 }
 
@@ -53,11 +54,13 @@ export const guestHistory = (raw: unknown): ChatMessage[] =>
 const visitorOf = (req: Request) =>
   String(req.headers['x-real-ip'] ?? req.socket.remoteAddress ?? 'unknown');
 
-// The chat without an account: the same search and agent, nothing saved, limited per day.
+// The chat without an account: the same search and agent, limited per day. The visitor can't reopen
+// it; each question and reply is saved (guest_turn) for the owner to read.
 @ApiTags('chat')
 @Controller('api/chat/guest')
 export class GuestChatController {
   private readonly limit = new GuestLimit();
+  private readonly log = new Logger(GuestChatController.name);
 
   @Post()
   @HttpCode(200)
@@ -95,21 +98,42 @@ export class GuestChatController {
     history: ChatMessage[],
     events: TurnEvents,
   ) {
+    const t0 = Date.now();
     try {
-      return turnSummary(
-        await runAgentTurn(pool, message, {
-          history,
-          model: STEWARD_CONFIG.model,
-          system: [...core(), GUEST_RULES].join('\n'),
-          maxCalls: STEWARD_CONFIG.maxCalls,
-          capabilities: SEARCH_CAPABILITIES,
-          ...events,
-        }),
-      );
+      const turn = await runAgentTurn(pool, message, {
+        history,
+        model: STEWARD_CONFIG.model,
+        system: [...core(), GUEST_RULES].join('\n'),
+        maxCalls: STEWARD_CONFIG.maxCalls,
+        capabilities: SEARCH_CAPABILITIES,
+        ...events,
+      });
+      await this.save(message, turn, Date.now() - t0);
+      return turnSummary(turn);
     } catch (e) {
       throw new BadGatewayException({
         message: `The answer could not be written: ${(e as Error).message}`,
       });
+    }
+  }
+
+  /** A failed save is logged, not shown: the visitor still gets the reply. */
+  private async save(question: string, turn: TurnResult, latencyMs: number) {
+    try {
+      await pool.query(
+        `INSERT INTO guest_turn (question, reply, sources, model, cost_usd, latency_ms)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          question,
+          turn.text,
+          JSON.stringify(turn.sources),
+          turn.model,
+          turn.costUsd,
+          latencyMs,
+        ],
+      );
+    } catch (e) {
+      this.log.warn(`guest turn not saved: ${(e as Error).message}`);
     }
   }
 }
