@@ -33,7 +33,12 @@ export function AppShell({ children, guest, bleed }: { children: (user: User) =>
   const router = useRouter();
   const pathname = usePathname();
   const open = !!guest;
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending: loading } = authClient.useSession();
+  // The session is fetched again whenever the tab regains focus; with no session (a guest) that
+  // reports pending again. Only the first load counts, or the page would unmount mid-reply.
+  const [loaded, setLoaded] = useState(false);
+  if (!loading && !loaded) setLoaded(true);
+  const isPending = loading && !loaded;
   // Next keeps pages alive, so the cached session can predate setup finishing.
   // When it says "no role", ask the server before trusting it.
   const [fresh, setFresh] = useState<User | null>(null);
