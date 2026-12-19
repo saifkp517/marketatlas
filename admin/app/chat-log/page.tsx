@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getTurns, type ToolCall, type Turn } from "@/lib/chat-log";
+import { PageHeader } from "@/components/ui";
+import { getTurns, type ToolCall, type Turn, type Who } from "@/lib/chat-log";
 
 export const dynamic = "force-dynamic";
 
@@ -37,12 +38,20 @@ function Call({ c }: { c: ToolCall }) {
 function TurnCard({ t }: { t: Turn }) {
   const charts = t.trace.filter((c) => c.tool.startsWith("chart_")).map((c) => c.tool.slice(6));
   return (
-    <article className="border border-line bg-surface p-5">
+    <article className="rounded-xl border border-line bg-surface p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-3">
         <span className="font-mono tabular-nums">{t.at.slice(0, 19).replace("T", " ")} UTC</span>
-        <Link href={`/chat-log?session=${t.sessionId}`} className="text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg">
-          {t.session}
-        </Link>
+        {t.guest ? (
+          <span className="rounded-full border border-warn/40 px-2 text-[11px] text-warn">guest</span>
+        ) : (
+          <>
+            <span className="rounded-full border border-ok/30 px-2 text-[11px] text-ok">signed in</span>
+            {t.workspace && <span className="text-fg-3">{t.workspace}</span>}
+            <Link href={`/chat-log?session=${t.sessionId}`} className="text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg">
+              {t.session}
+            </Link>
+          </>
+        )}
         {t.project && <span>· {t.project}</span>}
         <span className="ml-auto font-mono text-fg-4">
           {t.model ?? "?"}
@@ -53,20 +62,22 @@ function TurnCard({ t }: { t: Turn }) {
         </span>
       </div>
 
-      <dl className="mt-4 grid gap-x-6 gap-y-1 text-[12.5px] sm:grid-cols-[110px_1fr]">
-        <dt className={label}>Rule areas</dt>
-        <dd className="font-mono text-fg-2">{t.areas?.join(", ") ?? "not logged"}</dd>
-        <dt className={label}>Charts chosen</dt>
-        <dd className={`font-mono ${charts.length ? chartColor : "text-fg-4"}`}>{charts.length ? charts.join(" → ") : "none"}</dd>
-      </dl>
+      {!t.guest && (
+        <dl className="mt-4 grid gap-x-6 gap-y-1 text-[12.5px] sm:grid-cols-[110px_1fr]">
+          <dt className={label}>Rule areas</dt>
+          <dd className="font-mono text-fg-2">{t.areas?.join(", ") ?? "not logged"}</dd>
+          <dt className={label}>Charts chosen</dt>
+          <dd className={`font-mono ${charts.length ? chartColor : "text-fg-4"}`}>{charts.length ? charts.join(" → ") : "none"}</dd>
+        </dl>
+      )}
 
       <div className={`${label} mt-5`}>User</div>
       <p className="mt-1 text-[14px] whitespace-pre-wrap text-fg">{t.question ?? "(not found)"}</p>
 
-      <div className={`${label} mt-5`}>Tool calls · {t.trace.length}</div>
-      <div className="mt-2 grid gap-1.5">
+      {!t.guest && <div className={`${label} mt-5`}>Tool calls · {t.trace.length}</div>}
+      {!t.guest && <div className="mt-2 grid gap-1.5">
         {t.trace.length ? t.trace.map((c, i) => <Call key={i} c={c} />) : <p className="text-[12.5px] text-fg-4">No tools called.</p>}
-      </div>
+      </div>}
 
       <details className="mt-5">
         <summary className={`${label} cursor-pointer`}>Reply · {t.answer.length.toLocaleString("en-US")} chars</summary>
@@ -80,36 +91,36 @@ export default async function ChatLog({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const session = typeof sp.session === "string" ? sp.session : undefined;
   const charts = sp.charts === "1";
-  const turns = await getTurns({ session, charts });
-  const href = (o: { session?: string; charts?: boolean }) => {
+  const who: Who = sp.who === "guest" || sp.who === "signed-in" ? sp.who : "all";
+  const turns = await getTurns({ session, charts, who });
+  const href = (o: { session?: string; charts?: boolean; who?: Who }) => {
     const p = new URLSearchParams();
+    if (o.who && o.who !== "all") p.set("who", o.who);
     if (o.session) p.set("session", o.session);
     if (o.charts) p.set("charts", "1");
     const s = p.toString();
     return s ? `/chat-log?${s}` : "/chat-log";
   };
-  const tab = (on: boolean) => `border px-3 py-1 ${on ? "border-line-strong text-fg" : "border-line text-fg-3 hover:text-fg"}`;
+  const tab = (on: boolean) => `rounded-full border px-3 py-1 transition-colors ${on ? "border-line-strong bg-surface-3 text-fg" : "border-line text-fg-3 hover:text-fg"}`;
 
   return (
-    <main className="mx-auto max-w-[1120px] px-4 py-8 sm:px-8 md:py-10">
-      <header className="mb-6 border-b border-line pb-6">
-        <Link href="/" className="text-[12px] text-fg-3 hover:text-fg">
-          ← Admin
-        </Link>
-        <h1 className="mt-2 text-[28px] leading-[1.15] tracking-[-0.025em] text-fg">Chat log</h1>
-        <p className="mt-2 text-[14px] text-fg-3">
-          Steward turns, newest 50: the message, the rule areas, the charts and tools it chose, and what each returned.
-        </p>
-      </header>
+    <>
+      <PageHeader title="Chat log" sub="Signed-in and guest turns, newest 50: the message, the rule areas, the charts and tools it chose, and what each returned." />
       <div className="mb-5 flex flex-wrap items-center gap-2 text-[12.5px]">
-        <Link href={href({ session })} className={tab(!charts)}>
+        {(["all", "signed-in", "guest"] as const).map((w) => (
+          <Link key={w} href={href({ who: w, charts: w === "guest" ? false : charts })} className={tab(!session && who === w)}>
+            {w === "all" ? "Everyone" : w === "signed-in" ? "Signed in" : "Guests"}
+          </Link>
+        ))}
+        <span className="mx-1 h-4 w-px bg-line" aria-hidden />
+        <Link href={href({ session, who })} className={tab(!charts)}>
           All turns
         </Link>
-        <Link href={href({ session, charts: true })} className={tab(charts)}>
+        <Link href={href({ session, charts: true, who: who === "guest" ? "all" : who })} className={tab(charts)}>
           Turns with charts
         </Link>
         {session && (
-          <Link href={href({ charts })} className="ml-2 text-fg-3 hover:text-fg">
+          <Link href={href({ charts, who })} className="ml-2 text-fg-3 hover:text-fg">
             Showing one chat · show all ×
           </Link>
         )}
@@ -117,6 +128,6 @@ export default async function ChatLog({ searchParams }: { searchParams: Promise<
       <div className="grid gap-4">
         {turns.length ? turns.map((t) => <TurnCard key={t.id} t={t} />) : <p className="text-[14px] text-fg-3">No turns logged yet.</p>}
       </div>
-    </main>
+    </>
   );
 }
