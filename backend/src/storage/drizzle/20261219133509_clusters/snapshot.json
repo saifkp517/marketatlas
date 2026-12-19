@@ -1,0 +1,418 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a966c0b6-c0e5-4d52-9876-09ec047f45ab",
+  "prevIds": [
+    "90ab89aa-535f-4eda-aeec-d878b21a8755"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "corpus_cluster"
+      ],
+      "writes": [
+        "s|tbl|public.corpus_cluster",
+        "n|tbl|public.corpus_cluster",
+        "e|tbl|public.corpus_cluster",
+        "n|rel|public.corpus_cluster",
+        "n|type|public.corpus_cluster",
+        "n|rel|public.corpus_cluster_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "corpus_title",
+        "cluster_id"
+      ],
+      "writes": [
+        "s|col|public.corpus_title.cluster_id",
+        "n|col|public.corpus_title.cluster_id",
+        "e|col|public.corpus_title.cluster_id"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_title",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_cluster",
+        "corpus_cluster_centroid_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_cluster_centroid_idx",
+        "n|idx|public.corpus_cluster_centroid_idx",
+        "e|idx|public.corpus_cluster_centroid_idx",
+        "n|rel|public.corpus_cluster_centroid_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_cluster",
+        "n|sch|public",
+        "n|col|public.corpus_cluster.centroid"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_cluster",
+        "corpus_cluster_last_seen_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_cluster_last_seen_idx",
+        "n|idx|public.corpus_cluster_last_seen_idx",
+        "e|idx|public.corpus_cluster_last_seen_idx",
+        "n|rel|public.corpus_cluster_last_seen_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_cluster",
+        "n|sch|public",
+        "n|col|public.corpus_cluster.last_seen"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_title",
+        "corpus_title_cluster_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_title_cluster_idx",
+        "n|idx|public.corpus_title_cluster_idx",
+        "e|idx|public.corpus_title_cluster_idx",
+        "n|rel|public.corpus_title_cluster_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_title",
+        "n|sch|public",
+        "n|col|public.corpus_title.cluster_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "corpus_title",
+        "corpus_title_unclustered_idx"
+      ],
+      "writes": [
+        "s|idx|public.corpus_title_unclustered_idx",
+        "n|idx|public.corpus_title_unclustered_idx",
+        "e|idx|public.corpus_title_unclustered_idx",
+        "n|rel|public.corpus_title_unclustered_idx"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_title",
+        "n|sch|public",
+        "n|col|public.corpus_title.first_seen"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "corpus_title"
+      ],
+      "writes": [
+        "s|fk|public.corpus_title.corpus_title_cluster_id_corpus_cluster_id_fkey",
+        "n|fk|public.corpus_title.corpus_title_cluster_id_corpus_cluster_id_fkey",
+        "e|fk|public.corpus_title.corpus_title_cluster_id_corpus_cluster_id_fkey",
+        "n|con|public.corpus_title.corpus_title_cluster_id_corpus_cluster_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.corpus_title",
+        "n|sch|public",
+        "n|tbl|public.corpus_cluster",
+        "n|sch|public",
+        "n|col|public.corpus_title.cluster_id",
+        "n|col|public.corpus_cluster.id",
+        "e|uniqueness|public.corpus_cluster.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "corpus_cluster",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "id",
+        "type": "bigserial",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "centroid",
+        "type": "halfvec(512)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "size",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "first_seen",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "last_seen",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "cluster_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "corpus_cluster_centroid_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "centroid",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "halfvec_cosine_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "hnsw",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "corpus_cluster_last_seen_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "last_seen",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "corpus_title_cluster_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "cluster_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "corpus_title_unclustered_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "first_seen",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"cluster_id\" IS NULL AND \"embedding\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_title",
+        "name": "corpus_title_cluster_id_corpus_cluster_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cluster_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "corpus_cluster",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "corpus_cluster",
+        "name": "corpus_cluster_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

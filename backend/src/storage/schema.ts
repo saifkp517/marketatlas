@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  bigserial,
   bit,
   boolean,
   halfvec,
@@ -32,8 +33,18 @@ export const corpusTitle = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /** the story it belongs to (cluster.ts); NULL until embedded and clustered */
+    clusterId: bigint('cluster_id', { mode: 'bigint' }).references(
+      () => corpusCluster.id,
+      { onDelete: 'set null' },
+    ),
   },
   (t) => [
+    index('corpus_title_cluster_idx').on(t.clusterId),
+    // embedded but not yet clustered
+    index('corpus_title_unclustered_idx')
+      .on(t.firstSeen)
+      .where(sql`${t.clusterId} IS NULL AND ${t.embedding} IS NOT NULL`),
     index('corpus_title_last_seen_idx').on(t.lastSeen),
     // also: corpus_title_scan_idx ON (last_seen) INCLUDE (title_hash, emb_bits, countries), the covering
     // index for the candidate scan. In migration drizzle/*_scan_index by hand: Drizzle cannot
@@ -42,6 +53,34 @@ export const corpusTitle = pgTable(
     index('corpus_title_pending_idx')
       .on(t.firstSeen)
       .where(sql`${t.embedding} IS NULL`),
+  ],
+);
+
+/**
+ * One story: headlines whose embeddings lie close together (cluster.ts). Built online as titles
+ * are embedded; a cluster is deleted once all its titles have expired.
+ */
+export const corpusCluster = pgTable(
+  'corpus_cluster',
+  {
+    id: bigserial('id', { mode: 'bigint' }).primaryKey(),
+    /** unit-length mean of its titles' embeddings */
+    centroid: halfvec('centroid', { dimensions: 512 }).notNull(),
+    size: integer('size').notNull(),
+    /** the title that started it */
+    title: text('title').notNull(),
+    firstSeen: timestamp('first_seen', { withTimezone: true }).notNull(),
+    lastSeen: timestamp('last_seen', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index('corpus_cluster_centroid_idx').using(
+      'hnsw',
+      t.centroid.op('halfvec_cosine_ops'),
+    ),
+    index('corpus_cluster_last_seen_idx').on(t.lastSeen),
   ],
 );
 
