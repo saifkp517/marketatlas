@@ -21,7 +21,7 @@ export type LiveStats = {
   corpus: { articles: number; titles: number; stories: number; pendingEmbed: number; unclustered: number; oldest: string | null; dbBytes: number };
   search: { day: number; errors: number; avgMs: number | null; sources: { source: string; n: number }[] };
   spend: { usd: number; turns: number; guestTurns: number };
-  /** Articles and new headlines per hour, oldest first, the last 48 hours (UTC). */
+  /** Articles and new headlines per hour, oldest first, the last 48 hours, in IST hours. */
   hourly: { hour: string; articles: number; titles: number }[];
   files: IngestFile[];
   searches: Search[];
@@ -60,8 +60,8 @@ export async function getLiveStats(): Promise<LiveStats> {
               (SELECT count(*) FROM chat_message WHERE role = 'assistant' AND created_at > now() - interval '1 day')::int AS turns,
               (SELECT count(*) FROM guest_turn WHERE created_at > now() - interval '1 day')::int AS guest`),
     q(`SELECT h.hour, coalesce(sum(l.articles_new), 0)::int AS articles, coalesce(sum(l.titles_new), 0)::int AS titles
-         FROM generate_series(date_trunc('hour', now(), 'UTC') - interval '47 hours', date_trunc('hour', now(), 'UTC'), interval '1 hour') AS h(hour)
-         LEFT JOIN corpus_ingest_log l ON date_trunc('hour', ${stampTs}, 'UTC') = h.hour
+         FROM generate_series(date_trunc('hour', now(), 'Asia/Kolkata') - interval '47 hours', date_trunc('hour', now(), 'Asia/Kolkata'), interval '1 hour') AS h(hour)
+         LEFT JOIN corpus_ingest_log l ON date_trunc('hour', ${stampTs}, 'Asia/Kolkata') = h.hour
         GROUP BY h.hour ORDER BY h.hour`),
     q(`SELECT file_stamp, rows_read, english, articles_new, titles_new, finished_at
          FROM corpus_ingest_log ORDER BY file_stamp DESC LIMIT 8`),

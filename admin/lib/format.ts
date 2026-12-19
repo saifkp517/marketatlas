@@ -21,9 +21,18 @@ export function ago(iso: string | null, now: string) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-/** "19 Dec, 14:05" in UTC. */
-export const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+/** Every time in the admin is shown in India Standard Time. */
+export const TZ = "Asia/Kolkata";
 
-/** GDELT file stamp 20261219124500 → "19 Dec, 12:45". */
+/** "19 Dec, 14:05" in IST. */
+export const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ });
+
+/** "14:05:09" in IST. */
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour12: false, timeZone: TZ });
+
+/** "2026-12-19 14:05:09" in IST. */
+export const full = (iso: string) => new Date(iso).toLocaleString("sv-SE", { timeZone: TZ });
+
+/** GDELT file stamp (UTC) 20261219124500 → "19 Dec, 18:15" IST. */
 export const stamp = (s: string) => when(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(8, 10)}:${s.slice(10, 12)}:00Z`);

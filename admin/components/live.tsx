@@ -13,7 +13,7 @@ function Hourly({ data }: { data: LiveStats["hourly"] }) {
   const max = Math.max(1, ...data.map((d) => d.articles));
   const total = data.reduce((a, d) => a + d.articles, 0);
   return (
-    <Card title="Articles added per hour" right={`${int(total)} in 48 h · UTC`}>
+    <Card title="Articles added per hour" right={`${int(total)} in 48 h · IST`}>
       <div className="flex h-40 items-end gap-[3px]" role="img" aria-label={`Articles added per hour over 48 hours, ${int(total)} in all`}>
         {data.map((d) => (
           <div key={d.hour} className="group relative flex h-full flex-1 items-end" title={`${when(d.hour)} · ${int(d.articles)} articles · ${int(d.titles)} new headlines`}>
@@ -52,7 +52,7 @@ export function Live({ initial }: { initial: LiveStats }) {
       >
         <span className={`font-medium ${healthy ? "text-ok" : "text-warn"}`}>{healthy ? "Ingestion running" : "Ingestion looks stalled"}</span>
         <span className="text-fg-2">
-          Last file {s.ingest.lastStamp ? stamp(s.ingest.lastStamp) : "none"} UTC, finished {ago(s.ingest.lastFinishedAt, s.at)}
+          Last file {s.ingest.lastStamp ? stamp(s.ingest.lastStamp) : "none"} IST, finished {ago(s.ingest.lastFinishedAt, s.at)}
         </span>
         <span className="text-fg-3">
           {s.ingest.lastHour} {s.ingest.lastHour === 1 ? "file" : "files"} in the last hour (expect 4) · {int(s.ingest.articlesLastHour)} new articles
@@ -141,7 +141,7 @@ export function Live({ initial }: { initial: LiveStats }) {
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-line">
-                <th className={th}>File (UTC)</th>
+                <th className={th}>File (IST)</th>
                 <th className={`${th} text-right`}>Rows</th>
                 <th className={`${th} text-right`}>English</th>
                 <th className={`${th} text-right`}>New articles</th>
@@ -151,7 +151,7 @@ export function Live({ initial }: { initial: LiveStats }) {
             <tbody className="divide-y divide-line/60 font-mono tabular-nums">
               {s.files.map((f) => (
                 <tr key={f.stamp}>
-                  <td className={`${td} text-fg-2`} title={`finished ${when(f.finishedAt)} UTC`}>
+                  <td className={`${td} text-fg-2`} title={`finished ${when(f.finishedAt)} IST`}>
                     {stamp(f.stamp)}
                   </td>
                   <td className={`${td} text-right text-fg-3`}>{int(f.rows)}</td>

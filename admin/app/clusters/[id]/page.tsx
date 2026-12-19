@@ -38,7 +38,7 @@ export default async function ClusterPage({ params, searchParams }: { params: Pr
         </div>
         <h1 className="mt-2 max-w-[880px] text-[22px] leading-snug font-medium tracking-[-0.02em] text-fg">{c.title}</h1>
         <p className="mt-2 text-[13px] text-fg-3">
-          Started {when(c.firstSeen)} UTC · last headline {when(c.lastSeen)} UTC · headlines listed in the order they were first seen
+          Started {when(c.firstSeen)} IST · last headline {when(c.lastSeen)} IST · headlines listed in the order they were first seen
         </p>
       </header>
 
@@ -67,7 +67,7 @@ export default async function ClusterPage({ params, searchParams }: { params: Pr
               <div className="min-w-0">
                 <p className="text-[13.5px] text-fg">{h.title}</p>
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-4">
-                  <span>{when(h.firstSeen)} UTC</span>
+                  <span>{when(h.firstSeen)} IST</span>
                   {h.countries.slice(0, 8).map((cc) => (
                     <span key={cc} className="rounded border border-line px-1 font-mono text-[10.5px] text-fg-3">
                       {cc}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { clock } from "@/lib/format";
 
 export const label = "font-mono text-[10.5px] tracking-[0.08em] uppercase text-fg-4";
 
@@ -42,7 +43,7 @@ export function LiveDot({ online, at }: { online: boolean; at: string }) {
   return (
     <span className="inline-flex h-7 items-center gap-2 rounded-full border border-line px-3 text-[12px] text-fg-3">
       <span className={`size-1.5 rounded-full ${online ? "animate-pulse bg-ok" : "bg-danger"}`} />
-      {online ? "Live" : "Reconnecting"} · {at.slice(11, 19)} UTC
+      {online ? "Live" : "Reconnecting"} · {clock(at)} IST
     </span>
   );
 }

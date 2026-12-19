@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui";
+import { full } from "@/lib/format";
 import { getTurns, type ToolCall, type Turn, type Who } from "@/lib/chat-log";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,7 @@ function TurnCard({ t }: { t: Turn }) {
   return (
     <article className="rounded-xl border border-line bg-surface p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-3">
-        <span className="font-mono tabular-nums">{t.at.slice(0, 19).replace("T", " ")} UTC</span>
+        <span className="font-mono tabular-nums">{full(t.at)} IST</span>
         {t.guest ? (
           <span className="rounded-full border border-warn/40 px-2 text-[11px] text-warn">guest</span>
         ) : (

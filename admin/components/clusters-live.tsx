@@ -150,10 +150,10 @@ export function ClustersLive({ initial, filters }: { initial: Data; filters: Fil
                       <td className={`${td} text-right font-mono text-fg-2 tabular-nums`}>{int(r.articles)}</td>
                       <td className={`${td} text-right font-mono text-fg-2 tabular-nums`}>{int(r.sources)}</td>
                       <td className={`${td} text-right text-[12px] text-fg-3`}>
-                        <span className="block" title={`last seen ${when(r.lastSeen)} UTC`}>
+                        <span className="block" title={`last seen ${when(r.lastSeen)} IST`}>
                           {ago(r.lastSeen, data.at)}
                         </span>
-                        <span className="block text-fg-4" title={`first seen ${when(r.firstSeen)} UTC`}>
+                        <span className="block text-fg-4" title={`first seen ${when(r.firstSeen)} IST`}>
                           since {when(r.firstSeen)}
                         </span>
                       </td>
