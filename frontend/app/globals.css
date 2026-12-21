@@ -256,3 +256,10 @@
   from { opacity: 0; transform: translateY(2px); }
   to { opacity: 1; transform: none; }
 }
+
+/* the feedback bot (feedback-bot.tsx): floats a little, and blinks */
+@keyframes bot-float { 50% { transform: translateY(-3px); } }
+@keyframes bot-blink { 0%, 95%, 100% { transform: none; } 96%, 99% { transform: scaleY(.25); } }
+.bot { animation: bot-float 3.2s ease-in-out infinite; }
+.bot:hover, .bot[aria-expanded="true"] { animation-play-state: paused; }
+.bot-eyes { transform-box: fill-box; transform-origin: center; animation: bot-blink 5s steps(1) infinite; }

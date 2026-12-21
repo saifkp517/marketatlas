@@ -20,6 +20,25 @@ export const noticeEmail = (title: string, body: string, url: string) =>
   `<p>${escape(body)}</p>` +
   `<p><a href="${url}">Open MarketAtlas</a></p>`;
 
+// A message from the feedback bot, to the owner. Replying goes to the sender when they left an email.
+export const feedbackEmail = (f: {
+  message: string;
+  email: string | null;
+  name: string | null;
+  signedIn: boolean;
+}) => {
+  const who = [f.name, f.email && `<${f.email}>`].filter(Boolean).join(' ');
+  const from = `${who || 'Someone who left no email'} (${f.signedIn ? 'signed in' : 'guest'})`;
+  const line = f.message.replace(/\s+/g, ' ');
+  return {
+    subject: `Feedback: ${line.length > 60 ? `${line.slice(0, 60)}…` : line}`,
+    html:
+      `<p style="white-space:pre-wrap">${escape(f.message)}</p>` +
+      `<p style="color:#6b6e74">From ${escape(from)}</p>`,
+    text: `${f.message}\n\nFrom ${from}`,
+  };
+};
+
 // Waitlist welcome. Written as a personal note from Saif, so it's plain on purpose:
 // no logo, no buttons, just a letter. Keep the HTML and text versions in sync.
 // With a first name it reads like a personal email: "Sam, you're in (and you're early)".
