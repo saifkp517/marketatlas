@@ -78,7 +78,7 @@ export function InviteFlow() {
         </p>
         <Link
           href={`/auth/sign-in?next=${encodeURIComponent(`/invite/${token}`)}&email=${encodeURIComponent(invite.email)}`}
-          className={solid}
+          className={`ph-no-capture ${solid}`}
         >
           Sign in to accept
         </Link>

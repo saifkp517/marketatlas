@@ -200,32 +200,35 @@ function CodeStep({
         }}
         className="flex flex-col gap-3"
       >
-        <InputOTP
-          maxLength={6}
-          value={code}
-          onChange={(value) => {
-            setCode(value);
-            if (value.length === 6) void verify(value);
-          }}
-          autoFocus
-          disabled={busy}
-          inputMode="numeric"
-          pattern="^[0-9]*$"
-          aria-label="6-digit code"
-          aria-invalid={error ? true : undefined}
-          containerClassName="justify-center"
-        >
-          <InputOTPGroup className="w-full rounded-none">
-            {Array.from({ length: 6 }, (_, index) => (
-              <InputOTPSlot
-                key={index}
-                index={index}
-                aria-invalid={error ? true : undefined}
-                className="h-11 flex-1 rounded-lg border-line bg-surface-3 font-mono text-[18px] text-fg first:rounded-lg last:rounded-lg data-[active=true]:border-line-strong data-[active=true]:ring-0 dark:bg-surface-3"
-              />
-            ))}
-          </InputOTPGroup>
-        </InputOTP>
+        {/* kept out of session recordings */}
+        <div className="ph-no-capture">
+          <InputOTP
+            maxLength={6}
+            value={code}
+            onChange={(value) => {
+              setCode(value);
+              if (value.length === 6) void verify(value);
+            }}
+            autoFocus
+            disabled={busy}
+            inputMode="numeric"
+            pattern="^[0-9]*$"
+            aria-label="6-digit code"
+            aria-invalid={error ? true : undefined}
+            containerClassName="justify-center"
+          >
+            <InputOTPGroup className="w-full rounded-none">
+              {Array.from({ length: 6 }, (_, index) => (
+                <InputOTPSlot
+                  key={index}
+                  index={index}
+                  aria-invalid={error ? true : undefined}
+                  className="h-11 flex-1 rounded-lg border-line bg-surface-3 font-mono text-[18px] text-fg first:rounded-lg last:rounded-lg data-[active=true]:border-line-strong data-[active=true]:ring-0 dark:bg-surface-3"
+                />
+              ))}
+            </InputOTPGroup>
+          </InputOTP>
+        </div>
 
         {error && (
           <p role="alert" className="text-left text-[13px] text-danger">

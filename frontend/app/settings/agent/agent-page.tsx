@@ -118,7 +118,7 @@ function Agent() {
             </form>
             {error && <p className="mt-2 text-[13px] text-danger">{error}</p>}
             {fresh && (
-              <div className="rise mt-3 rounded-xl border border-amber/45 bg-amber-dim/40 p-3.5">
+              <div className="ph-no-capture rise mt-3 rounded-xl border border-amber/45 bg-amber-dim/40 p-3.5">
                 <p className="text-[13px] text-amber">Copy it now. It won&apos;t be shown again, and step 2 already has it filled in.</p>
                 <div className="mt-2 flex items-center gap-2 rounded-lg bg-bg/60 px-3 py-2">
                   <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-fg">{fresh}</code>
@@ -167,7 +167,10 @@ function Agent() {
                 );
               })}
             </div>
-            <CodeBlock label={s.label} code={s.code} />
+            {/* holds the new key: kept out of session recordings */}
+            <div className="ph-no-capture">
+              <CodeBlock label={s.label} code={s.code} />
+            </div>
             <p className="mt-2.5 flex items-center gap-2 text-[12px] text-fg-4">
               <span className="shrink-0">Endpoint</span>
               <code className="min-w-0 truncate font-mono text-fg-3">{url}</code>

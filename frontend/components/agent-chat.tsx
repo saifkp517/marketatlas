@@ -7,6 +7,7 @@ import { ArrowUp, Check as CheckIcon, Copy, Loader2, SquarePen, X } from "lucide
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { GuestView } from "@/components/guest-view";
+import { captureTurn } from "@/lib/analytics";
 import { authClient } from "@/lib/auth-client";
 import { Markdown } from "@/components/chat";
 import {
@@ -193,6 +194,7 @@ function Conversation({ orgId, docked }: { orgId: string | null; docked?: boolea
     const { data, error } = chat ? await chat.sendStream(id, q, ...reply) : await guestSend(q, msgs.map(({ role, text }) => ({ role, text })), ...reply);
     const now = performance.now();
     const ms = now - since;
+    captureTurn({ message: q, turn: data, error: error?.message, ms, chatId: chat ? id : null, guest: !chat });
     if (!data) {
       reveal.stop();
       setBusy(null);
@@ -630,6 +632,7 @@ function Composer({ busy, onSend, autoFocus }: { busy: boolean; onSend: (text: s
         onKeyDown={onKey}
         placeholder={busy ? "Waiting for the reply…" : "Ask for news on anything"}
         aria-label="Message"
+        data-record
         className="block min-h-[48px] w-full resize-none bg-transparent px-4 pt-3 pb-1 text-[15px] leading-[1.5] text-fg outline-none placeholder:text-fg-4"
       />
       <div className="flex items-center gap-2 px-2.5 pb-2.5" onClick={(e) => e.stopPropagation()}>
